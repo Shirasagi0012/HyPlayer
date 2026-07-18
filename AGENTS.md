@@ -15,6 +15,8 @@
 - Modify the existing `HyPlayer/` application and source files in place.
 - Do not modify `../HyPlayer-UWP-reference/` or `../FluentAvalonia/` unless the
   user explicitly changes their role.
+- Keep `HyPlayer.Package/` and `.github/workflows/` unchanged during this
+  migration unless the user explicitly requests work on packaging or CI.
 - Keep submodules initialized. The solution references `HyPlayer.Frieren`,
   `HyPlayer.NeteaseProvider`, `HyPlayer.UWP.Chopin`, `Impressionist`, `Kawazu`,
   and `Microsoft.Gaming.XboxGameBar.Projection` until their removal or
@@ -88,6 +90,9 @@
   diff against the reference implementation.
 - Temporary compile exclusions must be explicit and must decrease as the stage
   progresses. A migrated file must be returned to the normal build.
+- Keep all temporary compile exclusions together in a single, clearly labelled
+  project-file section. Separate that section from ordinary project items with
+  XML comments, so each exclusion is easy to track and remove.
 - Report retained behavior, intentional differences, deferred work, and the
   exact validation performed. A build alone is not sufficient when runtime or
   visual behavior is in scope.

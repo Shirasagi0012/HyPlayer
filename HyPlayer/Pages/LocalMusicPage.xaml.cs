@@ -1,22 +1,21 @@
 ﻿#region
 
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.Services.Abstractions;
-using CommunityToolkit.Mvvm.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Storage;
 using Windows.Storage.Search;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
-using WinRT;
 
 #endregion
 
@@ -27,40 +26,36 @@ namespace HyPlayer.Pages;
 /// <summary>
 ///     可用于自身或导航至 Frame 内部的空白页。
 /// </summary>
-public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged
+public sealed partial class LocalMusicPage : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly IPlaylistService _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
     private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
 
     private static readonly string[] supportedFormats = { ".flac", ".mp3", ".ncm", ".ape", ".m4a", ".wav" };
-    private readonly ObservableCollection<HyPlayItem> localHyItems = new();
-    private string _notificationText;
-    private Task CurrentFileScanTask;
-    private CancellationTokenSource cancellationTokenSource = new();
-    private CancellationToken _cancellationToken;
+    public static readonly StyledProperty<string> NotificationTextProperty =
+        AvaloniaProperty.Register<LocalMusicPage, string>(nameof(NotificationText), "");
+
+    public ObservableCollection<HyPlayItem> LocalHyItems { get; } = [];
+    private Task? CurrentFileScanTask;
+    private readonly CancellationTokenSource cancellationTokenSource = new();
+    private readonly CancellationToken _cancellationToken;
 
     public LocalMusicPage()
     {
         InitializeComponent();
         _cancellationToken = cancellationTokenSource.Token;
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
     public string NotificationText
     {
-        get => _notificationText;
-        set
-        {
-            _notificationText = value;
-            OnPropertyChanged();
-        }
+        get => GetValue(NotificationTextProperty);
+        set => SetValue(NotificationTextProperty, value);
     }
 
-    public event PropertyChangedEventHandler PropertyChanged;
-
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    private async void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
-        if (CurrentFileScanTask != null && CurrentFileScanTask.IsCompleted == false)
+        if (CurrentFileScanTask is { IsCompleted: false })
         {
             try
             {
@@ -77,22 +72,16 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged
         cancellationTokenSource.Dispose();
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
-    {
-        base.OnNavigatedTo(e);
-        DownloadPageFrame.Navigate(typeof(DownloadPage));
-    }
-
-    private async void Playall_Click(object sender, RoutedEventArgs e)
+    private async void Playall_Click(object? sender, RoutedEventArgs e)
     {
         _playlist.Clear();
-        _playlist.AppendItems(localHyItems);
-        var firstItem = localHyItems.FirstOrDefault();
+        _playlist.AppendItems(LocalHyItems);
+        var firstItem = LocalHyItems.FirstOrDefault();
         if (firstItem is not null)
             await _playlist.MoveToAsync(firstItem);
     }
 
-    private void Refresh_Click(object sender, RoutedEventArgs e)
+    private void Refresh_Click(object? sender, RoutedEventArgs e)
     {
         if (CurrentFileScanTask == null || CurrentFileScanTask.IsCompleted == true) CurrentFileScanTask = LoadLocalMusic();
     }
@@ -101,12 +90,12 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged
     {
         ListBoxLocalMusicContainer.SelectionChanged -= ListBoxLocalMusicContainer_SelectionChanged;
         NotificationText = "正在扫描...";
-        localHyItems.Clear();
+        LocalHyItems.Clear();
         var folder = !string.IsNullOrEmpty(_setting.searchingDir)
             ? await StorageFolder.GetFolderFromPathAsync(_setting.searchingDir)
             : KnownFolders.MusicLibrary;
         // Use Query to boost? maybe?
-        FileLoadingIndicateRing.Visibility = Visibility.Visible;
+        FileLoadingIndicateRing.IsVisible = true;
         FileLoadingIndicateRing.IsActive = true;
         var queryOptions = new QueryOptions(CommonFileQuery.DefaultQuery, supportedFormats);
         queryOptions.FolderDepth = FolderDepth.Deep;
@@ -120,7 +109,7 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged
                 try
                 {
                     var item = await _playlist.LoadStorageFileAsync(storageFile);
-                    localHyItems.Add(item);
+                    LocalHyItems.Add(item);
                 }
                 catch
                 {
@@ -164,32 +153,28 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged
                     InfoTag = "本地歌曲",
                     Url = storageFile.Path
                 };
-                localHyItems.Add(item);
+                LocalHyItems.Add(item);
             }
         }
         NotificationText = "扫描完成, 共 " + files.Count + " 首音乐";
         FileLoadingIndicateRing.IsActive = false;
-        FileLoadingIndicateRing.Visibility = Visibility.Collapsed;
+        FileLoadingIndicateRing.IsVisible = false;
         ListBoxLocalMusicContainer.SelectionChanged += ListBoxLocalMusicContainer_SelectionChanged;
     }
 
 
-    private async void ListBoxLocalMusicContainer_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void ListBoxLocalMusicContainer_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (ListBoxLocalMusicContainer.SelectedItem == null) return;
         _playlist.Clear();
-        _playlist.AppendItems(localHyItems);
+        _playlist.AppendItems(LocalHyItems);
         if (ListBoxLocalMusicContainer.SelectedItem is HyPlayItem selectedItem)
             await _playlist.MoveToAsync(selectedItem);
     }
 
-    private void Add_Local(object sender, RoutedEventArgs e)
+    private void Add_Local(object? sender, RoutedEventArgs e)
     {
         _taskRunner.Forget(_playlist.PickLocalFileAsync, "pick local music from local music page");
     }
 
-    private void OnPropertyChanged([CallerMemberName] string propertyName = null)
-    {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-    }
 }

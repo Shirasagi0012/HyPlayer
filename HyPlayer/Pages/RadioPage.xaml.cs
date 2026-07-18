@@ -1,5 +1,12 @@
 #region
 
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using CommunityToolkit.Mvvm.Messaging;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
@@ -7,25 +14,19 @@ using HyPlayer.NeteaseApi.ApiContracts.DjChannel;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
-using CommunityToolkit.Mvvm.DependencyInjection;
-using CommunityToolkit.Mvvm.Messaging;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Imaging;
-using Windows.UI.Xaml.Navigation;
 using HyPlayer.Services.Messages;
 
 #endregion
 
 namespace HyPlayer.Pages;
 
-public sealed partial class RadioPage : Page
+public sealed partial class RadioPage : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
@@ -35,25 +36,36 @@ public sealed partial class RadioPage : Page
     private bool asc;
     private int i;
     private int page;
-    private NCRadio Radio;
-    private Task _programLoaderTask;
-    private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
-    private CancellationToken _cancellationToken;
+    private NCRadio Radio = null!;
+    private Task? _programLoaderTask;
+    private readonly CancellationTokenSource _cancellationTokenSource = new();
+    private readonly CancellationToken _cancellationToken;
 
-    public ObservableCollection<NCSong> Songs = new();
+    public static readonly StyledProperty<bool> IsWideLayoutProperty =
+        AvaloniaProperty.Register<RadioPage, bool>(nameof(IsWideLayout));
+
+    public ObservableCollection<NCSong> Songs { get; } = [];
+
+    public bool IsWideLayout
+    {
+        get => GetValue(IsWideLayoutProperty);
+        set => SetValue(IsWideLayoutProperty, value);
+    }
 
     public RadioPage()
     {
         InitializeComponent();
         _cancellationToken = _cancellationTokenSource.Token;
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
+        SizeChanged += (_, args) => IsWideLayout = args.NewSize.Width >= 1024;
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    private async void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
         WeakReferenceMessenger.Default.UnregisterAll(this);
 
-        if (_programLoaderTask != null && !_programLoaderTask.IsCompleted)
+        if (_programLoaderTask is { IsCompleted: false })
         {
             try
             {
@@ -66,7 +78,7 @@ public sealed partial class RadioPage : Page
             }
         }
 
-        _cancellationTokenSource?.Dispose();
+        _cancellationTokenSource.Dispose();
     }
 
     private async Task LoadProgram()
@@ -100,7 +112,7 @@ public sealed partial class RadioPage : Page
                 });
 
 
-        NextPage.Visibility = json.Data?.More is true ? Visibility.Visible : Visibility.Collapsed;
+        NextPage.IsVisible = json.Data?.More is true;
         foreach (var jToken in json.Data?.Programs ?? [])
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -111,9 +123,8 @@ public sealed partial class RadioPage : Page
         }
     }
 
-    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    private async void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
         if (e.Parameter is string rid)
         {
             var json1 = await SimpleCacher.GetOrCreateCacheAsync(CacheType.RadioInfo, rid, async () =>
@@ -139,13 +150,11 @@ public sealed partial class RadioPage : Page
         TextBlockDesc.Text = Radio.Description;
         if (_setting.noImage)
         {
-            ImageRect.ImageSource = null;
+            ImageRect.Source = null;
         }
         else
         {
-            var img = new BitmapImage();
-            ImageRect.ImageSource = img;
-            img.UriSource = new Uri(Radio.Cover + "?param=" + StaticSource.PICSIZE_SONGLIST_DETAIL_COVER);
+            ImageRect.Source = Radio.Cover + "?param=" + StaticSource.PICSIZE_SONGLIST_DETAIL_COVER;
         }
 
         Songs.Clear();
@@ -168,25 +177,27 @@ public sealed partial class RadioPage : Page
                 return;
             }
 
-            if (Songs.Count > 0 && NextPage.Visibility == Visibility.Visible && treashold-- <= 0)
+            if (Songs.Count > 0 && NextPage.IsVisible && treashold-- <= 0)
             {
-                NextPage_OnClickPage_OnClick(null, null);
+                LoadNextPage();
                 treashold = 3;
             }
-            else if (SongContainer.Songs.Count > 0 && NextPage.Visibility == Visibility.Collapsed)
+            else if (SongContainer.Songs!.Count > 0 && !NextPage.IsVisible)
             {
                 WeakReferenceMessenger.Default.Unregister<GlobalSecondTimerMessage>(this);
             }
         });
     }
 
-    private void NextPage_OnClickPage_OnClick(object sender, RoutedEventArgs e)
+    private void NextPage_OnClickPage_OnClick(object? sender, RoutedEventArgs e) => LoadNextPage();
+
+    private void LoadNextPage()
     {
         page++;
         _programLoaderTask = LoadProgram();
     }
 
-    private async void ButtonPlayAll_OnClick(object sender, RoutedEventArgs e)
+    private async void ButtonPlayAll_OnClick(object? sender, RoutedEventArgs e)
     {
         var _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
         await _playlist.AppendNcSourceAsync("rd" + Radio.Id);
@@ -194,12 +205,12 @@ public sealed partial class RadioPage : Page
         await _playlist.MoveToAsync(_playlist.Items.FirstOrDefault());
     }
 
-    private void TextBoxDJ_OnTapped(object sender, RoutedEventArgs routedEventArgs)
+    private void TextBoxDJ_OnTapped(object? sender, RoutedEventArgs routedEventArgs)
     {
         _navigation.Navigate(typeof(Me), Radio.DJ.Id);
     }
 
-    private void Button_Click(object sender, RoutedEventArgs e)
+    private void Button_Click(object? sender, RoutedEventArgs e)
     {
         Songs.Clear();
         page = 0;
@@ -208,7 +219,7 @@ public sealed partial class RadioPage : Page
         _programLoaderTask = LoadProgram();
     }
 
-    private async void BtnAddAll_Clicked(object sender, RoutedEventArgs e)
+    private async void BtnAddAll_Clicked(object? sender, RoutedEventArgs e)
     {
         var _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
         await _playlist.AppendRadioListAsync(Radio.Id, asc);

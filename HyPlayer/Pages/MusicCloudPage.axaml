@@ -1,0 +1,48 @@
+<UserControl
+    x:Class="HyPlayer.Pages.MusicCloudPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HyPlayer.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pages="using:HyPlayer.Pages"
+    x:Name="Page"
+    x:CompileBindings="True"
+    x:DataType="pages:MusicCloudPage"
+    mc:Ignorable="d">
+
+    <Grid RowDefinitions="100,*,Auto">
+        <DockPanel LastChildFill="True">
+            <Button
+                x:Name="BtnRefresh"
+                Margin="0,-5,30,0"
+                HorizontalAlignment="Right"
+                Click="BtnRefresh_OnClick"
+                Content="刷新列表"
+                DockPanel.Dock="Right" />
+            <TextBlock
+                Margin="30,30,35,0"
+                DockPanel.Dock="Left"
+                FontSize="40"
+                FontWeight="Bold"
+                Text="我的云盘"
+                TextWrapping="Wrap" />
+        </DockPanel>
+
+        <controls:SongsList
+            x:Name="SongContainer"
+            Grid.Row="1"
+            IsCloudStorageList="True"
+            IsSearchEnabled="True"
+            Songs="{Binding #Page.Items}">
+            <controls:SongsList.Footer>
+                <Button
+                    x:Name="NextPage"
+                    HorizontalAlignment="Center"
+                    Click="NextPage_OnClickPage_OnClick"
+                    Content="加载更多"
+                    IsVisible="False" />
+            </controls:SongsList.Footer>
+        </controls:SongsList>
+    </Grid>
+</UserControl>

@@ -1,0 +1,84 @@
+<UserControl
+    x:Class="HyPlayer.Pages.LocalMusicPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:classes="using:HyPlayer.Classes"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pages="using:HyPlayer.Pages"
+    x:Name="Page"
+    x:CompileBindings="True"
+    x:DataType="pages:LocalMusicPage"
+    mc:Ignorable="d">
+
+    <Grid>
+        <TextBlock
+            Margin="24,24,24,0"
+            FontSize="40"
+            FontWeight="Bold"
+            Text="本地歌曲" />
+        <TabControl Margin="15,80,30,0">
+            <TabItem Header="下载管理">
+                <pages:DownloadPage />
+            </TabItem>
+
+            <TabItem Header="本地歌曲">
+                <Grid Margin="0,0,0,150" RowDefinitions="60,*">
+                    <StackPanel
+                        Grid.Row="0"
+                        Padding="15"
+                        Orientation="Horizontal"
+                        Spacing="10">
+                        <Button
+                            x:Name="Playall"
+                            Click="Playall_Click"
+                            Content="播放全部" />
+                        <Button
+                            x:Name="Refresh"
+                            Click="Refresh_Click"
+                            Content="开始扫描" />
+                        <Button Click="Add_Local" Content="手动添加" />
+                        <TextBlock
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Text="{Binding #Page.NotificationText}"
+                            Theme="{StaticResource BodyTextBlockStyle}" />
+                    </StackPanel>
+
+                    <Grid Grid.Row="1">
+                        <ListBox
+                            x:Name="ListBoxLocalMusicContainer"
+                            ItemsSource="{Binding #Page.LocalHyItems}"
+                            SelectionChanged="ListBoxLocalMusicContainer_SelectionChanged"
+                            SelectionMode="Single">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="classes:HyPlayItem">
+                                    <Border Height="64">
+                                        <StackPanel
+                                            Width="340"
+                                            Margin="10"
+                                            HorizontalAlignment="Left"
+                                            Orientation="Vertical">
+                                            <TextBlock Text="{Binding Name}" Theme="{StaticResource SubtitleTextBlockStyle}" />
+                                            <TextBlock
+                                                Foreground="Gray"
+                                                Text="{Binding ArtistString}"
+                                                Theme="{StaticResource BodyTextBlockStyle}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <fa:FAProgressRing
+                            x:Name="FileLoadingIndicateRing"
+                            Width="100"
+                            Height="100"
+                            IsActive="False"
+                            IsVisible="False" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

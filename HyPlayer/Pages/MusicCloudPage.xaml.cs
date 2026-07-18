@@ -1,5 +1,11 @@
 #region
 
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using CommunityToolkit.Mvvm.Messaging;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
@@ -7,16 +13,11 @@ using HyPlayer.NeteaseApi.ApiContracts.Cloud;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
-using CommunityToolkit.Mvvm.DependencyInjection;
-using CommunityToolkit.Mvvm.Messaging;
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
 using HyPlayer.Services.Messages;
 
 #endregion
@@ -28,22 +29,24 @@ namespace HyPlayer.Pages;
 /// <summary>
 ///     可用于自身或导航至 Frame 内部的空白页。
 /// </summary>
-public sealed partial class MusicCloudPage : Page
+public sealed partial class MusicCloudPage : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
 
-    private readonly ObservableCollection<NCSong> Items = new();
+    public ObservableCollection<NCSong> Items { get; } = [];
     private int page;
-    private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
-    private CancellationToken _cancellationToken;
-    private Task _loadResultTask;
+    private readonly CancellationTokenSource _cancellationTokenSource = new();
+    private readonly CancellationToken _cancellationToken;
+    private Task? _loadResultTask;
 
     public MusicCloudPage()
     {
         InitializeComponent();
         _cancellationToken = _cancellationTokenSource.Token;
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
 
     public async Task LoadMusicCloudItem()
@@ -78,23 +81,22 @@ public sealed partial class MusicCloudPage : Page
             {
                 var ret = jToken.MapNCSong();
                 ret.Order = idx++;
-                SongContainer.Songs.Add(ret);
+                SongContainer.Songs!.Add(ret);
             }
             catch
             {
                 //ignore
             }
 
-            NextPage.Visibility = jv.HasMore ? Visibility.Visible : Visibility.Collapsed;
+            NextPage.IsVisible = jv.HasMore;
         }
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    private async void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
         WeakReferenceMessenger.Default.UnregisterAll(this);
 
-        if (_loadResultTask != null && !_loadResultTask.IsCompleted)
+        if (_loadResultTask is { IsCompleted: false })
         {
             try
             {
@@ -107,12 +109,11 @@ public sealed partial class MusicCloudPage : Page
             }
         }
 
-        _cancellationTokenSource?.Dispose();
+        _cancellationTokenSource.Dispose();
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
         _loadResultTask = LoadMusicCloudItem();
         if (_setting.greedlyLoadPlayContainerItems)
             WeakReferenceMessenger.Default.Register<GlobalSecondTimerMessage>(this, (r, _) => ((MusicCloudPage)r).GreedlyLoad());
@@ -131,12 +132,12 @@ public sealed partial class MusicCloudPage : Page
                 return;
             }
 
-            if (SongContainer.Songs.Count > 0 && NextPage.Visibility == Visibility.Visible && treashold-- <= 0)
+            if (SongContainer.Songs!.Count > 0 && NextPage.IsVisible && treashold-- <= 0)
             {
-                NextPage_OnClickPage_OnClick(null, null);
+                LoadNextPage();
                 treashold = 3;
             }
-            else if (SongContainer.Songs.Count > 0 && NextPage.Visibility == Visibility.Collapsed)
+            else if (SongContainer.Songs.Count > 0 && !NextPage.IsVisible)
             {
                 WeakReferenceMessenger.Default.Unregister<GlobalSecondTimerMessage>(this);
                 OnLoadedAllSongs();
@@ -149,20 +150,22 @@ public sealed partial class MusicCloudPage : Page
         var _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
         if (_setting.AutoAddGreedilyLoadedSongsToPlayList && _playlist.PlaySourceId == "Content")
         {
-            _playlist.AppendNcSongRange(SongContainer.Songs.ToList());
+            _playlist.AppendNcSongRange(SongContainer.Songs!.ToList());
         }
     }
 
-    private void NextPage_OnClickPage_OnClick(object sender, RoutedEventArgs e)
+    private void NextPage_OnClickPage_OnClick(object? sender, RoutedEventArgs e) => LoadNextPage();
+
+    private void LoadNextPage()
     {
         page++;
         _loadResultTask = LoadMusicCloudItem();
     }
 
-    private async void BtnRefresh_OnClick(object sender, RoutedEventArgs e)
+    private async void BtnRefresh_OnClick(object? sender, RoutedEventArgs e)
     {
         await SimpleCacher.ResetCacheAsync(CacheType.Login, "userCloud_", true);
-        SongContainer.Songs.Clear();
+        SongContainer.Songs!.Clear();
         page = 0;
         _loadResultTask = LoadMusicCloudItem();
     }

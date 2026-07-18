@@ -1,12 +1,12 @@
 ﻿#region
 
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Classes;
 using HyPlayer.HyPlayControl;
 using System;
 using Windows.System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 
 #endregion
 
@@ -17,7 +17,7 @@ namespace HyPlayer.Pages;
 /// <summary>
 ///     可用于自身或导航至 Frame 内部的空白页。
 /// </summary>
-public sealed partial class DownloadPage : Page
+public sealed partial class DownloadPage : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
 
@@ -26,7 +26,7 @@ public sealed partial class DownloadPage : Page
         InitializeComponent();
     }
 
-    private async void OpenDownloadFolder_Click(object sender, RoutedEventArgs e)
+    private async void OpenDownloadFolder_Click(object? sender, RoutedEventArgs e)
     {
         await Launcher.LaunchFolderPathAsync(_setting.downloadDir);
     }

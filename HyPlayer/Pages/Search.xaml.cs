@@ -1,6 +1,12 @@
 ﻿#region
 
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
@@ -14,10 +20,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
-using WinRT;
 
 #endregion
 
@@ -28,29 +30,32 @@ namespace HyPlayer.Pages;
 /// <summary>
 ///     可用于自身或导航至 Frame 内部的空白页。
 /// </summary>
-public sealed partial class Search : Page
+public sealed partial class Search : UserControl
 {
     private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
 
-    public static readonly DependencyProperty HasNextPageProperty = DependencyProperty.Register(
-        "HasNextPage", typeof(bool), typeof(Search), new PropertyMetadata(default(bool)));
+    public static readonly StyledProperty<bool> HasNextPageProperty =
+        AvaloniaProperty.Register<Search, bool>(nameof(HasNextPage));
 
-    public static readonly DependencyProperty HasPreviousPageProperty = DependencyProperty.Register(
-        "HasPreviousPage", typeof(bool), typeof(Search), new PropertyMetadata(default(bool)));
+    public static readonly StyledProperty<bool> HasPreviousPageProperty =
+        AvaloniaProperty.Register<Search, bool>(nameof(HasPreviousPage));
 
-    private readonly ObservableCollection<NCSong> SongResults = new ObservableCollection<NCSong>();
+    public ObservableCollection<NCSong> SongResults { get; } = [];
     private int page;
     private string searchText = "";
-    private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
-    private CancellationToken _cancellationToken;
-    private Task _loadResultTask;
+    private readonly CancellationTokenSource _cancellationTokenSource = new();
+    private readonly CancellationToken _cancellationToken;
+    private Task? _loadResultTask;
 
     public Search()
     {
         InitializeComponent();
-        NavigationViewSelector.SelectedItem = NavigationViewSelector.MenuItems[0];
         _cancellationToken = _cancellationTokenSource.Token;
+        HistoryComboBox.ItemsSource = HistoryManagement.GetSearchHistory();
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
+        NavigationViewSelector.SelectedItem = NavigationViewSelector.MenuItems[0];
     }
 
     public bool HasNextPage
@@ -65,21 +70,20 @@ public sealed partial class Search : Page
         set => SetValue(HasPreviousPageProperty, value);
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        if ((string)e.Parameter != null)
+        if (e.Parameter is string parameter)
         {
-            searchText = (string)e.Parameter;
+            searchText = parameter;
             _loadResultTask = LoadResult();
         }
 
         //if (searchText != string.Empty) _ = LoadResult();
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    private async void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
-        if (_loadResultTask != null && !_loadResultTask.IsCompleted)
+        if (_loadResultTask is { IsCompleted: false })
         {
             try
             {
@@ -92,7 +96,7 @@ public sealed partial class Search : Page
             }
         }
 
-        _cancellationTokenSource?.Dispose();
+        _cancellationTokenSource.Dispose();
     }
 
     private async Task LoadResult()
@@ -105,14 +109,14 @@ public sealed partial class Search : Page
             return;
         }
 
-        TBNoRes.Visibility = Visibility.Collapsed;
+        TBNoRes.IsVisible = false;
         HistoryManagement.AddSearchHistory(searchText);
 
-        SearchResultContainer.ListItems.Clear();
+        SearchResultContainer.ListItems!.Clear();
         SongResults.Clear();
         try
         {
-            switch (((NavigationViewItem)NavigationViewSelector.SelectedItem).Tag.ToString())
+            switch (((FANavigationViewItem)NavigationViewSelector.SelectedItem).Tag?.ToString())
             {
                 case "1":
                     await LoadSongResult();
@@ -165,7 +169,7 @@ public sealed partial class Search : Page
 
         if (json.Value?.Result?.Count is null or 0)
         {
-            TBNoRes.Visibility = Visibility.Visible;
+            TBNoRes.IsVisible = true;
             return;
         }
 
@@ -216,7 +220,7 @@ public sealed partial class Search : Page
 
         if (json.Value?.Result?.Count is null or 0)
         {
-            TBNoRes.Visibility = Visibility.Visible;
+            TBNoRes.IsVisible = true;
             return;
         }
 
@@ -268,7 +272,7 @@ public sealed partial class Search : Page
 
         if (json.Value?.Result?.Count is null or 0)
         {
-            TBNoRes.Visibility = Visibility.Visible;
+            TBNoRes.IsVisible = true;
             return;
         }
 
@@ -320,7 +324,7 @@ public sealed partial class Search : Page
 
         if (json.Value?.Result?.Count is null or 0)
         {
-            TBNoRes.Visibility = Visibility.Visible;
+            TBNoRes.IsVisible = true;
             return;
         }
 
@@ -372,7 +376,7 @@ public sealed partial class Search : Page
 
         if (json.Value?.Result?.Count is null or 0)
         {
-            TBNoRes.Visibility = Visibility.Visible;
+            TBNoRes.IsVisible = true;
             return;
         }
 
@@ -422,7 +426,7 @@ public sealed partial class Search : Page
 
         if (json.Value?.Result?.Count is null or 0)
         {
-            TBNoRes.Visibility = Visibility.Visible;
+            TBNoRes.IsVisible = true;
             return;
         }
 
@@ -476,7 +480,7 @@ public sealed partial class Search : Page
 
         if (json.Value?.Result?.Count is null or 0)
         {
-            TBNoRes.Visibility = Visibility.Visible;
+            TBNoRes.IsVisible = true;
             return;
         }
 
@@ -506,60 +510,62 @@ public sealed partial class Search : Page
             HasPreviousPage = false;
     }
 
-    private void PrevPage_OnClick(object sender, RoutedEventArgs e)
+    private void PrevPage_OnClick(object? sender, RoutedEventArgs e)
     {
         page--;
         _loadResultTask = LoadResult();
     }
 
-    private void NextPage_OnClickPage_OnClick(object sender, RoutedEventArgs e)
+    private void NextPage_OnClickPage_OnClick(object? sender, RoutedEventArgs e)
     {
         page++;
         _loadResultTask = LoadResult();
     }
 
-    private void NavigationView_OnSelectionChanged(NavigationView sender,
-        NavigationViewSelectionChangedEventArgs args)
+    private void NavigationView_OnSelectionChanged(object? sender,
+        FANavigationViewSelectionChangedEventArgs args)
     {
         page = 0;
-        if ((args.SelectedItem as NavigationViewItem).Tag.ToString() == "1")
+        if (args.SelectedItem is FANavigationViewItem { Tag: "1" })
         {
-            SongsSearchResultContainer.Visibility = Visibility.Visible;
-            SearchResultContainer.Visibility = Visibility.Collapsed;
+            SongsSearchResultContainer.IsVisible = true;
+            SearchResultContainer.IsVisible = false;
         }
         else
         {
-            SongsSearchResultContainer.Visibility = Visibility.Collapsed;
-            SearchResultContainer.Visibility = Visibility.Visible;
+            SongsSearchResultContainer.IsVisible = false;
+            SearchResultContainer.IsVisible = true;
         }
 
         _loadResultTask = LoadResult();
     }
 
-    private void SearchKeywordBox_LostFocus(object sender, RoutedEventArgs e)
+    private void SearchKeywordBox_LostFocus(object? sender, RoutedEventArgs e)
     {
-        ((AutoSuggestBox)sender).ItemsSource = null;
+        if (sender is AutoCompleteBox autoCompleteBox)
+            autoCompleteBox.ItemsSource = null;
     }
 
-    private void SearchKeywordBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    private void SearchKeywordBox_QuerySubmitted(object? sender, KeyEventArgs args)
     {
-        searchText = sender.Text;
-        _loadResultTask = LoadResult();
-    }
-
-    private async void SearchKeywordBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        if (string.IsNullOrEmpty(sender.Text) || args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
-        {
+        if (args.Key != Key.Enter || sender is not AutoCompleteBox autoCompleteBox)
             return;
-        }
+
+        searchText = autoCompleteBox.Text ?? "";
+        _loadResultTask = LoadResult();
+    }
+
+    private async void SearchKeywordBox_TextChanged(object? sender, TextChangedEventArgs args)
+    {
+        if (sender is not AutoCompleteBox autoCompleteBox || string.IsNullOrEmpty(autoCompleteBox.Text))
+            return;
 
         try
         {
             var json = await _api.RequestAsync(NeteaseApis.SearchSuggestionApi,
                 new SearchSuggestionRequest()
                 {
-                    Keyword = sender.Text
+                    Keyword = autoCompleteBox.Text
                 }, _cancellationToken);
 
             if (json.IsError)
@@ -568,7 +574,7 @@ public sealed partial class Search : Page
                 return;
             }
 
-            sender.ItemsSource = json.Value.Result?.AllMatch?.Select(t => t.Keyword)?.ToList() ?? [];
+            autoCompleteBox.ItemsSource = json.Value.Result?.AllMatch?.Select(t => t.Keyword)?.ToList() ?? [];
         }
         catch (Exception ex)
         {
@@ -577,9 +583,9 @@ public sealed partial class Search : Page
     }
 
 
-    private void HistoryComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void HistoryComboBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        var item = sender?.As<ComboBox>()?.SelectedItem;
+        var item = (sender as ComboBox)?.SelectedItem;
         if (item is not null)
         {
             searchText = item.ToString();

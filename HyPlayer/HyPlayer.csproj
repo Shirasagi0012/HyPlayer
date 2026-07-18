@@ -69,12 +69,7 @@
     <Compile Remove="Controls\LyricControl\LyricControl.xaml.cs" />
     <Compile Remove="LyricRenderer\**\*.cs" />
     <Compile Remove="Pages\CompactPlayerPage.xaml.cs" />
-    <Compile Remove="Pages\DownloadPage.xaml.cs" />
     <Compile Remove="Pages\ExpandedPlayer.xaml.cs" />
-    <Compile Remove="Pages\LocalMusicPage.xaml.cs" />
-    <Compile Remove="Pages\MusicCloudPage.xaml.cs" />
-    <Compile Remove="Pages\RadioPage.xaml.cs" />
-    <Compile Remove="Pages\Search.xaml.cs" />
     <Compile Remove="Pages\Settings.xaml.cs" />
     <Compile Remove="Pages\TestPage.xaml.cs" />
     <Compile Remove="Resources\Theme.xaml.cs" />

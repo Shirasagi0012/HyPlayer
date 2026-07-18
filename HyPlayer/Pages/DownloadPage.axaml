@@ -1,0 +1,93 @@
+<UserControl
+    x:Class="HyPlayer.Pages.DownloadPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:frieren="using:HyPlayer.Frieren.Controls"
+    xmlns:hyPlayControl="using:HyPlayer.HyPlayControl"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pages="using:HyPlayer.Pages"
+    x:CompileBindings="True"
+    x:DataType="pages:DownloadPage"
+    mc:Ignorable="d">
+
+    <Grid RowDefinitions="50,*">
+        <StackPanel
+            HorizontalAlignment="Right"
+            Orientation="Horizontal"
+            Spacing="15">
+            <Button
+                x:Name="OpenDownloadFolder"
+                Click="OpenDownloadFolder_Click"
+                Content="打开下载目标文件夹" />
+        </StackPanel>
+        <ListBox
+            Grid.Row="1"
+            Margin="0,0,0,150"
+            ItemsSource="{x:Static hyPlayControl:DownloadManager.DownloadLists}">
+            <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                    <Setter Property="Background" Value="{DynamicResource LayerOnMicaBaseAltFillColorDefaultBrush}" />
+                </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="hyPlayControl:DownloadObject">
+                    <Border>
+                        <Grid
+                            Height="90"
+                            Padding="10"
+                            ColumnDefinitions="70,*,*"
+                            ColumnSpacing="13"
+                            RowDefinitions="*,*,*">
+                            <frieren:ImageEx
+                                Grid.Row="0"
+                                Grid.RowSpan="3"
+                                Grid.Column="0"
+                                BorderBrush="Gray"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Source="{Binding ncsong.Album.Cover}" />
+                            <TextBlock
+                                Grid.Row="0"
+                                Grid.Column="1"
+                                Grid.ColumnSpan="2"
+                                VerticalAlignment="Center"
+                                FontSize="18"
+                                FontWeight="Bold"
+                                Text="{Binding ncsong.SongName}" />
+                            <TextBlock
+                                Grid.Row="1"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="{Binding ncsong.ArtistString}" />
+                            <TextBlock
+                                Grid.Row="2"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                Text="{Binding ncsong.Album.Name}" />
+                            <ProgressBar
+                                Grid.Row="1"
+                                Grid.Column="2"
+                                Classes.error="{Binding HasError}"
+                                Value="{Binding Progress}">
+                                <ProgressBar.Styles>
+                                    <Style Selector="ProgressBar.error">
+                                        <Setter Property="Foreground" Value="OrangeRed" />
+                                    </Style>
+                                </ProgressBar.Styles>
+                            </ProgressBar>
+                            <TextBlock
+                                Grid.Row="2"
+                                Grid.Column="2"
+                                Text="{Binding Message}" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

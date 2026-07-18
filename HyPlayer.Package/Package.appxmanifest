@@ -9,7 +9,7 @@
 
     <Identity
             Name="48848aaaaaaccd.HyPlayer.Dev"
-            Publisher="CN=HyPlayer Team"
+            Publisher="CN=Shirasagi"
             Version="2.1.40.0"/>
 
     <mp:PhoneIdentity PhoneProductId="f59825c1-7418-4bf0-9515-cbd8b69f70ac"

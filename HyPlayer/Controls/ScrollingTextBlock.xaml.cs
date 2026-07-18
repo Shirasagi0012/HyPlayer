@@ -1,10 +1,5 @@
-﻿#region
-
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using WinRT;
-
-#endregion
+﻿using Avalonia;
+using Avalonia.Controls;
 
 //https://go.microsoft.com/fwlink/?LinkId=234236 上介绍了“用户控件”项模板
 
@@ -12,10 +7,15 @@ namespace HyPlayer.Controls;
 
 public sealed partial class ScrollingTextBlock : UserControl
 {
-    // Using a DependencyProperty as the backing store for Horizontalofset.  This enables animation, styling, binding, etc...
-    public static readonly DependencyProperty HorizontalofsetProperty =
-        DependencyProperty.Register("Horizontalofset", typeof(double), typeof(ScrollingTextBlock),
-            new PropertyMetadata(0, PropertyChangedCallback));
+    // Retain the original public property name for existing bindings.
+    public static readonly StyledProperty<double> HorizontalofsetProperty =
+        AvaloniaProperty.Register<ScrollingTextBlock, double>(nameof(Horizontalofset));
+
+    static ScrollingTextBlock()
+    {
+        HorizontalofsetProperty.Changed.AddClassHandler<ScrollingTextBlock>(
+            (sender, args) => sender.UpdateHorizontalOffset(args.GetNewValue<double>()));
+    }
 
 
     public ScrollingTextBlock()
@@ -30,18 +30,16 @@ public sealed partial class ScrollingTextBlock : UserControl
 
     public double Horizontalofset
     {
-        get => (double)GetValue(HorizontalofsetProperty);
+        get => GetValue(HorizontalofsetProperty);
         set => SetValue(HorizontalofsetProperty, value);
     }
 
-    public static void PropertyChangedCallback(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private void UpdateHorizontalOffset(double offset)
     {
-        var distance = (d?.As<ScrollingTextBlock>()).scrolviewer.ScrollableWidth;
-        if (!(e.NewValue is 0) || distance > (double)e.NewValue)
+        var scrollableWidth = scrolviewer.Extent.Width - scrolviewer.Viewport.Width;
+        if (offset != 0 || scrollableWidth > offset)
         {
-            var ret = (d?.As<ScrollingTextBlock>()).scrolviewer.ChangeView((double)e.NewValue,
-                (d?.As<ScrollingTextBlock>()).scrolviewer.VerticalOffset,
-                (d?.As<ScrollingTextBlock>()).scrolviewer.ZoomFactor);
+            scrolviewer.Offset = new Vector(offset, scrolviewer.Offset.Y);
         }
     }
 }

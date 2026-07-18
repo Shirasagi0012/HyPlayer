@@ -1,384 +1,165 @@
-﻿using System;
-using System.Numerics;
-using Windows.UI.Composition;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Hosting;
-using Windows.UI.Xaml.Markup;
-using WinRT;
+﻿using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Metadata;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
+using Avalonia.Media;
 
 namespace HyPlayer.Controls.Primitives;
 
-[ContentProperty(Name = nameof(Child))]
-public partial class RedirectVisualView : Control
+[TemplatePart("PART_LayoutRoot", typeof(Border))]
+[TemplatePart("PART_ChildHost", typeof(Canvas))]
+[TemplatePart("PART_ChildPresenter", typeof(ContentPresenter))]
+[TemplatePart("PART_ChildClone", typeof(Rectangle))]
+public class RedirectVisualView : ContentControl
 {
-    public RedirectVisualView()
-    {
-        this.DefaultStyleKey = typeof(RedirectVisualView);
-        this.DefaultStyleResourceUri = new Uri("ms-appx:///Themes/Generic.xaml");
-
-        childVisualBrushOffsetEnabled = ChildVisualBrushOffsetEnabled;
-
-        hostVisual = ElementCompositionPreview.GetElementVisual(this);
-        compositor = hostVisual.Compositor;
-
-        childVisualSurface = compositor.CreateVisualSurface();
-        childVisualBrush = compositor.CreateSurfaceBrush(childVisualSurface);
-        childVisualBrush.HorizontalAlignmentRatio = 0;
-        childVisualBrush.VerticalAlignmentRatio = 0;
-        childVisualBrush.Stretch = CompositionStretch.None;
-
-        redirectVisual = compositor.CreateSpriteVisual();
-        redirectVisual.RelativeSizeAdjustment = Vector2.One;
-        redirectVisual.Brush = childVisualBrush;
-        if (Environment.OSVersion.Version >= SupportedVersion)
-        {
-            redirectVisual.IsPixelSnappingEnabled = UseLayoutRounding;
-        }
-
-        if (childVisualBrushOffsetEnabled)
-        {
-            offsetBind = compositor.CreateExpressionAnimation("Vector2(visual.Offset.X, visual.Offset.Y)");
-        }
-
-        this.Loaded += RedirectVisualView_Loaded;
-        this.Unloaded += RedirectVisualView_Unloaded;
-        RegisterPropertyChangedCallback(PaddingProperty, OnPaddingPropertyChanged);
-        RegisterPropertyChangedCallback(UseLayoutRoundingProperty, OnUseLayoutRoundingPropertyChanged);
-    }
+    private bool _redirectVisualEnabled = true;
+    private bool _isAttachedToVisualTree;
+    private bool _visualsAttached;
 
     protected virtual bool ChildVisualBrushOffsetEnabled => true;
 
-    private readonly Version SupportedVersion = new Version(10, 0, 20348, 0);
-
-    private bool measureChildInBoundingBox = true;
-
     protected bool MeasureChildInBoundingBox
     {
-        get => measureChildInBoundingBox;
+        get;
         set
         {
-            if (measureChildInBoundingBox != value)
+            if (field != value)
             {
-                measureChildInBoundingBox = value;
-                UpdateMeasureChildInBoundingBox();
+                field = value;
+                InvalidateMeasure();
             }
         }
-    }
+    } = true;
 
-    protected bool RedirectVisualAttached => attached;
+    protected bool RedirectVisualAttached => _visualsAttached;
+
+    protected bool IsVisualTreeAttached => _isAttachedToVisualTree;
 
     protected bool RedirectVisualEnabled
     {
-        get => redirectVisualEnabled;
+        get => _redirectVisualEnabled;
         set
         {
-            if (redirectVisualEnabled != value)
-            {
-                redirectVisualEnabled = value;
+            if (_redirectVisualEnabled == value)
+                return;
 
-                if (value)
-                {
-                    if (IsLoaded)
-                    {
-                        AttachVisuals();
-                    }
-                }
-                else
-                {
-                    DetachVisuals();
-                }
-            }
+            _redirectVisualEnabled = value;
+            UpdateRedirectVisualState();
         }
     }
 
-
-    private bool attached;
-    private bool redirectVisualEnabled = true;
-    private bool childVisualBrushOffsetEnabled;
-#nullable enable
-    private Grid? layoutRoot;
-    private ContentPresenter? childPresenter;
-    private Grid? childPresenterContainer;
-    private Canvas? ChildHost;
-    private Canvas? opacityMaskContainer;
-
-
-    protected Grid? LayoutRoot
+    // Retain the original public content contract while using Avalonia's ContentControl pipeline.
+    public Control? Child
     {
-        get => layoutRoot;
-        private set
-        {
-            if (layoutRoot != value)
-            {
-                var old = layoutRoot;
-
-                layoutRoot = value;
-
-                if (old != null)
-                {
-                    old.SizeChanged -= LayoutRoot_SizeChanged;
-                }
-
-                if (layoutRoot != null)
-                {
-                    layoutRoot.SizeChanged += LayoutRoot_SizeChanged;
-                }
-            }
-        }
+        get => Content as Control;
+        set => Content = value;
     }
 
-    protected ContentPresenter? ChildPresenter
+    protected Border? LayoutRoot { get; private set; }
+
+    protected Canvas? ChildHost { get; private set; }
+
+    protected ContentPresenter? ChildPresenter { get; private set; }
+
+    protected Rectangle? ChildClone { get; private set; }
+
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
-        get => childPresenter;
-        private set
-        {
-            if (childPresenter != value)
-            {
-                var old = childPresenter;
-
-                childPresenter = value;
-
-                if (old != null)
-                {
-                    old.SizeChanged -= ChildPresenter_SizeChanged;
-                }
-
-                if (childPresenter != null)
-                {
-                    childPresenter.SizeChanged += ChildPresenter_SizeChanged;
-                }
-            }
-        }
-    }
-
-    protected Grid? ChildPresenterContainer
-    {
-        get => childPresenterContainer;
-        private set
-        {
-            if (childPresenterContainer != value)
-            {
-                childPresenterContainer = value;
-
-                UpdateMeasureChildInBoundingBox();
-            }
-        }
-    }
-
-
-    protected Canvas? OpacityMaskContainer
-    {
-        get => opacityMaskContainer;
-        private set => opacityMaskContainer = value;
-    }
-
-    private Visual hostVisual;
-    private Compositor compositor;
-
-    private CompositionVisualSurface childVisualSurface;
-    private CompositionSurfaceBrush childVisualBrush;
-
-    private SpriteVisual redirectVisual;
-    private ExpressionAnimation? offsetBind;
-
-    protected CompositionBrush ChildVisualBrush => childVisualBrush;
-
-    protected SpriteVisual RootVisual
-    {
-        get => redirectVisual;
-        set => redirectVisual = value;
-    }
-
-    protected override void OnApplyTemplate()
-    {
-        base.OnApplyTemplate();
-
         DetachVisuals();
+        base.OnApplyTemplate(e);
 
-        LayoutRoot = GetTemplateChild(nameof(LayoutRoot))?.As<Grid>();
-        ChildPresenter = GetTemplateChild(nameof(ChildPresenter))?.As<ContentPresenter>();
-        ChildPresenterContainer = GetTemplateChild(nameof(ChildPresenterContainer))?.As<Grid>();
-        ChildHost = GetTemplateChild(nameof(ChildHost))?.As<Canvas>();
-        OpacityMaskContainer = GetTemplateChild(nameof(OpacityMaskContainer))?.As<Canvas>();
+        if (ChildPresenter is not null)
+            ChildPresenter.PropertyChanged -= OnChildPresenterPropertyChanged;
 
-        if (RedirectVisualEnabled)
-        {
-            AttachVisuals();
-        }
+        LayoutRoot = e.NameScope.Find<Border>("PART_LayoutRoot");
+        ChildHost = e.NameScope.Find<Canvas>("PART_ChildHost");
+        ChildPresenter = e.NameScope.Find<ContentPresenter>("PART_ChildPresenter");
+        ChildClone = e.NameScope.Find<Rectangle>("PART_ChildClone");
+
+        if (ChildPresenter is not null)
+            ChildPresenter.PropertyChanged += OnChildPresenterPropertyChanged;
+
+        if (ChildClone?.Fill is VisualBrush brush)
+            brush.Visual = ChildPresenter;
+
+        UpdateRedirectVisualState();
     }
 
-    public UIElement? Child
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        get { return (UIElement?)GetValue(ChildProperty); }
-        set { SetValue(ChildProperty, value); }
+        base.OnAttachedToVisualTree(e);
+        _isAttachedToVisualTree = true;
+        UpdateRedirectVisualState();
+        OnUpdateSize();
     }
 
-    public static readonly DependencyProperty ChildProperty =
-        DependencyProperty.Register("Child", typeof(UIElement), typeof(RedirectVisualView), new PropertyMetadata(null));
-#nullable restore
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        DetachVisuals();
+        _isAttachedToVisualTree = false;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == BoundsProperty || change.Property == PaddingProperty)
+            OnUpdateSize();
+    }
+
+    protected virtual void OnAttachVisuals()
+    {
+    }
+
+    protected virtual void OnDetachVisuals()
+    {
+    }
+
+    protected virtual void OnUpdateSize()
+    {
+    }
+
+    private void OnChildPresenterPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == BoundsProperty)
+            OnUpdateSize();
+    }
+
+    private void UpdateRedirectVisualState()
+    {
+        if (!_redirectVisualEnabled || !_isAttachedToVisualTree)
+        {
+            DetachVisuals();
+            return;
+        }
+
+        AttachVisuals();
+    }
+
     private void AttachVisuals()
     {
-        if (attached) return;
+        if (_visualsAttached)
+            return;
 
-        attached = true;
-
-        if (LayoutRoot != null)
-        {
-            if (ChildPresenter != null)
-            {
-                var childBorderVisual = ElementCompositionPreview.GetElementVisual(ChildPresenter);
-
-                childVisualSurface.SourceVisual = childBorderVisual;
-
-                if (offsetBind != null)
-                {
-                    offsetBind.SetReferenceParameter("visual", childBorderVisual);
-                    childVisualBrush.StartAnimation("Offset", offsetBind);
-                }
-            }
-
-            if (ChildPresenterContainer != null)
-            {
-                ElementCompositionPreview.GetElementVisual(ChildPresenterContainer).IsVisible = false;
-            }
-
-            if (OpacityMaskContainer != null)
-            {
-                ElementCompositionPreview.GetElementVisual(OpacityMaskContainer).IsVisible = false;
-            }
-
-            if (ChildHost != null)
-            {
-                ElementCompositionPreview.SetElementChildVisual(ChildHost, redirectVisual);
-            }
-
-            UpdateSize();
-        }
+        _visualsAttached = true;
+        if (ChildClone is not null)
+            ChildClone.IsVisible = true;
 
         OnAttachVisuals();
     }
 
     private void DetachVisuals()
     {
-        if (!attached) return;
+        if (!_visualsAttached)
+            return;
 
-        attached = false;
-
-        if (LayoutRoot != null)
-        {
-            childVisualSurface.SourceVisual = null;
-
-            if (offsetBind != null)
-            {
-                childVisualBrush.StopAnimation("Offset");
-                offsetBind.ClearAllParameters();
-            }
-
-            if (ChildPresenterContainer != null)
-            {
-                ElementCompositionPreview.GetElementVisual(ChildPresenterContainer).IsVisible = true;
-            }
-
-            if (OpacityMaskContainer != null)
-            {
-                ElementCompositionPreview.GetElementVisual(OpacityMaskContainer).IsVisible = true;
-            }
-
-            if (ChildHost != null)
-            {
-                ElementCompositionPreview.SetElementChildVisual(ChildHost, null);
-            }
-        }
+        _visualsAttached = false;
+        if (ChildClone is not null)
+            ChildClone.IsVisible = false;
 
         OnDetachVisuals();
-    }
-
-    private void RedirectVisualView_Unloaded(object sender, RoutedEventArgs e)
-    {
-        DetachVisuals();
-        layoutRoot.SizeChanged -= LayoutRoot_SizeChanged;
-        childPresenter.SizeChanged -= ChildPresenter_SizeChanged;
-    }
-
-    private void RedirectVisualView_Loaded(object sender, RoutedEventArgs e)
-    {
-        if (RedirectVisualEnabled)
-        {
-            AttachVisuals();
-        }
-    }
-
-    private void OnPaddingPropertyChanged(DependencyObject sender, DependencyProperty dp)
-    {
-        UpdateSize();
-    }
-
-    private void OnUseLayoutRoundingPropertyChanged(DependencyObject sender, DependencyProperty dp)
-    {
-        ((RedirectVisualView)sender).OnUseLayoutRoundingChanged();
-    }
-
-    protected virtual void OnUseLayoutRoundingChanged()
-    {
-        redirectVisual.IsPixelSnappingEnabled = UseLayoutRounding;
-    }
-
-    private void LayoutRoot_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        UpdateSize();
-    }
-
-
-    private void ChildPresenter_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        UpdateSize();
-    }
-
-    private void UpdateSize()
-    {
-        if (attached && LayoutRoot != null)
-        {
-            if (ChildPresenter != null)
-            {
-                childVisualSurface.SourceSize = new Vector2((float)ChildPresenter.ActualWidth, (float)ChildPresenter.ActualHeight);
-            }
-        }
-
-        OnUpdateSize();
-    }
-
-    private void UpdateMeasureChildInBoundingBox()
-    {
-        if (ChildPresenterContainer != null)
-        {
-            var value = MeasureChildInBoundingBox;
-
-            var length = new GridLength(1, value ? GridUnitType.Star : GridUnitType.Auto);
-
-            if (ChildPresenterContainer.RowDefinitions.Count > 0)
-            {
-                ChildPresenterContainer.RowDefinitions[0].Height = length;
-            }
-            if (ChildPresenterContainer.ColumnDefinitions.Count > 0)
-            {
-                ChildPresenterContainer.ColumnDefinitions[0].Width = length;
-            }
-        }
-    }
-
-    protected virtual void OnAttachVisuals()
-    {
-
-    }
-
-    protected virtual void OnDetachVisuals()
-    {
-
-    }
-
-    protected virtual void OnUpdateSize()
-    {
-
     }
 }

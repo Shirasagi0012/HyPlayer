@@ -1,0 +1,19 @@
+﻿<UserControl
+    x:Class="HyPlayer.Controls.ScrollingTextBlock"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:HyPlayer.Controls">
+
+    <Grid>
+        <ScrollViewer
+            x:Name="scrolviewer"
+            HorizontalScrollBarVisibility="Hidden"
+            VerticalScrollBarVisibility="Disabled">
+            <TextBlock
+                x:Name="Tb"
+                Padding="0,0,100,0"
+                FontSize="{Binding FontSize, RelativeSource={RelativeSource AncestorType=local:ScrollingTextBlock}}"
+                FontWeight="{Binding FontWeight, RelativeSource={RelativeSource AncestorType=local:ScrollingTextBlock}}" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>

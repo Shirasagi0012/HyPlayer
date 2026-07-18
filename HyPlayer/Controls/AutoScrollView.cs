@@ -1,81 +1,46 @@
-﻿using HyPlayer.Controls.Primitives;
+﻿using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
+using Avalonia.Threading;
+using HyPlayer.Controls.Primitives;
 using System;
-using Windows.ApplicationModel.Core;
-using Windows.UI.Composition;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Hosting;
+using System.Diagnostics;
 
 namespace HyPlayer.Controls;
 
 /// <summary>
-/// Marquee effect for UIElement
+/// Displays a continuously scrolling duplicate of its child when the child exceeds the available width.
 /// </summary>
-public partial class AutoScrollView : RedirectVisualView
+public class AutoScrollView : RedirectVisualView
 {
+    private readonly DispatcherTimer _animationTimer = new(DispatcherPriority.Render)
+    {
+        Interval = TimeSpan.FromMilliseconds(16),
+    };
+    private readonly TranslateTransform _scrollTransform = new();
+    private long _lastAnimationTimestamp;
+
+    static AutoScrollView()
+    {
+        SpacingProperty.Changed.AddClassHandler<AutoScrollView>((sender, _) => sender.UpdateCloneLayout());
+        IsPlayingProperty.Changed.AddClassHandler<AutoScrollView>((sender, _) => sender.UpdateAnimationState());
+        ScrollingPixelsPreSecondProperty.Changed.AddClassHandler<AutoScrollView>((sender, _) => sender.UpdateCloneLayout());
+    }
+
     public AutoScrollView()
     {
         RedirectVisualEnabled = false;
-
-        compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
-
-        propSet = compositor.CreatePropertySet();
-        propSet.InsertScalar(nameof(Spacing), (float)Spacing);
-
-        visual1 = compositor.CreateSpriteVisual();
-        visual1.Brush = ChildVisualBrush;
-
-        visual2 = compositor.CreateSpriteVisual();
-        visual2.Brush = ChildVisualBrush;
-
-        offsetBind1 = compositor.CreateExpressionAnimation("Vector3(visual.Offset.X, visual.Offset.Y, 0)");
-        offsetBind2 = compositor.CreateExpressionAnimation("Vector3(visual.Offset.X + visual.Size.X + propSet.Spacing, visual.Offset.Y, 0)");
-
-        offsetBind2.SetReferenceParameter("propSet", propSet);
-
-        sizeBind = compositor.CreateExpressionAnimation("visual.Size");
-
-        RootVisual.Brush = null;
-        RootVisual.Children.InsertAtTop(visual2);
-        RootVisual.Children.InsertAtTop(visual1);
-
-        linearEasingFunc = compositor.CreateLinearEasingFunction();
-
-        animation = compositor.CreateScalarKeyFrameAnimation();
-        animation.InsertKeyFrame(0, 0);
-        animation.InsertExpressionKeyFrame(1, "-visual.Size.X - propSet.Spacing", linearEasingFunc);
-        animation.Duration = TimeSpan.FromSeconds(1);
-        animation.IterationBehavior = AnimationIterationBehavior.Forever;
-        animation.SetReferenceParameter("propSet", propSet);
-
-        MeasureChildInBoundingBox = IsPlaying;
-
-        this.Loaded += AutoScrollView_Loaded;
-        this.Unloaded += OnUnloaded;
+        _animationTimer.Tick += OnAnimationTick;
     }
 
-    private Compositor compositor;
-
-    private CompositionPropertySet propSet;
-
-    private SpriteVisual visual1;
-    private SpriteVisual visual2;
-
-    private ExpressionAnimation offsetBind1;
-    private ExpressionAnimation offsetBind2;
-    private ExpressionAnimation sizeBind;
-
-    private LinearEasingFunction linearEasingFunc;
-    private ScalarKeyFrameAnimation animation;
-
-    protected override bool ChildVisualBrushOffsetEnabled => false;
-
     /// <summary>
-    /// Space between each element. Default value is 20.
+    /// Space between each repeated child. Default value is 20.
     /// </summary>
     public double Spacing
     {
-        get { return (double)GetValue(SpacingProperty); }
-        set { SetValue(SpacingProperty, value); }
+        get => GetValue(SpacingProperty);
+        set => SetValue(SpacingProperty, value);
     }
 
     /// <summary>
@@ -83,8 +48,8 @@ public partial class AutoScrollView : RedirectVisualView
     /// </summary>
     public bool IsPlaying
     {
-        get { return (bool)GetValue(IsPlayingProperty); }
-        set { SetValue(IsPlayingProperty, value); }
+        get => GetValue(IsPlayingProperty);
+        set => SetValue(IsPlayingProperty, value);
     }
 
     /// <summary>
@@ -92,187 +57,98 @@ public partial class AutoScrollView : RedirectVisualView
     /// </summary>
     public double ScrollingPixelsPreSecond
     {
-        get { return (double)GetValue(ScrollingPixelsPreSecondProperty); }
-        set { SetValue(ScrollingPixelsPreSecondProperty, value); }
+        get => GetValue(ScrollingPixelsPreSecondProperty);
+        set => SetValue(ScrollingPixelsPreSecondProperty, value);
     }
 
-    public static readonly DependencyProperty SpacingProperty =
-        DependencyProperty.Register("Spacing", typeof(double), typeof(AutoScrollView), new PropertyMetadata(20d, (s, a) =>
-        {
-            if (s is AutoScrollView sender && !Equals(a.NewValue, a.OldValue))
-            {
-                var value = Convert.ToSingle(a.NewValue);
-                if (value < 0) throw new ArgumentException(nameof(Spacing));
+    public static readonly StyledProperty<double> SpacingProperty =
+        AvaloniaProperty.Register<AutoScrollView, double>(nameof(Spacing), 20d, validate: value => value >= 0);
 
-                sender.propSet.InsertScalar(nameof(Spacing), value);
-            }
-        }));
+    public static readonly StyledProperty<bool> IsPlayingProperty =
+        AvaloniaProperty.Register<AutoScrollView, bool>(nameof(IsPlaying), true);
 
+    public static readonly StyledProperty<double> ScrollingPixelsPreSecondProperty =
+        AvaloniaProperty.Register<AutoScrollView, double>(nameof(ScrollingPixelsPreSecond), 30d, validate: value => value > 0);
 
-    public static readonly DependencyProperty IsPlayingProperty =
-        DependencyProperty.Register("IsPlaying", typeof(bool), typeof(AutoScrollView), new PropertyMetadata(true, (s, a) =>
-        {
-            if (s is AutoScrollView sender && !Equals(a.NewValue, a.OldValue))
-            {
-                sender.UpdateAnimationState();
-            }
-        }));
-
-
-    public static readonly DependencyProperty ScrollingPixelsPreSecondProperty =
-        DependencyProperty.Register("ScrollingPixelsPreSecond", typeof(double), typeof(AutoScrollView), new PropertyMetadata(30d, (s, a) =>
-        {
-            if (s is AutoScrollView sender && !Equals(a.NewValue, a.OldValue))
-            {
-                var value = Convert.ToSingle(a.NewValue);
-                if (value <= 0) throw new ArgumentException(nameof(ScrollingPixelsPreSecondProperty));
-
-                sender.UpdateAnimationSpeed();
-            }
-        }));
-
-
-    private void AutoScrollView_Loaded(object sender, RoutedEventArgs e)
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
+        base.OnApplyTemplate(e);
+
+        if (ChildHost is not null)
+            ChildHost.RenderTransform = _scrollTransform;
+
         UpdateAnimationState();
     }
 
-
     protected override void OnAttachVisuals()
     {
-        base.OnAttachVisuals();
-
-        if (ChildPresenter != null && LayoutRoot != null)
-        {
-            var childVisual = ElementCompositionPreview.GetElementVisual(ChildPresenter);
-            var rootVisual = ElementCompositionPreview.GetElementVisual(LayoutRoot);
-
-            rootVisual.Clip = compositor.CreateInsetClip();
-
-            offsetBind1.SetReferenceParameter("visual", childVisual);
-            offsetBind2.SetReferenceParameter("visual", childVisual);
-
-            offsetBind2.SetReferenceParameter("propSet", propSet);
-
-            sizeBind.SetReferenceParameter("visual", childVisual);
-
-            animation.SetReferenceParameter("visual", childVisual);
-            animation.SetReferenceParameter("visual2", rootVisual);
-            animation.SetReferenceParameter("propSet", propSet);
-            animation.Duration = TimeSpan.FromSeconds(ChildPresenter.ActualWidth / ScrollingPixelsPreSecond);
-
-            visual1.StartAnimation("Offset", offsetBind1);
-            visual1.StartAnimation("Size", sizeBind);
-            visual2.StartAnimation("Offset", offsetBind2);
-            visual2.StartAnimation("Size", sizeBind);
-
-            RootVisual.StartAnimation("Offset.X", animation);
-        }
+        UpdateCloneLayout();
+        StartAnimation();
     }
 
     protected override void OnDetachVisuals()
     {
-        base.OnDetachVisuals();
-
-        visual1.StopAnimation("Offset");
-        visual1.StopAnimation("Size");
-        visual2.StopAnimation("Offset");
-        visual2.StopAnimation("Size");
-
-        RootVisual.StopAnimation("Offset.X");
-
-        offsetBind1.ClearAllParameters();
-        offsetBind2.ClearAllParameters();
-        sizeBind.ClearAllParameters();
-        animation.ClearAllParameters();
+        StopAnimation();
     }
 
     protected override void OnUpdateSize()
     {
-        base.OnUpdateSize();
-
-        CoreApplication.MainView.DispatcherQueue.TryEnqueue(UpdateAnimationState);
+        Dispatcher.UIThread.Post(UpdateAnimationState, DispatcherPriority.Render);
     }
 
     private void UpdateAnimationState()
     {
-        MeasureChildInBoundingBox = !IsPlaying;
-
-        if (IsLoaded
-            && IsPlaying
-            && ChildPresenter != null
-            && LayoutRoot != null)
-        {
-            var childWidth = ChildPresenter.ActualWidth;
-            var rootWidth = LayoutRoot.ActualWidth - Padding.Left - Padding.Right;
-
-            if (childWidth > rootWidth)
-            {
-                RedirectVisualEnabled = true;
-            }
-            else
-            {
-                RedirectVisualEnabled = false;
-            }
-        }
-        else
+        if (!IsVisualTreeAttached || !IsPlaying || ChildPresenter is null || ChildHost is null)
         {
             RedirectVisualEnabled = false;
+            return;
         }
+
+        var childWidth = ChildPresenter.Bounds.Width;
+        var viewportWidth = ChildHost.Bounds.Width;
+        RedirectVisualEnabled = childWidth > viewportWidth && viewportWidth > 0;
     }
 
-    private void UpdateAnimationSpeed()
+    private void UpdateCloneLayout()
     {
-        if (RedirectVisualAttached && ChildPresenter != null)
-        {
-            var progress = 0f;
-            var animationController = RootVisual.TryGetAnimationController("Offset.X");
-            if (animationController != null)
-            {
-                animationController.Pause();
-                progress = animationController.Progress;
-            }
-            RootVisual.StopAnimation("Offset.X");
+        if (ChildPresenter is null || ChildClone is null)
+            return;
 
-            animation.Duration = TimeSpan.FromSeconds(ChildPresenter.ActualWidth / ScrollingPixelsPreSecond);
-            RootVisual.StartAnimation("Offset.X", animation);
-
-            if (progress > 0)
-            {
-                animationController = RootVisual.TryGetAnimationController("Offset.X");
-                if (animationController != null)
-                {
-                    animationController.Pause();
-                    animationController.Progress = progress;
-                    animationController.Resume();
-                }
-            }
-        }
+        var childBounds = ChildPresenter.Bounds;
+        ChildClone.Width = childBounds.Width;
+        ChildClone.Height = childBounds.Height;
+        Canvas.SetLeft(ChildClone, childBounds.Width + Spacing);
+        Canvas.SetTop(ChildClone, 0);
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private void StartAnimation()
     {
-        Loaded -= AutoScrollView_Loaded;
-        Unloaded -= OnUnloaded;
+        UpdateCloneLayout();
+        _lastAnimationTimestamp = Stopwatch.GetTimestamp();
+        _animationTimer.Start();
+    }
 
-        RootVisual.StopAnimation("Offset.X");
-        visual1.StopAnimation("Offset");
-        visual1.StopAnimation("Size");
-        visual2.StopAnimation("Offset");
-        visual2.StopAnimation("Size");
+    private void StopAnimation()
+    {
+        _animationTimer.Stop();
+        _scrollTransform.X = 0;
+    }
 
-        RootVisual.Children.Remove(visual2);
-        RootVisual.Children.Remove(visual1);
+    private void OnAnimationTick(object? sender, EventArgs e)
+    {
+        if (ChildPresenter is null)
+            return;
 
-        visual2.Dispose();
-        visual1.Dispose();
+        var now = Stopwatch.GetTimestamp();
+        var elapsedSeconds = (now - _lastAnimationTimestamp) / (double)Stopwatch.Frequency;
+        _lastAnimationTimestamp = now;
 
-        offsetBind1.Dispose();
-        offsetBind2.Dispose();
-        sizeBind.Dispose();
-        animation.Dispose();
-        linearEasingFunc.Dispose();
-        propSet.Dispose();
+        var cycleWidth = ChildPresenter.Bounds.Width + Spacing;
+        if (cycleWidth <= 0)
+            return;
+
+        _scrollTransform.X -= elapsedSeconds * ScrollingPixelsPreSecond;
+        while (_scrollTransform.X <= -cycleWidth)
+            _scrollTransform.X += cycleWidth;
     }
 }
-

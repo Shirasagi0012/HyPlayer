@@ -1,8 +1,8 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using Windows.Foundation;
-using Windows.UI.Xaml.Controls;
+using Avalonia;
+using Avalonia.Layout;
 
 namespace HyPlayer.Controls;
 

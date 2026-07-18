@@ -65,7 +65,20 @@
   <!-- Stage 1 temporary exclusions: unmigrated UWP UI implementation. -->
   <ItemGroup>
     <Compile Remove="Behaviors\**\*.cs" />
-    <Compile Remove="Controls\**\*.cs" />
+    <Compile Remove="Controls\ArtistSelectDialog.xaml.cs" />
+    <Compile Remove="Controls\CommentsList.xaml.cs" />
+    <Compile Remove="Controls\CreateSonglistDialog.xaml.cs" />
+    <Compile Remove="Controls\ExpandableTextBox.xaml.cs" />
+    <Compile Remove="Controls\GroupedSongsList.xaml.cs" />
+    <Compile Remove="Controls\HomePageHeaderImage.xaml.cs" />
+    <Compile Remove="Controls\LyricControl\LyricControl.Properties.cs" />
+    <Compile Remove="Controls\LyricControl\LyricControl.xaml.cs" />
+    <Compile Remove="Controls\PlayBar.xaml.cs" />
+    <Compile Remove="Controls\PlaylistItem.xaml.cs" />
+    <Compile Remove="Controls\SimpleLinerList.xaml.cs" />
+    <Compile Remove="Controls\SingleComment.xaml.cs" />
+    <Compile Remove="Controls\SongListSelect.cs" />
+    <Compile Remove="Controls\SongsList.xaml.cs" />
     <Compile Remove="Converters\**\*.cs" />
     <Compile Remove="LyricRenderer\**\*.cs" />
     <Compile Remove="MainPage.xaml.cs" />
@@ -75,6 +88,9 @@
     <Compile Remove="Classes\LyricRenderComposer.cs" />
     <Compile Remove="Classes\UserDisplay.cs" />
     <Compile Remove="Classes\XamlHelpers.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Themes\" />
   </ItemGroup>
   <!-- End Stage 1 temporary exclusions. -->
 </Project>

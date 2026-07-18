@@ -221,7 +221,10 @@
                     </fa:FANavigationViewItem>
                 </fa:FANavigationView.FooterMenuItems>
 
-                <fa:FAFrame x:Name="BaseFrame" Navigated="BaseFrame_Navigated" />
+                <fa:FAFrame
+                    x:Name="BaseFrame"
+                    CacheSize="0"
+                    Navigated="BaseFrame_Navigated" />
             </fa:FANavigationView>
         </Grid>
 

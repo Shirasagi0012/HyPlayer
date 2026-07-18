@@ -81,7 +81,6 @@
     <Compile Remove="LyricRenderer\**\*.cs" />
     <Compile Remove="Pages\AlbumPage.xaml.cs" />
     <Compile Remove="Pages\ArtistPage.xaml.cs" />
-    <Compile Remove="Pages\BlankPage.xaml.cs" />
     <Compile Remove="Pages\Comments.xaml.cs" />
     <Compile Remove="Pages\CompactPlayerPage.xaml.cs" />
     <Compile Remove="Pages\DownloadPage.xaml.cs" />

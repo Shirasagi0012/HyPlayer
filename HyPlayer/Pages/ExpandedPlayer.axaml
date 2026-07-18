@@ -73,8 +73,8 @@
                 Margin="24,0,24,12"
                 ColumnSpacing="24">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="InfoPanelColumn" Width="*" />
-                    <ColumnDefinition x:Name="LyricPanelColumn" Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <Grid
@@ -109,13 +109,6 @@
                             RenderTransformOrigin="0.5,0.5"
                             Source="{Binding #Page.ViewModel.Cover}"
                             Stretch="UniformToFill">
-                            <frieren:ImageEx.RenderTransform>
-                                <TransformGroup>
-                                    <ScaleTransform x:Name="ImageScale" />
-                                    <TranslateTransform x:Name="ImagePositionOffset" />
-                                    <RotateTransform x:Name="ImageRotateTransform" />
-                                </TransformGroup>
-                            </frieren:ImageEx.RenderTransform>
                             <frieren:ImageEx.ContextFlyout>
                                 <fa:FAMenuFlyout>
                                     <fa:FAMenuFlyoutItem
@@ -187,7 +180,6 @@
                     Margin="0,8,0,28">
                     <ListBox
                         x:Name="LyricList"
-                        HorizontalContentAlignment="Stretch"
                         ItemsSource="{Binding #Page.ViewModel.LyricInfo.Lyrics}"
                         SelectedIndex="{Binding #Page.ViewModel.LyricIndex, Mode=OneWay}"
                         SelectionMode="Single"
@@ -240,7 +232,7 @@
                     Background="Transparent"
                     BorderThickness="0"
                     CornerRadius="20"
-                    Panel.ZIndex="2">
+                    ZIndex="2">
                     <Button.Flyout>
                         <fa:FAMenuFlyout>
                             <fa:FAToggleMenuFlyoutItem
@@ -261,11 +253,9 @@
                                 Text="全屏模式" />
                             <fa:FAToggleMenuFlyoutItem
                                 x:Name="BtnToggleTinyMode"
-                                IsEnabled="False"
+                                Click="BtnToggleTinyModeClick"
                                 IconSource="Picture"
                                 Text="小窗模式" />
-                            <!-- PORT-TODO(Stage 1): enable after CompactPlayerPage is migrated
-                                 and hosted in a real Avalonia desktop Window. -->
                             <fa:FAMenuFlyoutSeparator />
                             <fa:FAToggleMenuFlyoutItem
                                 x:Name="BtnToggleAlbum"

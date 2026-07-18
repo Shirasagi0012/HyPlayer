@@ -1,64 +1,70 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
-using CommunityToolkit.WinUI.Media;
 using HyPlayer.Classes;
 using HyPlayer.Classes.LyricParser.Abstraction;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
-using HyPlayer.UWP.Chopin;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using System;
+using System.IO;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Windows.UI;
-using Windows.UI.ViewManagement;
-using Windows.UI.WindowManagement;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Navigation;
-using WinRT;
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Pages;
 
 /// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
+/// Compact always-on-top playback surface hosted by an Avalonia desktop window.
 /// </summary>
-public sealed partial class CompactPlayerPage : Page
+public sealed partial class CompactPlayerPage : UserControl
 {
-    public static readonly DependencyProperty NowProgressProperty = DependencyProperty.Register(
-        "NowProgress", typeof(double), typeof(CompactPlayerPage), new PropertyMetadata(default(double)));
+    public static readonly StyledProperty<double> NowProgressProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, double>(nameof(NowProgress));
 
-    public static readonly DependencyProperty TotalProgressProperty = DependencyProperty.Register(
-        "TotalProgress", typeof(double), typeof(CompactPlayerPage), new PropertyMetadata(default(double)));
+    public static readonly StyledProperty<double> TotalProgressProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, double>(nameof(TotalProgress));
 
-    public static readonly DependencyProperty ControlHoverProperty = DependencyProperty.Register(
-        "ControlHover", typeof(Brush), typeof(CompactPlayerPage),
-        new PropertyMetadata(new SolidColorBrush(Colors.Transparent)));
+    public static readonly StyledProperty<IBrush> ControlHoverProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, IBrush>(
+            nameof(ControlHover),
+            Brushes.Transparent);
 
-    public static readonly DependencyProperty LyricTextProperty =
-        DependencyProperty.Register("LyricText", typeof(string), typeof(CompactPlayerPage),
-            new PropertyMetadata("小窗模式"));
+    public static readonly StyledProperty<string> LyricTextProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, string>(nameof(LyricText), "小窗模式");
 
-    public static readonly DependencyProperty LyricTranslationProperty =
-        DependencyProperty.Register("LyricTranslation", typeof(string), typeof(CompactPlayerPage),
-            new PropertyMetadata("将鼠标移到窗口以查看更多功能"));
+    public static readonly StyledProperty<string> LyricTranslationProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, string>(
+            nameof(LyricTranslation),
+            "将鼠标移到窗口以查看更多功能");
 
-    public static readonly DependencyProperty LyricSoundProperty =
-        DependencyProperty.Register("LyricSound", typeof(string), typeof(CompactPlayerPage),
-            new PropertyMetadata(""));
+    public static readonly StyledProperty<string> LyricSoundProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, string>(nameof(LyricSound), string.Empty);
 
-    public static readonly DependencyProperty NowPlayingNameProperty =
-        DependencyProperty.Register("NowPlayingName", typeof(string), typeof(CompactPlayerPage),
-            new PropertyMetadata(string.Empty));
+    public static readonly StyledProperty<string> NowPlayingNameProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, string>(nameof(NowPlayingName), string.Empty);
 
-    public static readonly DependencyProperty NowPlayingArtistsProperty =
-        DependencyProperty.Register("NowPlayingArtists", typeof(string), typeof(CompactPlayerPage),
-            new PropertyMetadata(string.Empty));
+    public static readonly StyledProperty<string> NowPlayingArtistsProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, string>(nameof(NowPlayingArtists), string.Empty);
 
+    public static readonly StyledProperty<object?> CoverProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, object?>(nameof(Cover));
+
+    public static readonly StyledProperty<bool> HasLyricTranslationProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, bool>(nameof(HasLyricTranslation));
+
+    public static readonly StyledProperty<bool> HasLyricSoundProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, bool>(nameof(HasLyricSound));
+
+    public static readonly StyledProperty<bool> IsLikeAvailableProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, bool>(nameof(IsLikeAvailable));
+
+    public static readonly StyledProperty<bool> ShowAlbumImageProperty =
+        AvaloniaProperty.Register<CompactPlayerPage, bool>(nameof(ShowAlbumImage));
 
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly IAuthService _auth = Ioc.Default.GetRequiredService<IAuthService>();
@@ -70,284 +76,306 @@ public sealed partial class CompactPlayerPage : Page
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
     private readonly IUIStateService _uiState = Ioc.Default.GetRequiredService<IUIStateService>();
+    private readonly IBrush _persistentHoverBrush = new SolidColorBrush(Color.Parse("#55000000"));
+    private readonly IBrush _pointerHoverBrush = new SolidColorBrush(Color.Parse("#33000000"));
+    private Bitmap? _coverBitmap;
+    private bool _isPointerOver;
+    private bool _isCleanedUp;
 
-    private readonly SolidColorBrush TransparentBrush = new(Colors.Transparent);
     public bool _lyricIsKaraokeLyric;
-    public SongLyric Lrc;
-
-    public CompactPlayerPage()
-    {
-        InitializeComponent();
-        WeakReferenceMessenger.Default.Register<PositionTickMessage>(this, (r, m) => ((CompactPlayerPage)r).HyPlayList_OnPlayPositionChange(m.Position));
-        WeakReferenceMessenger.Default.Register<TrackChangedMessage>(this, (r, m) => ((CompactPlayerPage)r).OnChangePlayItem(m.Item));
-        WeakReferenceMessenger.Default.Register<LyricIndexChangedMessage>(this, (r, m) => ((CompactPlayerPage)r).OnLyricChanged());
-        _player.OnGlobalPlaybackStatusChanged += Player_OnGlobalPlaybackStatusChanged;
-        //LeaveAnimation.Completed += LeaveAnimation_Completed;
-        WeakReferenceMessenger.Default.Register<CoverChangedMessage>(this, (r, m) => HyPlayList_OnSongCoverChanged(m.Item));
-        WeakReferenceMessenger.Default.Register<SongLikeStatusChangedMessage>(this, (r, m) => HyPlayList_OnSongLikeStatusChange(m.IsLiked));
-        _uiState.PageCompactPlayer = this;
-        Unloaded += CompactPlayerPage_Unloaded;
-        //CompactPlayerAni.Begin();
-    }
-
-    private void CompactPlayerPage_Unloaded(object sender, RoutedEventArgs e)
-    {
-        WeakReferenceMessenger.Default.UnregisterAll(this);
-        _uiState.ClearReferences(this);
-        _player.OnGlobalPlaybackStatusChanged -= Player_OnGlobalPlaybackStatusChanged;
-    }
-
-    private void Player_OnGlobalPlaybackStatusChanged(PlaybackStatus status)
-    {
-        RunOnUIThread(() =>
-        {
-            PlayStateIcon.Glyph =
-                _player.GlobalPlaybackStatus == PlaybackStatus.Playing
-                    ? "\uF8AE" :
-                    "\uF5B0";
-        });
-    }
-
-    private async void HyPlayList_OnSongCoverChanged(HyPlayItem playItem)
-    {
-        if (_state.CoverStream == null) return;
-        _taskRunner.Forget(_notification.InvokeOnUIThread(async () =>
-        {
-            if (!_setting.noImage)
-            {
-                try
-                {
-                    if (playItem != _state.NowPlayingItem) return;
-                    using var stream = _state.CoverStream.CloneStream();
-                    await AlbumImageBrushSource.SetSourceAsync(stream);
-                }
-                catch
-                {
-
-                }
-            }
-        }), "refresh compact player cover");
-    }
-
-    private void HyPlayList_OnPlayPositionChange(TimeSpan position)
-    {
-        RunOnUIThread(() =>
-        {
-            NowProgress = position.TotalMilliseconds;
-        });
-    }
-    /*
-    private void LeaveAnimation_Completed(object sender, object e)
-    {
-        EnterAnimation.Begin();
-        ChangeLyric();
-    }
-    */
-    internal void OnPlaybarVisibilityChanged(bool isActivated)
-    {
-        if (isActivated)
-        {
-            PointerOutAni.SkipToFill();
-            ControlHover = new BackdropBlurBrush { Amount = 10.0 };
-            PointerInAni.Begin();
-        }
-        else
-        {
-            PointerInAni.SkipToFill();
-            if (!_setting.CompactPlayerPageBlurStatus)
-                ControlHover = TransparentBrush;
-            PointerOutAni.Begin();
-        }
-
-    }
-
-    private void HyPlayList_OnSongLikeStatusChange(bool isLiked)
-    {
-        RunOnUIThread(() =>
-        {
-            IconLiked.Foreground = isLiked
-                ? new SolidColorBrush(Colors.Red)
-                : Application.Current.Resources["TextFillColorPrimaryBrush"]?.As<Brush>();
-            IconLiked.Glyph = isLiked
-                ? "\uE00B"
-                : "\uE006";
-        });
-    }
+    public SongLyric? Lrc;
 
     public double NowProgress
     {
-        get => (double)GetValue(NowProgressProperty);
+        get => GetValue(NowProgressProperty);
         set => SetValue(NowProgressProperty, value);
     }
 
     public double TotalProgress
     {
-        get => (double)GetValue(TotalProgressProperty);
+        get => GetValue(TotalProgressProperty);
         set => SetValue(TotalProgressProperty, value);
     }
 
-    public Brush ControlHover
+    public IBrush ControlHover
     {
-        get => (Brush)GetValue(ControlHoverProperty);
+        get => GetValue(ControlHoverProperty);
         set => SetValue(ControlHoverProperty, value);
     }
 
-
     public string LyricText
     {
-        get => (string)GetValue(LyricTextProperty);
+        get => GetValue(LyricTextProperty);
         set => SetValue(LyricTextProperty, value);
     }
 
-
     public string LyricTranslation
     {
-        get => (string)GetValue(LyricTranslationProperty);
+        get => GetValue(LyricTranslationProperty);
         set => SetValue(LyricTranslationProperty, value);
     }
+
     public string LyricSound
     {
-        get => (string)GetValue(LyricSoundProperty);
+        get => GetValue(LyricSoundProperty);
         set => SetValue(LyricSoundProperty, value);
     }
 
     public string NowPlayingName
     {
-        get => (string)GetValue(NowPlayingNameProperty);
+        get => GetValue(NowPlayingNameProperty);
         set => SetValue(NowPlayingNameProperty, value);
     }
 
-
     public string NowPlayingArtists
     {
-        get => (string)GetValue(NowPlayingArtistsProperty);
+        get => GetValue(NowPlayingArtistsProperty);
         set => SetValue(NowPlayingArtistsProperty, value);
     }
 
-    private void OnLyricChanged()
+    public object? Cover
     {
-        if (_lyricService.CurrentLyricIndex == -1) return;
-        if (_lyricService.CurrentLyricInfo.Lyrics.Count <= _lyricService.CurrentLyricIndex) return;
-        if (_lyricService.CurrentLyricInfo.Lyrics[_lyricService.CurrentLyricIndex].LyricLine is KaraokeLyricsLine kara)
-        {
-            LyricControl.QuickRenderMode = false;
-            if (kara.Duration.TotalSeconds > 1)
-            {
-                RunOnUIThread(() => { ChangeLyric(); });
-                return;
-            }
-        }
-        else if (_lyricService.CurrentLyricIndex < _lyricService.CurrentLyricInfo.Lyrics.Count - 1 && _lyricService.CurrentLyricInfo.Lyrics[_lyricService.CurrentLyricIndex + 1].LyricLine is LrcLyricsLine lrcLine)
-        {
-            if (lrcLine.StartTime.TotalSeconds - _lyricService.CurrentLyricInfo.Lyrics[_lyricService.CurrentLyricIndex].LyricLine.StartTime.TotalSeconds > 1)
-            {
-                LyricControl.QuickRenderMode = false;
-                RunOnUIThread(() => { ChangeLyric(); });
-                return;
-            }
-            else
-            {
-                LyricControl.QuickRenderMode = true;
-            }
-        }
-        ChangeLyric();
+        get => GetValue(CoverProperty);
+        set => SetValue(CoverProperty, value);
     }
 
-
-    private void ChangeLyric()
+    public bool HasLyricTranslation
     {
-
-        RunOnUIThread(() =>
-        {
-            LyricText = _lyricService.CurrentLyricInfo.Lyrics[_lyricService.CurrentLyricIndex].LyricLine.CurrentLyric;
-            LyricControl.Lyric = _lyricService.CurrentLyricInfo.Lyrics[_lyricService.CurrentLyricIndex];
-        });
-
+        get => GetValue(HasLyricTranslationProperty);
+        set => SetValue(HasLyricTranslationProperty, value);
     }
 
-    private void OnChangePlayItem(HyPlayItem item)
+    public bool HasLyricSound
     {
-        RunOnUIThread(() =>
-        {
-            NowPlayingName = item?.Name;
-            NowPlayingArtists = item?.ArtistString;
-        });
-        if (item is null)
-            return;
-
-        if (item.ItemType is not (HyPlayItemType.Local or HyPlayItemType.LocalProgressive))
-        {
-            var isLiked = _auth.LikedSongs.Contains(_state.NowPlayingItem?.Id);
-            RunOnUIThread(() =>
-            {
-                IconLiked.Foreground = isLiked
-                    ? new SolidColorBrush(Colors.Red)
-                    : Application.Current.Resources["TextFillColorPrimaryBrush"]?.As<Brush>();
-                IconLiked.Glyph = isLiked
-                    ? "\uE00B"
-                    : "\uE006";
-                TotalProgress = item?.LengthInMilliseconds ?? 0;
-            });
-        }
+        get => GetValue(HasLyricSoundProperty);
+        set => SetValue(HasLyricSoundProperty, value);
     }
 
-    private async void MovePrevious(object sender, RoutedEventArgs e)
+    public bool IsLikeAvailable
     {
-        await _playlist.MovePreviousAsync();
+        get => GetValue(IsLikeAvailableProperty);
+        set => SetValue(IsLikeAvailableProperty, value);
     }
 
-    private async void MoveNext(object sender, RoutedEventArgs e)
+    public bool ShowAlbumImage
     {
-        await _playlist.MoveNextAsync(true);
+        get => GetValue(ShowAlbumImageProperty);
+        set => SetValue(ShowAlbumImageProperty, value);
     }
 
-    private void ChangePlayState(object sender, RoutedEventArgs e)
+    public CompactPlayerPage()
     {
-        _control.TogglePlayPause();
-        PlayStateIcon.Glyph = _control.IsPlaying ? "\uF8AE" : "\uF5B0";
+        DataContext = this;
+        InitializeComponent();
+
+        WeakReferenceMessenger.Default.Register<PositionTickMessage>(this,
+            (recipient, message) => ((CompactPlayerPage)recipient).HyPlayList_OnPlayPositionChange(message.Position));
+        WeakReferenceMessenger.Default.Register<TrackChangedMessage>(this,
+            (recipient, message) => ((CompactPlayerPage)recipient).OnChangePlayItem(message.Item));
+        WeakReferenceMessenger.Default.Register<LyricIndexChangedMessage>(this,
+            (recipient, _) => ((CompactPlayerPage)recipient).OnLyricChanged());
+        WeakReferenceMessenger.Default.Register<LyricLoadedMessage>(this,
+            (recipient, _) => ((CompactPlayerPage)recipient).OnLyricChanged());
+        WeakReferenceMessenger.Default.Register<CoverChangedMessage>(this,
+            (recipient, message) => ((CompactPlayerPage)recipient).HyPlayList_OnSongCoverChanged(message.Item));
+        WeakReferenceMessenger.Default.Register<SongLikeStatusChangedMessage>(this,
+            (recipient, message) => ((CompactPlayerPage)recipient).HyPlayList_OnSongLikeStatusChange(message.IsLiked));
+
+        _player.OnGlobalPlaybackStatusChanged += Player_OnGlobalPlaybackStatusChanged;
+        _uiState.PageCompactPlayer = this;
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void CompactPlayerPage_Loaded(object? sender, RoutedEventArgs e)
     {
-        base.OnNavigatedTo(e);
+        _uiState.PageCompactPlayer = this;
         OnChangePlayItem(_state.NowPlayingItem);
         HyPlayList_OnSongCoverChanged(_state.NowPlayingItem);
-        PlayStateIcon.Glyph = _control.IsPlaying ? "\uEDB4" : "\uEDB5";
-        //(Ioc.Default.GetRequiredService<IUIStateService>().BarPlayBar as PlayBar).Visibility = Visibility.Collapsed;
-        (e.Parameter?.As<AppWindow>()).TitleBar.ExtendsContentIntoTitleBar = true;
-        //Window.Current.SetTitleBar(MainGrid);
+        OnLyricChanged();
+        Player_OnGlobalPlaybackStatusChanged(_player.GlobalPlaybackStatus);
+        UpdateControlVisibility(false);
     }
 
-    private void OnRightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void CompactPlayerPage_Unloaded(object? sender, RoutedEventArgs e)
+    {
+        if (_isCleanedUp)
+            return;
+
+        _isCleanedUp = true;
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+        _uiState.ClearReferences(this);
+        _player.OnGlobalPlaybackStatusChanged -= Player_OnGlobalPlaybackStatusChanged;
+        _coverBitmap?.Dispose();
+        _coverBitmap = null;
+    }
+
+    private void Player_OnGlobalPlaybackStatusChanged(PlaybackStatus status) =>
+        RunOnUIThread(() =>
+        {
+            PlayStateIcon.Glyph = status == PlaybackStatus.Playing ? "\uF8AE" : "\uF5B0";
+        });
+
+    private async void HyPlayList_OnSongCoverChanged(HyPlayItem? playItem)
+    {
+        if (playItem is not null && playItem != _state.NowPlayingItem)
+            return;
+
+        try
+        {
+            if (_setting.noImage)
+            {
+                RunOnUIThread(() => Cover = null);
+                return;
+            }
+
+            if (_state.CoverStream is not null)
+            {
+                using var randomAccessStream = _state.CoverStream.CloneStream();
+                using var stream = randomAccessStream.AsStreamForRead();
+                var bitmap = new Bitmap(stream);
+                await _notification.InvokeOnUIThread(() =>
+                {
+                    if (_isCleanedUp)
+                    {
+                        bitmap.Dispose();
+                        return;
+                    }
+
+                    var previous = _coverBitmap;
+                    _coverBitmap = bitmap;
+                    Cover = bitmap;
+                    previous?.Dispose();
+                });
+                return;
+            }
+
+            var cover = playItem?.Album?.Cover;
+            RunOnUIThread(() =>
+            {
+                _coverBitmap?.Dispose();
+                _coverBitmap = null;
+                Cover = Uri.TryCreate(cover, UriKind.RelativeOrAbsolute, out var uri)
+                    ? uri
+                    : new Uri("/Assets/icon.png", UriKind.Relative);
+            });
+        }
+        catch (Exception ex)
+        {
+            _notification.ShowMessage("小窗封面加载失败", ex.Message);
+        }
+    }
+
+    private void HyPlayList_OnPlayPositionChange(TimeSpan position) =>
+        RunOnUIThread(() => NowProgress = position.TotalMilliseconds);
+
+    internal void OnPlaybarVisibilityChanged(bool isActivated) =>
+        RunOnUIThread(() => UpdateControlVisibility(isActivated));
+
+    private void UpdateControlVisibility(bool isActivated)
+    {
+        _isPointerOver = isActivated;
+        LikeButton.Opacity = isActivated ? 1 : 0;
+        ExitButton.Opacity = isActivated ? 1 : 0;
+        preBtn.Opacity = isActivated ? 1 : 0.6;
+        BtnPlayStateChange.Opacity = isActivated ? 1 : 0.6;
+        nextBtn.Opacity = isActivated ? 1 : 0.6;
+        PlayProgress.Opacity = isActivated ? 1 : 0;
+        ControlHover = _setting.CompactPlayerPageBlurStatus
+            ? _persistentHoverBrush
+            : isActivated ? _pointerHoverBrush : Brushes.Transparent;
+    }
+
+    private void HyPlayList_OnSongLikeStatusChange(bool isLiked) =>
+        RunOnUIThread(() =>
+        {
+            IconLiked.Foreground = isLiked ? Brushes.Red : Brushes.White;
+            IconLiked.Glyph = isLiked ? "\uE00B" : "\uE006";
+        });
+
+    private void OnLyricChanged()
+    {
+        var index = _lyricService.CurrentLyricIndex;
+        var lyrics = _lyricService.CurrentLyricInfo.Lyrics;
+        if (index < 0 || index >= lyrics.Count)
+            return;
+
+        var lyric = lyrics[index];
+        Lrc = lyric;
+        _lyricIsKaraokeLyric = lyric.LyricLine is KaraokeLyricsLine;
+        RunOnUIThread(() =>
+        {
+            LyricText = lyric.LyricLine.CurrentLyric;
+            LyricTranslation = _uiState.ShowLyricTrans ? lyric.Translation ?? string.Empty : string.Empty;
+            LyricSound = _uiState.ShowLyricSound ? lyric.Romaji ?? string.Empty : string.Empty;
+            HasLyricTranslation = !string.IsNullOrWhiteSpace(LyricTranslation);
+            HasLyricSound = !string.IsNullOrWhiteSpace(LyricSound);
+        });
+
+        // PORT-TODO(Stage 3): restore per-word karaoke scanning and the Win2D
+        // quick-render path with Avalonia/Skia custom drawing.
+    }
+
+    private void OnChangePlayItem(HyPlayItem? item)
+    {
+        RunOnUIThread(() =>
+        {
+            NowPlayingName = item?.Name ?? string.Empty;
+            NowPlayingArtists = item?.ArtistString ?? string.Empty;
+            TotalProgress = item?.LengthInMilliseconds ?? 0;
+            IsLikeAvailable = item?.ItemType is not (HyPlayItemType.Local or HyPlayItemType.LocalProgressive);
+            var isLiked = IsLikeAvailable && item?.Id is not null && _auth.LikedSongs.Contains(item.Id);
+            IconLiked.Foreground = isLiked ? Brushes.Red : Brushes.White;
+            IconLiked.Glyph = isLiked ? "\uE00B" : "\uE006";
+        });
+    }
+
+    private async void MovePrevious(object? sender, RoutedEventArgs e) => await _playlist.MovePreviousAsync();
+
+    private async void MoveNext(object? sender, RoutedEventArgs e) => await _playlist.MoveNextAsync(true);
+
+    private void ChangePlayState(object? sender, RoutedEventArgs e) => _control.TogglePlayPause();
+
+    private void OnRightTapped(object? sender, TappedEventArgs e)
     {
         _setting.CompactPlayerPageBlurStatus = !_setting.CompactPlayerPageBlurStatus;
+        UpdateControlVisibility(_isPointerOver);
     }
 
-    private void LikeButton_Click(object sender, RoutedEventArgs e)
+    private void LikeButton_Click(object? sender, RoutedEventArgs e) => _auth.LikeSong();
+
+    private void ExitButton_Click(object? sender, RoutedEventArgs e)
     {
-        _auth.LikeSong();
+        if (TopLevel.GetTopLevel(this) is Window window)
+            window.Close();
     }
 
-    private void ExitButton_Click(object sender, RoutedEventArgs e)
+    private void CompactPlayerPage_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        _taskRunner.Forget(ApplicationView.GetForCurrentView().TryEnterViewModeAsync(ApplicationViewMode.Default).AsTask(),
-            "exit compact overlay mode");
-        //(Ioc.Default.GetRequiredService<IUIStateService>().PageMain as MainPage).ExpandedPlayer.Navigate(typeof(ExpandedPlayer), false);
+        var point = e.GetCurrentPoint(this);
+        if (!point.Properties.IsLeftButtonPressed || point.Position.Y > 32)
+            return;
+
+        if (TopLevel.GetTopLevel(this) is Window window)
+        {
+            window.BeginMoveDrag(e);
+            e.Handled = true;
+        }
     }
 
-    private void RunOnUIThread(Action action)
+    private void Grid_PointerEntered(object? sender, PointerEventArgs e) => OnPlaybarVisibilityChanged(true);
+
+    private void Grid_PointerExited(object? sender, PointerEventArgs e) => OnPlaybarVisibilityChanged(false);
+
+    private void CompactPlayerPage_SizeChanged(object? sender, SizeChangedEventArgs e)
     {
+        ShowAlbumImage = e.NewSize.Height >= 410;
+        LyricViewBox.MaxHeight = e.NewSize.Height switch
+        {
+            >= 480 => 90,
+            >= 200 => 80,
+            _ => 64
+        };
+    }
+
+    private void RunOnUIThread(Action action) =>
         _taskRunner.Forget(_notification.InvokeOnUIThread(action), "CompactPlayerPage UI update");
-    }
-
-    private void Grid_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        OnPlaybarVisibilityChanged(true);
-
-    }
-
-    private void Grid_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        OnPlaybarVisibilityChanged(false);
-    }
 }

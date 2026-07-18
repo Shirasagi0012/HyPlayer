@@ -1,0 +1,217 @@
+<UserControl
+    x:Class="HyPlayer.Pages.CompactPlayerPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pages="using:HyPlayer.Pages"
+    x:Name="Page"
+    x:CompileBindings="True"
+    x:DataType="pages:CompactPlayerPage"
+    d:DesignHeight="350"
+    d:DesignWidth="600"
+    Loaded="CompactPlayerPage_Loaded"
+    SizeChanged="CompactPlayerPage_SizeChanged"
+    Unloaded="CompactPlayerPage_Unloaded"
+    mc:Ignorable="d">
+
+    <Grid
+        x:Name="RootGrid"
+        Background="{DynamicResource GridPlayBarBackgroundBlur}"
+        PointerEntered="Grid_PointerEntered"
+        PointerExited="Grid_PointerExited"
+        PointerPressed="CompactPlayerPage_PointerPressed"
+        RightTapped="OnRightTapped">
+        <frieren:ImageEx
+            x:Name="BackgroundCover"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            IsCacheEnabled="False"
+            IsHitTestVisible="False"
+            Opacity="0.52"
+            Source="{Binding #Page.Cover}"
+            Stretch="UniformToFill" />
+        <Rectangle Fill="#66000000" IsHitTestVisible="False" />
+        <!-- UWP BackdropBlurBrush is mapped to a static translucent color in Stage 1. -->
+        <Border
+            x:Name="HoverLayer"
+            Background="{Binding #Page.ControlHover}"
+            IsHitTestVisible="False">
+            <Border.Transitions>
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.25" />
+                </Transitions>
+            </Border.Transitions>
+        </Border>
+
+        <Grid RowDefinitions="32,*,40,4,Auto">
+            <Grid
+                x:Name="MainGrid"
+                Grid.RowSpan="2"
+                RowDefinitions="32,*">
+                <Grid
+                    x:Name="TitleGrid"
+                    ColumnDefinitions="Auto,*">
+                    <TextBlock
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        FontWeight="SemiBold"
+                        Foreground="White"
+                        Text="{Binding #Page.NowPlayingName}"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Margin="8,0,64,0"
+                        VerticalAlignment="Center"
+                        Foreground="#CCFFFFFF"
+                        Text="{Binding #Page.NowPlayingArtists}"
+                        TextTrimming="CharacterEllipsis" />
+                </Grid>
+
+                <Viewbox
+                    x:Name="LyricViewBox"
+                    Grid.Row="1"
+                    MaxHeight="90"
+                    Margin="12,4"
+                    Stretch="Uniform">
+                    <StackPanel MaxWidth="560" Spacing="3">
+                        <TextBlock
+                            x:Name="LyricSoundBlock"
+                            HorizontalAlignment="Center"
+                            FontSize="13"
+                            Foreground="#CCFFFFFF"
+                            IsVisible="{Binding #Page.HasLyricSound}"
+                            Text="{Binding #Page.LyricSound}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Name="WordLyricContainer"
+                            HorizontalAlignment="Center"
+                            FontSize="22"
+                            FontWeight="Bold"
+                            Foreground="White"
+                            Text="{Binding #Page.LyricText}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Name="LyricTextBlock"
+                            HorizontalAlignment="Center"
+                            FontSize="22"
+                            FontWeight="Bold"
+                            Foreground="White"
+                            IsVisible="False"
+                            Text="{Binding #Page.LyricText}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            x:Name="LyricTranslationBlock"
+                            HorizontalAlignment="Center"
+                            FontSize="14"
+                            Foreground="#DDFFFFFF"
+                            IsVisible="{Binding #Page.HasLyricTranslation}"
+                            Text="{Binding #Page.LyricTranslation}"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Viewbox>
+            </Grid>
+
+            <Grid
+                x:Name="PlayerGrid"
+                Grid.Row="2"
+                Height="40"
+                Margin="8,0">
+                <Button
+                    x:Name="LikeButton"
+                    HorizontalAlignment="Left"
+                    Background="Transparent"
+                    BorderBrush="Transparent"
+                    Click="LikeButton_Click"
+                    IsVisible="{Binding #Page.IsLikeAvailable}"
+                    Opacity="0">
+                    <fa:FAFontIcon
+                        x:Name="IconLiked"
+                        FontSize="14"
+                        Foreground="White"
+                        Glyph="&#xE006;" />
+                    <Button.Transitions>
+                        <Transitions>
+                            <DoubleTransition Property="Opacity" Duration="0:0:0.25" />
+                        </Transitions>
+                    </Button.Transitions>
+                </Button>
+
+                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                    <Button
+                        x:Name="preBtn"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="MovePrevious"
+                        Opacity="0.6">
+                        <fa:FAFontIcon FontSize="14" Foreground="White" Glyph="&#xF8AC;" />
+                    </Button>
+                    <Button
+                        x:Name="BtnPlayStateChange"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="ChangePlayState"
+                        HotKey="Space"
+                        Opacity="0.6">
+                        <fa:FAFontIcon
+                            x:Name="PlayStateIcon"
+                            Foreground="White"
+                            Glyph="&#xF5B0;" />
+                    </Button>
+                    <Button
+                        x:Name="nextBtn"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="MoveNext"
+                        Opacity="0.6">
+                        <fa:FAFontIcon FontSize="14" Foreground="White" Glyph="&#xF8AD;" />
+                    </Button>
+                </StackPanel>
+
+                <Button
+                    x:Name="ExitButton"
+                    HorizontalAlignment="Right"
+                    Background="Transparent"
+                    BorderBrush="Transparent"
+                    Click="ExitButton_Click"
+                    Opacity="0">
+                    <fa:FAFontIcon FontSize="14" Foreground="White" Glyph="&#xE78B;" />
+                    <Button.Transitions>
+                        <Transitions>
+                            <DoubleTransition Property="Opacity" Duration="0:0:0.25" />
+                        </Transitions>
+                    </Button.Transitions>
+                </Button>
+            </Grid>
+
+            <ProgressBar
+                x:Name="PlayProgress"
+                Grid.Row="3"
+                Maximum="{Binding #Page.TotalProgress}"
+                Opacity="0"
+                Value="{Binding #Page.NowProgress}">
+                <ProgressBar.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.25" />
+                    </Transitions>
+                </ProgressBar.Transitions>
+            </ProgressBar>
+
+            <frieren:ImageEx
+                x:Name="AlbumImage"
+                Grid.Row="4"
+                Height="256"
+                HorizontalAlignment="Stretch"
+                IsCacheEnabled="False"
+                IsVisible="{Binding #Page.ShowAlbumImage}"
+                Source="{Binding #Page.Cover}"
+                Stretch="UniformToFill" />
+        </Grid>
+    </Grid>
+</UserControl>

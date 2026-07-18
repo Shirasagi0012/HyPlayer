@@ -49,6 +49,7 @@ public sealed partial class ExpandedPlayer : UserControl
         AvaloniaProperty.Register<ExpandedPlayer, bool>(nameof(ShowRomaji));
 
     private const double ResponsiveBreakpointWidth = 800;
+    private static Window? s_compactPlayerWindow;
     private readonly AudioGraphPlayer _player = Ioc.Default.GetRequiredService<AudioGraphPlayer>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
@@ -141,6 +142,7 @@ public sealed partial class ExpandedPlayer : UserControl
         ShowRomaji = _uiState.ShowLyricSound;
         ToggleButtonTranslation.IsChecked = ShowTranslation;
         ToggleButtonSound.IsChecked = ShowRomaji;
+        BtnToggleTinyMode.IsChecked = s_compactPlayerWindow is not null;
         if (TopLevel.GetTopLevel(this) is Window window)
             BtnToggleFullScreen.IsChecked = window.WindowState == WindowState.FullScreen;
 
@@ -550,6 +552,56 @@ public sealed partial class ExpandedPlayer : UserControl
                 window.WindowState = _windowStateBeforeFullScreen;
             }
         }, DispatcherPriority.Background);
+
+    private void BtnToggleTinyModeClick(object? sender, RoutedEventArgs e) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (BtnToggleTinyMode.IsChecked)
+                ShowCompactPlayerWindow();
+            else
+                s_compactPlayerWindow?.Close();
+        }, DispatcherPriority.Background);
+
+    private void ShowCompactPlayerWindow()
+    {
+        if (s_compactPlayerWindow is not null)
+        {
+            s_compactPlayerWindow.Activate();
+            return;
+        }
+
+        var window = new Window
+        {
+            Title = "HyPlayer 小窗模式",
+            Width = 600,
+            Height = 350,
+            MinWidth = 320,
+            MinHeight = 160,
+            CanResize = true,
+            Topmost = true,
+            WindowDecorations = WindowDecorations.BorderOnly,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = Brushes.Black,
+            Content = new CompactPlayerPage()
+        };
+        window.Closed += CompactPlayerWindow_Closed;
+        s_compactPlayerWindow = window;
+
+        if (TopLevel.GetTopLevel(this) is Window owner)
+            window.Show(owner);
+        else
+            window.Show();
+    }
+
+    private static void CompactPlayerWindow_Closed(object? sender, EventArgs e)
+    {
+        if (sender is Window window)
+            window.Closed -= CompactPlayerWindow_Closed;
+
+        s_compactPlayerWindow = null;
+        if (Ioc.Default.GetRequiredService<IUIStateService>().PageExpandedPlayer is ExpandedPlayer expandedPlayer)
+            expandedPlayer.BtnToggleTinyMode.IsChecked = false;
+    }
 
     public void OnSongChange(HyPlayItem? item)
     {

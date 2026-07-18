@@ -1,46 +1,51 @@
-﻿#region
-
 using AsyncAwaitBestPractices;
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
+using HyPlayer.Classes;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.ViewModels;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Pages;
 
 /// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
+/// Displays artist information, songs, and albums.
 /// </summary>
-public sealed partial class ArtistPage : Page
+public sealed partial class ArtistPage : UserControl
 {
+    private readonly INotificationService _notification =
+        Ioc.Default.GetRequiredService<INotificationService>();
 
-    private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
+    public ArtistPageViewModel ViewModel => (ArtistPageViewModel)DataContext!;
+    public bool ListHeaderAcrylicBlur =>
+        Ioc.Default.GetRequiredService<Setting>().listHeaderAcrylicBlur;
 
     public ArtistPage()
     {
-        InitializeComponent();
         DataContext = Ioc.Default.GetRequiredService<ArtistPageViewModel>();
+        InitializeComponent();
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
     }
-    private ArtistPageViewModel ViewModel => (ArtistPageViewModel)DataContext;
-    protected override async void OnNavigatedTo(NavigationEventArgs e)
+
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
-        var artistId = e.Parameter as string;
-        if (artistId is null)
+        if (e.Parameter is not string artistId)
         {
             _notification.ShowMessage("艺人ID为空", "请检查传入的参数是否正确");
             return;
         }
+
         ViewModel.InitializeArtistInfo(artistId).SafeFireAndForget();
     }
 
-    private void Pivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Pivot_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         ViewModel.CurrentPage = 0;
+    }
+
+    private void ArtistPage_SizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        RectangleImage.IsVisible = e.NewSize.Width >= 1024;
     }
 }

@@ -1,0 +1,136 @@
+<UserControl
+    x:Class="HyPlayer.Controls.SimpleLinerList"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:classes="using:HyPlayer.Classes"
+    xmlns:controls="using:HyPlayer.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:image="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:Name="SongListRoot"
+    x:CompileBindings="True"
+    x:DataType="controls:SimpleLinerList"
+    mc:Ignorable="d">
+    <!-- PORT-TODO(Stage 1): UWP QuickReturnHeaderBehavior used Composition to
+         animate the header back into view. The header remains in the same
+         scroll stream here, without the Composition-only return animation. -->
+    <ListBox
+        x:Name="ItemList"
+        Margin="0,0,0,120"
+        Padding="10"
+        ItemsSource="{Binding #SongListRoot.FlattenedItems}"
+        SelectionChanged="ItemList_SelectionChanged">
+        <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="0" />
+            </Style>
+        </ListBox.Styles>
+        <ListBox.DataTemplates>
+            <DataTemplate x:DataType="controls:SimpleLinerListHeaderItem">
+                <ContentControl
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Content="{Binding Content}" />
+            </DataTemplate>
+            <DataTemplate x:DataType="controls:SimpleLinerListFooterItem">
+                <ContentControl Content="{Binding Content}" />
+            </DataTemplate>
+            <DataTemplate x:DataType="classes:SimpleListItem">
+                <Grid
+                    Margin="0,15"
+                    Background="Transparent"
+                    ColumnDefinitions="*,60"
+                    Tag="{Binding ResourceId}">
+                    <image:ImageEx
+                        x:Name="RectangleImageBack"
+                        Grid.ColumnSpan="2"
+                        Height="85"
+                        Margin="0,-10"
+                        CornerRadius="10"
+                        IsCacheEnabled="False"
+                        IsVisible="{Binding #SongListRoot.ItemBackgroundAcrylicBlur}"
+                        Source="{Binding CoverUri}"
+                        Stretch="UniformToFill" />
+                    <Rectangle
+                        x:Name="RectangleImageAcrylic"
+                        Grid.Column="0"
+                        Grid.ColumnSpan="2"
+                        Margin="0,-10"
+                        Fill="{DynamicResource SystemControlAcrylicElementBrush}"
+                        IsVisible="{Binding #SongListRoot.ItemBackgroundAcrylicBlur}"
+                        RadiusX="10"
+                        RadiusY="10" />
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <TextBlock
+                            x:Name="OrderId"
+                            Width="30"
+                            Margin="12,0,0,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            FontSize="24"
+                            FontWeight="Bold"
+                            Text="{Binding DisplayOrder}" />
+                        <image:ImageEx
+                            x:Name="ImageRect"
+                            Width="75"
+                            Height="75"
+                            CornerRadius="10"
+                            IsCacheEnabled="False"
+                            Source="{Binding CoverUri}"
+                            Stretch="UniformToFill" />
+                        <Grid Margin="7,0,0,0" RowDefinitions="*,*,*,*">
+                            <TextBlock
+                                Grid.Row="0"
+                                FontSize="20"
+                                FontWeight="Bold"
+                                Text="{Binding Title}"
+                                ToolTip.Tip="{Binding Title}" />
+                            <TextBlock
+                                x:Name="TextBlockAlia"
+                                Grid.Row="1"
+                                Margin="0,2,0,-6"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                                MaxLines="1"
+                                Text="{Binding LineOne}"
+                                ToolTip.Tip="{Binding LineOne}" />
+                            <TextBlock
+                                x:Name="TextBlockArtist"
+                                Grid.Row="2"
+                                Margin="0,7,0,-6"
+                                FontSize="12"
+                                Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                MaxLines="1"
+                                Text="{Binding LineTwo}"
+                                ToolTip.Tip="{Binding LineTwo}" />
+                            <TextBlock
+                                x:Name="TextBlockAlbum"
+                                Grid.Row="3"
+                                Margin="0,7,0,0"
+                                FontSize="13"
+                                Foreground="Gray"
+                                MaxLines="1"
+                                Text="{Binding LineThree}"
+                                ToolTip.Tip="{Binding LineThree}" />
+                        </Grid>
+                    </StackPanel>
+                    <Button
+                        Grid.Column="1"
+                        Width="45"
+                        Height="35"
+                        Background="{DynamicResource SystemRevealAltLowColor}"
+                        Command="{Binding PlayCommand}"
+                        CornerRadius="10"
+                        IsVisible="{Binding CanPlay}"
+                        ToolTip.Tip="播放">
+                        <fa:FAFontIcon
+                            Foreground="{DynamicResource SystemAccentColorLight2}"
+                            Glyph="&#xEDB5;" />
+                    </Button>
+                </Grid>
+            </DataTemplate>
+        </ListBox.DataTemplates>
+    </ListBox>
+</UserControl>

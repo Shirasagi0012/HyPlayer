@@ -1,57 +1,52 @@
-﻿<Page
+<UserControl
     x:Class="HyPlayer.Pages.PageFavorite"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:HyPlayer.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    NavigationCacheMode="Disabled"
+    xmlns:pages="using:HyPlayer.Pages"
+    x:Name="Page"
+    x:CompileBindings="True"
+    x:DataType="pages:PageFavorite"
     mc:Ignorable="d">
 
     <Grid>
         <TextBlock
-            Grid.Row="0"
             Margin="24,24,24,0"
             FontSize="40"
             FontWeight="Bold"
             Text="收藏歌曲" />
-        <Grid Margin="5,64,0,0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <NavigationView
+        <Grid Margin="5,64,0,0" RowDefinitions="Auto,*,Auto">
+            <fa:FANavigationView
                 x:Name="NavView"
                 Grid.Row="0"
                 Margin="8,12,0,0"
-                IsBackButtonVisible="Collapsed"
+                IsBackButtonVisible="False"
                 IsSettingsVisible="False"
                 PaneDisplayMode="Top"
                 SelectionChanged="NavView_SelectionChanged">
-                <NavigationView.MenuItems>
-                    <NavigationViewItem Content="专辑" Tag="Album" />
-                    <NavigationViewItem Content="歌手" Tag="Artist" />
-                    <NavigationViewItem Content="播客" Tag="Radio" />
-                </NavigationView.MenuItems>
-            </NavigationView>
+                <fa:FANavigationView.MenuItems>
+                    <fa:FANavigationViewItem Content="专辑" Tag="Album" />
+                    <fa:FANavigationViewItem Content="歌手" Tag="Artist" />
+                    <fa:FANavigationViewItem Content="播客" Tag="Radio" />
+                </fa:FANavigationView.MenuItems>
+            </fa:FANavigationView>
             <controls:SimpleLinerList
                 x:Name="ItemContainer"
                 Grid.Row="1"
                 Margin="-15,0,0,0"
-                ListItems="{x:Bind ViewModel.Content}">
+                ListItems="{Binding #Page.ViewModel.Content}">
                 <controls:SimpleLinerList.Footer>
                     <Button
                         x:Name="BtnLoadMore"
-                        Grid.Row="2"
                         HorizontalAlignment="Center"
-                        Command="{x:Bind ViewModel.LoadMoreCommand}"
+                        Command="{Binding #Page.ViewModel.LoadMoreCommand}"
                         Content="加载更多"
-                        Style="{StaticResource ButtonRevealStyle}"
-                        Visibility="{x:Bind ViewModel.HasMore, Mode=OneWay}" />
+                        IsVisible="{Binding #Page.ViewModel.HasMore}" />
                 </controls:SimpleLinerList.Footer>
             </controls:SimpleLinerList>
         </Grid>
     </Grid>
-
-</Page>
+</UserControl>

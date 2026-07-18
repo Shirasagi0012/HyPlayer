@@ -1,56 +1,94 @@
-#region
-
-using HyPlayer.Classes;
 using System.Collections.ObjectModel;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-
-using HyPlayer.Services.Abstractions;
+using System.Collections.Specialized;
+using Avalonia;
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
-#endregion
+using HyPlayer.Classes;
+using HyPlayer.Services.Abstractions;
 
 namespace HyPlayer.Controls;
 
+public sealed record SimpleLinerListHeaderItem(Control Content);
+public sealed record SimpleLinerListFooterItem(Control Content);
+
 public partial class SimpleLinerList : UserControl
 {
-    public static readonly DependencyProperty ListItemsProperty = DependencyProperty.Register(
-        "ListItems", typeof(ObservableCollection<SimpleListItem>),
-        typeof(SimpleListItem),
-        new PropertyMetadata(new ObservableCollection<SimpleListItem>())
-    );
+    private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
 
-    public static readonly DependencyProperty ListHeaderProperty = DependencyProperty.Register(
-        "ListHeader", typeof(UIElement), typeof(SimpleLinerList), new PropertyMetadata(default(UIElement)));
+    public static readonly StyledProperty<ObservableCollection<SimpleListItem>?> ListItemsProperty =
+        AvaloniaProperty.Register<SimpleLinerList, ObservableCollection<SimpleListItem>?>(nameof(ListItems));
 
-    public static readonly DependencyProperty FooterProperty = DependencyProperty.Register(
-        "Footer", typeof(UIElement), typeof(SimpleLinerList), new PropertyMetadata(default(UIElement)));
+    public static readonly StyledProperty<Control?> ListHeaderProperty =
+        AvaloniaProperty.Register<SimpleLinerList, Control?>(nameof(ListHeader));
+
+    public static readonly StyledProperty<Control?> FooterProperty =
+        AvaloniaProperty.Register<SimpleLinerList, Control?>(nameof(Footer));
+
+    public ObservableCollection<object> FlattenedItems { get; } = [];
 
     public SimpleLinerList()
     {
         InitializeComponent();
+        ListItems = [];
     }
 
-    public UIElement ListHeader
+    public Control? ListHeader
     {
-        get => (UIElement)GetValue(ListHeaderProperty);
+        get => GetValue(ListHeaderProperty);
         set => SetValue(ListHeaderProperty, value);
     }
 
-    public UIElement Footer
+    public Control? Footer
     {
-        get => (UIElement)GetValue(FooterProperty);
+        get => GetValue(FooterProperty);
         set => SetValue(FooterProperty, value);
     }
 
-    public ObservableCollection<SimpleListItem> ListItems
+    public ObservableCollection<SimpleListItem>? ListItems
     {
-        get => (ObservableCollection<SimpleListItem>)GetValue(ListItemsProperty);
+        get => GetValue(ListItemsProperty);
         set => SetValue(ListItemsProperty, value);
     }
 
-    private void ItemList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    public bool ItemBackgroundAcrylicBlur => _setting.itemOfListBackgroundAcrylicBlur;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        if (ItemList.SelectedIndex >= 0)
-            _ = Ioc.Default.GetRequiredService<INavigationService>().NavigateToResourceAsync(ListItems[ItemList.SelectedIndex].ResourceId);
+        base.OnPropertyChanged(change);
+        if (change.Property == ListItemsProperty)
+        {
+            if (change.OldValue is ObservableCollection<SimpleListItem> oldItems)
+                oldItems.CollectionChanged -= ListItems_CollectionChanged;
+            if (change.NewValue is ObservableCollection<SimpleListItem> newItems)
+                newItems.CollectionChanged += ListItems_CollectionChanged;
+            RebuildFlattenedItems();
+        }
+        else if (change.Property == ListHeaderProperty || change.Property == FooterProperty)
+        {
+            RebuildFlattenedItems();
+        }
+    }
+
+    private void ListItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        RebuildFlattenedItems();
+
+    private void RebuildFlattenedItems()
+    {
+        FlattenedItems.Clear();
+        if (ListHeader is not null)
+            FlattenedItems.Add(new SimpleLinerListHeaderItem(ListHeader));
+        foreach (var item in ListItems ?? [])
+            FlattenedItems.Add(item);
+        if (Footer is not null)
+            FlattenedItems.Add(new SimpleLinerListFooterItem(Footer));
+    }
+
+    private void ItemList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (ItemList.SelectedItem is not SimpleListItem item)
+            return;
+
+        _ = Ioc.Default.GetRequiredService<INavigationService>()
+            .NavigateToResourceAsync(item.ResourceId);
     }
 }

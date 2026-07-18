@@ -1,97 +1,99 @@
-﻿#region
-
+using System;
+using System.Collections.ObjectModel;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.User;
 using HyPlayer.NeteaseApi.Bases;
 using HyPlayer.Services.Abstractions;
-using System;
-using System.Collections.ObjectModel;
-using System.Threading;
-using System.Threading.Tasks;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
-using WinRT;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Pages;
 
 /// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
+/// Displays local playback history and the user's remote playback rankings.
 /// </summary>
-public sealed partial class History : Page
+public sealed partial class History : UserControl
 {
-    private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
-    private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
+    private readonly NeteaseCloudMusicApiHandler _api =
+        Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
+    private readonly INotificationService _notification =
+        Ioc.Default.GetRequiredService<INotificationService>();
     private readonly IAuthService _auth = Ioc.Default.GetRequiredService<IAuthService>();
 
-    private readonly ObservableCollection<NCSong> Songs = new();
-    private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
-    private CancellationToken _cancellationToken;
-    private Task _songRankWeekLoaderTask;
-    private Task _songRankAllLoaderTask;
+    private readonly CancellationTokenSource _cancellationTokenSource = new();
+    private readonly CancellationToken _cancellationToken;
+    private Task? _songRankWeekLoaderTask;
+    private Task? _songRankAllLoaderTask;
+
+    public ObservableCollection<NCSong> Songs { get; } = [];
 
     public History()
     {
-        InitializeComponent();
-        HisModeNavView.SelectedItem = SongHis;
         _cancellationToken = _cancellationTokenSource.Token;
+        InitializeComponent();
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
+        HisModeNavView.SelectedItem = SongHis;
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    private async void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
-        if (_songRankWeekLoaderTask != null && !_songRankWeekLoaderTask.IsCompleted)
+        if (_songRankWeekLoaderTask is { IsCompleted: false })
         {
             try
             {
-                _cancellationTokenSource.Cancel();
+                await _cancellationTokenSource.CancelAsync();
                 await _songRankWeekLoaderTask;
             }
-            catch
+            catch (OperationCanceledException)
             {
             }
         }
-        if (_songRankAllLoaderTask != null && !_songRankAllLoaderTask.IsCompleted)
+
+        if (_songRankAllLoaderTask is { IsCompleted: false })
         {
             try
             {
-                _cancellationTokenSource.Cancel();
+                await _cancellationTokenSource.CancelAsync();
                 await _songRankAllLoaderTask;
             }
-            catch
+            catch (OperationCanceledException)
             {
             }
         }
-        _cancellationTokenSource?.Dispose();
+
+        _cancellationTokenSource.Dispose();
     }
-    private async void NavigationView_SelectionChanged(NavigationView sender,
-        NavigationViewSelectionChangedEventArgs args)
+
+    private async void NavigationView_SelectionChanged(
+        object? sender,
+        FANavigationViewSelectionChangedEventArgs args)
     {
-        switch ((sender.SelectedItem?.As<NavigationViewItem>()).Name)
+        if (args.SelectedItem is not FANavigationViewItem item)
+            return;
+
+        switch (item.Name)
         {
             case "SongHis":
                 Songs.Clear();
-                var Songsl = await HistoryManagement.GetNCSongHistory();
-                var songorder = 0;
-                foreach (var song in Songsl)
+                var historySongs = await HistoryManagement.GetNCSongHistory();
+                var songOrder = 0;
+                foreach (var song in historySongs)
                 {
-                    song.Order = songorder++;
+                    song.Order = songOrder++;
                     Songs.Add(song);
                 }
-                Songsl.Clear();
+                historySongs.Clear();
                 break;
             case "SongRankWeek":
-                //听歌排行加载部分 - 优先级靠下
                 _songRankWeekLoaderTask = LoadRankWeek();
                 break;
             case "SongRankAll":
-                //听歌排行加载部分 - 优先级靠下
                 _songRankAllLoaderTask = LoadRankAll();
                 break;
         }
@@ -101,8 +103,19 @@ public sealed partial class History : Page
     {
         await LoadRank(async cancellationToken =>
         {
-            var response = await _api.RequestAsync<UserRecordAllResponse, UserRecordRequest, UserRecordResponse, ErrorResultBase, UserRecordActualRequest>(NeteaseApis.UserRecordApi,
-                new UserRecordRequest() { UserId = _auth.CurrentUser.Id, RecordType = UserRecordType.All }, cancellationToken);
+            var response = await _api.RequestAsync<
+                UserRecordAllResponse,
+                UserRecordRequest,
+                UserRecordResponse,
+                ErrorResultBase,
+                UserRecordActualRequest>(
+                NeteaseApis.UserRecordApi,
+                new UserRecordRequest
+                {
+                    UserId = _auth.CurrentUser.Id,
+                    RecordType = UserRecordType.All
+                },
+                cancellationToken);
             return (response.IsError, response.Error?.Message, response.Value?.AllData);
         }, record => record.Song.MapNcSong());
     }
@@ -111,13 +124,26 @@ public sealed partial class History : Page
     {
         await LoadRank(async cancellationToken =>
         {
-            var response = await _api.RequestAsync<UserRecordWeekResponse, UserRecordRequest, UserRecordResponse, ErrorResultBase, UserRecordActualRequest>(NeteaseApis.UserRecordApi,
-                new UserRecordRequest() { UserId = _auth.CurrentUser.Id, RecordType = UserRecordType.WeekData }, cancellationToken);
+            var response = await _api.RequestAsync<
+                UserRecordWeekResponse,
+                UserRecordRequest,
+                UserRecordResponse,
+                ErrorResultBase,
+                UserRecordActualRequest>(
+                NeteaseApis.UserRecordApi,
+                new UserRecordRequest
+                {
+                    UserId = _auth.CurrentUser.Id,
+                    RecordType = UserRecordType.WeekData
+                },
+                cancellationToken);
             return (response.IsError, response.Error?.Message, response.Value?.WeekData);
         }, record => record.Song.MapNcSong());
     }
 
-    private async Task LoadRank<TRecord>(Func<CancellationToken, Task<(bool IsError, string ErrorMessage, TRecord[] Records)>> requestRank, Func<TRecord, NCSong> mapSong)
+    private async Task LoadRank<TRecord>(
+        Func<CancellationToken, Task<(bool IsError, string? ErrorMessage, TRecord[]? Records)>> requestRank,
+        Func<TRecord, NCSong> mapSong)
     {
         Songs.Clear();
         _cancellationToken.ThrowIfCancellationRequested();
@@ -129,6 +155,7 @@ public sealed partial class History : Page
                 _notification.ShowMessage("获取播放记录失败", result.ErrorMessage);
                 return;
             }
+
             var rankData = result.Records ?? [];
             for (var i = 0; i < rankData.Length; i++)
             {
@@ -138,7 +165,7 @@ public sealed partial class History : Page
                 Songs.Add(song);
             }
         }
-        catch (Exception ex) when (!(ex is TaskCanceledException or OperationCanceledException))
+        catch (Exception ex) when (ex is not (TaskCanceledException or OperationCanceledException))
         {
             _notification.ShowMessage("获取播放记录失败", ex.Message);
         }

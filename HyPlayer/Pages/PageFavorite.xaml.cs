@@ -1,38 +1,35 @@
-﻿#region
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.ViewModels;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
-using WinRT;
-
-#endregion
-
-// The Blank Page item template is documented at https://go.microsoft.com/fwlink/?LinkId=234238
 
 namespace HyPlayer.Pages;
 
 /// <summary>
-///     An empty page that can be used on its own or navigated to within a Frame.
+/// Displays the user's subscribed albums, artists, and radio channels.
 /// </summary>
-public sealed partial class PageFavorite : Page
+public sealed partial class PageFavorite : UserControl
 {
-    private FavoriteViewModel ViewModel => (FavoriteViewModel)DataContext;
+    public FavoriteViewModel ViewModel => (FavoriteViewModel)DataContext!;
 
     public PageFavorite()
     {
-        InitializeComponent();
         DataContext = Ioc.Default.GetRequiredService<FavoriteViewModel>();
+        InitializeComponent();
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
         NavView.SelectedItem = NavView.MenuItems[0];
     }
 
-    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void NavView_SelectionChanged(
+        object? sender,
+        FANavigationViewSelectionChangedEventArgs args)
     {
-        var item = args.SelectedItem.As<NavigationViewItem>();
-        ViewModel.OnSelectionChanged(item.Tag as string);
+        if (args.SelectedItem is FANavigationViewItem { Tag: string tag })
+            ViewModel.OnSelectionChanged(tag);
     }
 }

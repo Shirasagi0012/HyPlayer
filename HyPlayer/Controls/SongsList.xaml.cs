@@ -444,10 +444,10 @@ public sealed partial class SongsList : UserControl
             }
             /*else if (ListSource == null)
             {
-                var ncsong = VisibleSongs[SongContainer.SelectedIndex];
-                _playlist.AppendNcSong(ncsong);
+                var NcSong = VisibleSongs[SongContainer.SelectedIndex];
+                _playlist.AppendNcSong(NcSong);
                 _playlist.NotifyAppendDone();
-                var target = _playlist.Items.ToList().Find(t => t.Id == ncsong.SongId);
+                var target = _playlist.Items.ToList().Find(t => t.Id == NcSong.SongId);
                 if (target != null) await _playlist.MoveToAsync(target);
             }*/
             else

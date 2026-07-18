@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="HyPlayer.Pages.Search"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -16,7 +16,7 @@
         <TextBlock
             Grid.Row="0"
             Margin="0,-5,0,20"
-            CharacterSpacing="90"
+            LetterSpacing="3.6"
             FontSize="40"
             FontWeight="Bold"
             Text="搜索歌曲" />
@@ -29,7 +29,7 @@
                 Margin="15,0,15,5"
                 HorizontalAlignment="Stretch"
                 SelectionChanged="HistoryComboBox_SelectionChanged"
-                Watermark="展开搜索历史" />
+                PlaceholderText="展开搜索历史" />
         </StackPanel>
         <fa:FANavigationView
             x:Name="NavigationViewSelector"

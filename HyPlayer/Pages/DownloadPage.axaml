@@ -3,7 +3,6 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:frieren="using:HyPlayer.Frieren.Controls"
     xmlns:hyPlayControl="using:HyPlayer.HyPlayControl"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:pages="using:HyPlayer.Pages"
@@ -47,7 +46,7 @@
                                 BorderBrush="Gray"
                                 BorderThickness="1"
                                 CornerRadius="4"
-                                Source="{Binding ncsong.Album.Cover}" />
+                                Source="{Binding NcSong.Album.Cover}" />
                             <TextBlock
                                 Grid.Row="0"
                                 Grid.Column="1"
@@ -55,21 +54,21 @@
                                 VerticalAlignment="Center"
                                 FontSize="18"
                                 FontWeight="Bold"
-                                Text="{Binding ncsong.SongName}" />
+                                Text="{Binding NcSong.SongName}" />
                             <TextBlock
                                 Grid.Row="1"
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
                                 FontSize="13"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                Text="{Binding ncsong.ArtistString}" />
+                                Text="{Binding NcSong.ArtistString}" />
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="1"
                                 VerticalAlignment="Center"
                                 FontSize="13"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                Text="{Binding ncsong.Album.Name}" />
+                                Text="{Binding NcSong.Album.Name}" />
                             <ProgressBar
                                 Grid.Row="1"
                                 Grid.Column="2"

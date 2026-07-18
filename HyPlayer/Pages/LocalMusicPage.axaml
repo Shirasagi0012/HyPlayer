@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="HyPlayer.Pages.LocalMusicPage"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -25,26 +25,28 @@
 
             <TabItem Header="本地歌曲">
                 <Grid Margin="0,0,0,150" RowDefinitions="60,*">
-                    <StackPanel
+                    <Border
                         Grid.Row="0"
-                        Padding="15"
-                        Orientation="Horizontal"
-                        Spacing="10">
-                        <Button
-                            x:Name="Playall"
-                            Click="Playall_Click"
-                            Content="播放全部" />
-                        <Button
-                            x:Name="Refresh"
-                            Click="Refresh_Click"
-                            Content="开始扫描" />
-                        <Button Click="Add_Local" Content="手动添加" />
-                        <TextBlock
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            Text="{Binding #Page.NotificationText}"
-                            Theme="{StaticResource BodyTextBlockStyle}" />
-                    </StackPanel>
+                        Padding="15">
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Spacing="10">
+                            <Button
+                                x:Name="Playall"
+                                Click="Playall_Click"
+                                Content="播放全部" />
+                            <Button
+                                x:Name="Refresh"
+                                Click="Refresh_Click"
+                                Content="开始扫描" />
+                            <Button Click="Add_Local" Content="手动添加" />
+                            <TextBlock
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Center"
+                                Text="{Binding #Page.NotificationText}"
+                                Theme="{StaticResource BodyTextBlockStyle}" />
+                        </StackPanel>
+                    </Border>
 
                     <Grid Grid.Row="1">
                         <ListBox

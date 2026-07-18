@@ -59,7 +59,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
         set => SetField(ref _hadSize, value);
     }
 
-    public NCSong ncsong = song;
+    public NCSong NcSong { get; set; } = song;
 
     public int Progress
     {
@@ -128,13 +128,13 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
             try
             {
                 //写相关信息
-                file.Tag.Album = ncsong.Album.Name;
-                file.Tag.Performers = [.. ncsong.Artist.Select(t => t.Name)];
-                file.Tag.Title = ncsong.SongName;
-                file.Tag.Track = (uint)(ncsong.TrackId == -1 ? ncsong.Order + 1 : ncsong.TrackId);
+                file.Tag.Album = NcSong.Album.Name;
+                file.Tag.Performers = [.. NcSong.Artist.Select(t => t.Name)];
+                file.Tag.Title = NcSong.SongName;
+                file.Tag.Track = (uint)(NcSong.TrackId == -1 ? NcSong.Order + 1 : NcSong.TrackId);
 
                 // 获取 Disc Id
-                var regexRet = DiscInfoRegex().Match(ncsong.CDName ?? "01");
+                var regexRet = DiscInfoRegex().Match(NcSong.CDName ?? "01");
                 if (regexRet.Success)
                 {
                     file.Tag.Disc = uint.Parse(regexRet.Value);
@@ -147,7 +147,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 //file.Save();
 
                 Picture pic;
-                using var responseMessage = await Ioc.Default.GetRequiredService<HttpClient>().GetAsync(new Uri(ncsong.Album.Cover + "?param=" +
+                using var responseMessage = await Ioc.Default.GetRequiredService<HttpClient>().GetAsync(new Uri(NcSong.Album.Cover + "?param=" +
                                                                         StaticSource.PICSIZE_DOWNLOAD_ALBUMCOVER));
                 using IRandomAccessStream outputStream = new InMemoryRandomAccessStream();
                 using var stream = await responseMessage.Content.ReadAsStreamAsync();
@@ -160,7 +160,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 encoder.SetSoftwareBitmap(softwareBitmap);
                 await encoder.FlushAsync();
                 pic = new Picture(ByteVector.FromStream(outputStream.AsStreamForRead()));
-                DownloadManager.AlbumPicturesCache[ncsong.Album.Id] = pic;
+                DownloadManager.AlbumPicturesCache[NcSong.Album.Id] = pic;
 
                 file.Tag.Pictures =
                 [
@@ -191,7 +191,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
         //下载歌词
         return Task.Run(async () =>
         {
-            var lyricRequest = new LyricRequest() { Id = ncsong.SongId };
+            var lyricRequest = new LyricRequest() { Id = NcSong.SongId };
             var lyricResult = await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().RequestAsync(NeteaseApis.LyricApi, lyricRequest);
             if (lyricResult.IsSuccess)
             {
@@ -277,7 +277,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
         });
         try
         {
-            FileName = $"{ncsong.SongName} - {string.Join(';', ncsong.Artist.Select(t => t.Name))}".EscapeForPath();
+            FileName = $"{NcSong.SongName} - {string.Join(';', NcSong.Artist.Select(t => t.Name))}".EscapeForPath();
             var folderName = Ioc.Default.GetRequiredService<Setting>().downloadDir;
             var nowFolder = await StorageFolder.GetFolderFromPathAsync(folderName);
             _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
@@ -285,7 +285,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 HasError = false;
                 Message = "正在获取下载链接";
             });
-            var urlRequest = new SongUrlRequest() { Id = ncsong.SongId, Level = Ioc.Default.GetRequiredService<Setting>().downloadAudioRate };
+            var urlRequest = new SongUrlRequest() { Id = NcSong.SongId, Level = Ioc.Default.GetRequiredService<Setting>().downloadAudioRate };
             var urlResult = await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().RequestAsync(NeteaseApis.SongUrlApi, urlRequest);
 
             if (urlResult.IsError || urlResult.Value?.SongUrls?[0] is null)
@@ -317,17 +317,17 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 Bitrate = Convert.ToInt32(urlResult.Value.SongUrls[0].BitRate),
                 QualityTag = "下载",
                 InfoTag = "下载",
-                Album = ncsong.Album,
-                Translation = ncsong.TranslatedName,
-                Artist = ncsong.Artist,
+                Album = NcSong.Album,
+                Translation = NcSong.TranslatedName,
+                Artist = NcSong.Artist,
                 SubExt = urlResult.Value.SongUrls[0].Type.ToLowerInvariant(),
-                Id = ncsong.SongId,
-                Name = ncsong.SongName,
+                Id = NcSong.SongId,
+                Name = NcSong.SongName,
                 ItemType = HyPlayItemType.Netease,
-                TrackId = ncsong.TrackId,
-                CDName = ncsong.CDName,
+                TrackId = NcSong.TrackId,
+                CDName = NcSong.CDName,
                 Url = urlResult.Value.SongUrls[0].Url,
-                LengthInMilliseconds = ncsong.LengthInMilliseconds,
+                LengthInMilliseconds = NcSong.LengthInMilliseconds,
                 Size = urlResult.Value.SongUrls[0].Size,
                 //md5 = json["data"][0]["md5"].ToString()
             };
@@ -347,7 +347,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
         {
             Status = DownloadStatus.Error;
             _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() => { Message = "下载错误: " + ex.Message; });
-            Ioc.Default.GetRequiredService<IUIStateService>().ErrorMessageList.Add("无法下载歌曲 " + ncsong.SongName + "\n已自动将其从下载列表中移除" + ex.Message);
+            Ioc.Default.GetRequiredService<IUIStateService>().ErrorMessageList.Add("无法下载歌曲 " + NcSong.SongName + "\n已自动将其从下载列表中移除" + ex.Message);
         }
     }
 

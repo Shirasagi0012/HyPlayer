@@ -32,7 +32,7 @@
         <TextBlock
             Grid.Row="0"
             Margin="24,24,24,0"
-            CharacterSpacing="80"
+            LetterSpacing="3.2"
             FontSize="40"
             FontWeight="Bold"
             Text="设置" />
@@ -158,7 +158,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.karaokLyric, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.karaokLyric, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -167,7 +167,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.enableAmllTtmlDb, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.enableAmllTtmlDb, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -197,7 +197,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.IsAdvancedLyricColorSettingsShow, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.IsAdvancedLyricColorSettingsShow, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -278,9 +278,9 @@
                                             x:Name="FontBox"
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            DisplayMemberPath="Name"
+                                            DisplayMemberBinding="{Binding Name}"
                                             SelectedValue="{Binding #Page.Setting.lyricFontFamily, Mode=TwoWay}"
-                                            SelectedValuePath="Value" />
+                                            SelectedValueBinding="{Binding Value}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -329,7 +329,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.showComposerInLyric, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.showComposerInLyric, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -338,7 +338,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.MigrateLyrics, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.MigrateLyrics, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -347,7 +347,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.OptimizeLyric, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.OptimizeLyric, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -423,7 +423,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.displayShuffledList, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.displayShuffledList, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -441,7 +441,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.jumpVipSongPlaying, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.jumpVipSongPlaying, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -450,7 +450,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.jumpVipSongDownloading, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.jumpVipSongDownloading, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -489,7 +489,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.playButtonAccentColor, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.playButtonAccentColor, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -498,7 +498,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.playbarButtonsTransparent, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.playbarButtonsTransparent, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -507,7 +507,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.EnableTitleBarImmerse, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.EnableTitleBarImmerse, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -516,7 +516,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.playbarBackgroundElay, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.playbarBackgroundElay, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -571,7 +571,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.albumRound, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.albumRound, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -580,7 +580,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.albumRotate, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.albumRotate, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -600,7 +600,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.acrylicBackgroundStatus, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.acrylicBackgroundStatus, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -610,7 +610,7 @@
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
                                             VerticalAlignment="Top"
-                                            IsOn="{Binding #Page.Setting.CustomAcrylic, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.CustomAcrylic, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -668,7 +668,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.noImage, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.noImage, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -677,7 +677,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.playBarMargin, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.playBarMargin, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -687,7 +687,7 @@
                                             Grid.Row="2"
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.expandedPlayerFullCover, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.expandedPlayerFullCover, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -696,7 +696,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.notClearMode, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.notClearMode, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -705,7 +705,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.AutoHidePlaybar, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.AutoHidePlaybar, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -739,7 +739,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.playbarBackgroundAcrylic, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.playbarBackgroundAcrylic, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -748,7 +748,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.expandAnimation, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.expandAnimation, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -856,7 +856,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.downloadLyric, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.downloadLyric, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -865,7 +865,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.downloadTranslation, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.downloadTranslation, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -874,7 +874,7 @@
                                         <ToggleSwitch
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            IsOn="{Binding #Page.Setting.writedownloadFileInfo, Mode=TwoWay}" />
+                                            IsChecked="{Binding #Page.Setting.writedownloadFileInfo, Mode=TwoWay}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -1060,7 +1060,7 @@
                                         Margin="0,0,0,0"
                                         VerticalAlignment="Center"
                                         Text="立即重启 HyPlayer"
-                                        IsVisible="Visible" />
+                                        IsVisible="true" />
                                 </fa:FASettingsExpanderItem.Content>
                             </fa:FASettingsExpanderItem>
                         </StackPanel>

@@ -1,0 +1,29 @@
+<fa:FAContentDialog
+    x:Class="HyPlayer.Controls.SongListSelect"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:classes="using:HyPlayer.Classes"
+    xmlns:controls="using:HyPlayer.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:Name="Dialog"
+    x:CompileBindings="True"
+    x:DataType="controls:SongListSelect"
+    CloseButtonText="关闭"
+    FontWeight="Bold"
+    Title="选择歌单"
+    mc:Ignorable="d">
+    <ListBox
+        x:Name="ListViewSongList"
+        MaxHeight="400"
+        ItemsSource="{Binding #Dialog.Playlists}"
+        SelectionChanged="ListViewSongList_OnSelectionChanged"
+        SelectionMode="Single">
+        <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="classes:NCPlayList">
+                <TextBlock Text="{Binding Name}" />
+            </DataTemplate>
+        </ListBox.ItemTemplate>
+    </ListBox>
+</fa:FAContentDialog>

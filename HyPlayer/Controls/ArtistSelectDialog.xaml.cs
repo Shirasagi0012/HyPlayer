@@ -1,39 +1,36 @@
-#region
-
+using System.Collections.Generic;
+using Avalonia.Controls;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Classes;
 using HyPlayer.Pages;
-using System.Collections.Generic;
-using Windows.UI.Xaml.Controls;
-
 using HyPlayer.Services.Abstractions;
-using CommunityToolkit.Mvvm.DependencyInjection;
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“内容对话框”项模板
 
 namespace HyPlayer.Controls;
 
-public sealed partial class ArtistSelectDialog : ContentDialog
+public sealed partial class ArtistSelectDialog : FAContentDialog
 {
-    private readonly List<NCArtist> aartists;
+    public IReadOnlyList<NCArtist> Artists { get; }
 
     public ArtistSelectDialog(List<NCArtist> artists)
     {
-        aartists = artists;
+        Artists = artists;
         InitializeComponent();
-        ListViewArtists.Items?.Clear();
-        artists.ForEach(t => ListViewArtists.Items?.Add(t.Name));
     }
 
-
-    private void ListViewArtists_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ListViewArtists_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        Ioc.Default.GetRequiredService<INavigationService>().Navigate(typeof(ArtistPage), aartists[ListViewArtists.SelectedIndex].Id);
+        var selectedIndex = ListViewArtists.SelectedIndex;
+        if ((uint)selectedIndex >= (uint)Artists.Count)
+            return;
+
+        var navigation = Ioc.Default.GetRequiredService<INavigationService>();
+        navigation.Navigate(typeof(ArtistPage), Artists[selectedIndex].Id);
         if (Ioc.Default.GetRequiredService<IUIStateService>().IsExpanded)
         {
             if (Ioc.Default.GetRequiredService<Setting>().forceMemoryGarbage)
-                Ioc.Default.GetRequiredService<INavigationService>().Navigate(typeof(BlankPage));
-            (Ioc.Default.GetRequiredService<IUIStateService>().BarPlayBar as PlayBar).CollapseExpandedPlayer();
+                navigation.Navigate(typeof(BlankPage));
+            ((PlayBar)Ioc.Default.GetRequiredService<IUIStateService>().BarPlayBar!).CollapseExpandedPlayer();
         }
 
         Hide();

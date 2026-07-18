@@ -1,36 +1,41 @@
-#region
-
+using System.Collections.Generic;
+using Avalonia.Controls;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Playlist;
-using Windows.UI.Xaml.Controls;
-
 using HyPlayer.Services.Abstractions;
-using CommunityToolkit.Mvvm.DependencyInjection;
-#endregion
 
 namespace HyPlayer.Controls;
 
-public sealed partial class SongListSelect : ContentDialog
+public sealed partial class SongListSelect : FAContentDialog
 {
-    private readonly string SongId;
+    private readonly string _songId;
+
+    public IReadOnlyList<NCPlayList> Playlists { get; }
 
     public SongListSelect(string songid)
     {
+        _songId = songid;
+        Playlists = Ioc.Default.GetRequiredService<IAuthService>().MySongLists;
         InitializeComponent();
-        SongId = songid;
-        ListViewSongList.Items?.Clear();
-        Ioc.Default.GetRequiredService<IAuthService>().MySongLists.ForEach(t => ListViewSongList.Items?.Add(t.Name));
     }
 
-    private async void ListViewSongList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void ListViewSongList_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>()?.RequestAsync(NeteaseApis.PlaylistTracksEditApi,
+        var selectedIndex = ListViewSongList.SelectedIndex;
+        if ((uint)selectedIndex >= (uint)Playlists.Count)
+            return;
+
+        await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().RequestAsync(
+            NeteaseApis.PlaylistTracksEditApi,
             new PlaylistTracksEditRequest
             {
                 IsAdd = true,
-                PlaylistId = Ioc.Default.GetRequiredService<IAuthService>().MySongLists[ListViewSongList.SelectedIndex].PlaylistId,
-                Id = SongId,
+                PlaylistId = Playlists[selectedIndex].PlaylistId,
+                Id = _songId,
             });
         Hide();
     }

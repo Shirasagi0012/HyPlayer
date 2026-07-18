@@ -1,50 +1,48 @@
-#region
-
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Playlist;
 using HyPlayer.Pages;
 using HyPlayer.Services.Abstractions;
-using System;
-using Windows.UI.Xaml.Controls;
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“内容对话框”项模板
 
 namespace HyPlayer.Controls;
 
-public sealed partial class CreateSonglistDialog : ContentDialog
+public sealed partial class CreateSonglistDialog : FAContentDialog
 {
     public CreateSonglistDialog()
     {
         InitializeComponent();
     }
 
-    private async void ContentDialog_PrimaryButtonClick(ContentDialog sender,
-        ContentDialogButtonClickEventArgs args)
+    private async void ContentDialog_PrimaryButtonClick(
+        FAContentDialog sender,
+        FAContentDialogButtonClickEventArgs args)
     {
-        string realIpBackup = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().Option.XRealIP;
-        // This request would return with a 250 error without RealIP set
-        Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().Option.XRealIP = "118.88.88.88";
+        var api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
+        var realIpBackup = api.Option.XRealIP;
+        // This request would return with a 250 error without RealIP set.
+        api.Option.XRealIP = "118.88.88.88";
 
-        var result = await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().RequestAsync(NeteaseApis.PlaylistCreateApi,
-                new PlaylistCreateRequest()
-                {
-                    Name = SonglistTitle.Text,
-                    Privacy = (bool)PrivateCheckBox.IsChecked ? 10 : 0
-                });
+        var result = await api.RequestAsync(
+            NeteaseApis.PlaylistCreateApi,
+            new PlaylistCreateRequest
+            {
+                Name = SonglistTitle.Text,
+                Privacy = PrivateCheckBox.IsChecked == true ? 10 : 0
+            });
         if (result.IsError)
-        {
-            Ioc.Default.GetRequiredService<INotificationService>().ShowMessage("创建失败", result.Error.Message);
-        }
+            Ioc.Default.GetRequiredService<INotificationService>()
+                .ShowMessage("创建失败", result.Error.Message);
 
         Ioc.Default.GetRequiredService<INotificationService>().ShowMessage("创建成功");
-        _ = (Ioc.Default.GetRequiredService<IUIStateService>().PageBase as BasePage).LoadSongList();
-        Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().Option.XRealIP = realIpBackup;// Restore user setting
+        _ = ((BasePage)Ioc.Default.GetRequiredService<IUIStateService>().PageBase!).LoadSongList();
+        api.Option.XRealIP = realIpBackup;
     }
 
-    private void ContentDialog_SecondaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    private void ContentDialog_SecondaryButtonClick(
+        FAContentDialog sender,
+        FAContentDialogButtonClickEventArgs args)
     {
         Hide();
     }

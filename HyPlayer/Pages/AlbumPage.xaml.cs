@@ -1,65 +1,57 @@
-﻿#region
-
 using AsyncAwaitBestPractices;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.Controls;
-using HyPlayer.NeteaseApi.ApiContracts;
-using HyPlayer.NeteaseApi.ApiContracts.Album;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.ViewModels;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Data;
-using Windows.UI.Xaml.Media.Imaging;
-using Windows.UI.Xaml.Navigation;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Pages;
 
 /// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
+/// Displays album information and its songs grouped by disc.
 /// </summary>
-public sealed partial class AlbumPage : Page
+public sealed partial class AlbumPage : UserControl
 {
-    private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
+    private readonly INavigationService _navigation =
+        Ioc.Default.GetRequiredService<INavigationService>();
 
-    private AlbumPageViewModel ViewModel;
+    public AlbumPageViewModel ViewModel { get; }
+
     public AlbumPage()
     {
-        InitializeComponent();
         ViewModel = Ioc.Default.GetRequiredService<AlbumPageViewModel>();
+        DataContext = ViewModel;
+        InitializeComponent();
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
-        var albumId = string.Empty;
-        switch (e.Parameter)
+        var albumId = e.Parameter switch
         {
-            case NCAlbum album:
-                albumId = album.Id;
-                break;
-            case string:
-                albumId = e.Parameter.ToString();
-                break;
-        }
+            NCAlbum album => album.Id,
+            string id => id,
+            _ => string.Empty
+        };
+
         ViewModel.LoadAlbumInfo(albumId).SafeFireAndForget();
         ViewModel.LoadAlbumDynamic(albumId).SafeFireAndForget();
     }
-    private async void TextBoxAuthor_OnTapped(object sender, RoutedEventArgs routedEventArgs)
+
+    private async void TextBoxAuthor_OnTapped(object? sender, RoutedEventArgs e)
     {
         if (ViewModel.Artists.Count > 1)
             await new ArtistSelectDialog(ViewModel.Artists).ShowAsync();
-        else
+        else if (ViewModel.Artists.Count == 1)
             _navigation.Navigate(typeof(ArtistPage), ViewModel.Artists[0].Id);
+    }
+
+    private void AlbumPage_SizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        RectangleImage.IsVisible = e.NewSize.Width >= 1024;
     }
 }

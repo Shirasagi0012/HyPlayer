@@ -1,0 +1,99 @@
+<UserControl
+    x:Class="HyPlayer.Pages.AlbumPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:classes="using:HyPlayer.Classes"
+    xmlns:controls="using:HyPlayer.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:image="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pages="using:HyPlayer.Pages"
+    x:Name="Page"
+    x:CompileBindings="True"
+    x:DataType="pages:AlbumPage"
+    SizeChanged="AlbumPage_SizeChanged"
+    mc:Ignorable="d">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <controls:GroupedSongsList
+            x:Name="SongContainer"
+            Grid.Row="1"
+            Margin="20,30,0,0"
+            GroupedSongs="{Binding #Page.ViewModel.AlbumSongsViewSource}"
+            ListSource="{Binding #Page.ViewModel.SourceId}">
+            <controls:GroupedSongsList.ListHeader>
+                <DockPanel x:Name="GridPersonalInformation" LastChildFill="True">
+                    <Border
+                        x:Name="RectangleImage"
+                        Width="200"
+                        Height="200"
+                        Margin="16"
+                        VerticalAlignment="Top"
+                        DockPanel.Dock="Left"
+                        CornerRadius="12">
+                        <image:ImageEx
+                            x:Name="ImageRect"
+                            Source="{Binding #Page.ViewModel.SourceImage}"
+                            Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel x:Name="StackPanelUserInfo" VerticalAlignment="Center">
+                        <SelectableTextBlock
+                            x:Name="TextBoxAlbumName"
+                            Text="{Binding #Page.ViewModel.Album.Name}"
+                            TextWrapping="Wrap"
+                            Theme="{StaticResource TitleTextBlockStyle}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock
+                                Margin="0,8,0,4"
+                                FontSize="16"
+                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                Text="艺术家:" />
+                            <HyperlinkButton
+                                x:Name="TextBoxAuthor"
+                                Click="TextBoxAuthor_OnTapped"
+                                Content="{Binding #Page.ViewModel.AuthorString}"
+                                FontSize="16"
+                                Theme="{StaticResource TextBlockButtonStyle}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,0,12" Orientation="Horizontal">
+                            <TextBlock
+                                FontSize="16"
+                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                Text="发行时间:" />
+                            <TextBlock
+                                x:Name="TextBlockPublishTime"
+                                FontSize="16"
+                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                Text="{Binding #Page.ViewModel.PublishTime, Converter={x:Static classes:HyPlayerConverters.Date}}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="15">
+                            <Button
+                                Command="{Binding #Page.ViewModel.PlayAllCommand}"
+                                Theme="{StaticResource AccentButtonStyle}">
+                                <StackPanel Orientation="Horizontal">
+                                    <fa:FAFontIcon x:Name="IconPlay" FontSize="16" Glyph="&#xEDB5;" />
+                                    <TextBlock Margin="4,0,0,0" Text="播放" />
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding #Page.ViewModel.AddAllToPlaylistCommand}" Content="添加全部" />
+                            <ToggleButton
+                                x:Name="BtnSub"
+                                Command="{Binding #Page.ViewModel.SubscribeCommand}"
+                                Content="收藏" />
+                            <Button Command="{Binding #Page.ViewModel.NavigateCommentCommand}" Content="评论" />
+                        </StackPanel>
+                        <controls:ExpandableTextBox
+                            x:Name="TextBlockDesc"
+                            MaxWidth="700"
+                            Margin="0,8,0,0"
+                            HorizontalAlignment="Left"
+                            FontSize="14"
+                            MaxLines="7"
+                            Text="{Binding #Page.ViewModel.Description}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </controls:GroupedSongsList.ListHeader>
+        </controls:GroupedSongsList>
+    </Grid>
+</UserControl>

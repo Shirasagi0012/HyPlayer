@@ -66,14 +66,12 @@
   <ItemGroup>
     <Compile Remove="Behaviors\**\*.cs" />
     <Compile Remove="Controls\CommentsList.xaml.cs" />
-    <Compile Remove="Controls\GroupedSongsList.xaml.cs" />
     <Compile Remove="Controls\LyricControl\LyricControl.Properties.cs" />
     <Compile Remove="Controls\LyricControl\LyricControl.xaml.cs" />
     <Compile Remove="Controls\PlaylistItem.xaml.cs" />
     <Compile Remove="Controls\SimpleLinerList.xaml.cs" />
     <Compile Remove="Controls\SingleComment.xaml.cs" />
     <Compile Remove="LyricRenderer\**\*.cs" />
-    <Compile Remove="Pages\AlbumPage.xaml.cs" />
     <Compile Remove="Pages\ArtistPage.xaml.cs" />
     <Compile Remove="Pages\Comments.xaml.cs" />
     <Compile Remove="Pages\CompactPlayerPage.xaml.cs" />

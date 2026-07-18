@@ -50,7 +50,11 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow();
+            var mainWindow = new MainWindow
+            {
+                MainContent = new MainPage()
+            };
+            desktop.MainWindow = mainWindow;
             desktop.Exit += OnDesktopExit;
         }
 

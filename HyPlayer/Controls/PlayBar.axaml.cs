@@ -2,7 +2,15 @@
 
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
-using CommunityToolkit.WinUI;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using FluentAvalonia.UI.Media.Animation;
 using HyPlayer.Classes;
 using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi;
@@ -17,22 +25,11 @@ using HyPlayer.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
-using Windows.ApplicationModel;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
-using Windows.System;
-using Windows.System.Profile;
-using Windows.UI;
-using Windows.UI.ViewManagement;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Controls.Primitives;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Animation;
-using WinRT;
 
 #endregion
 
@@ -40,7 +37,7 @@ using WinRT;
 
 namespace HyPlayer.Controls;
 
-public sealed partial class PlayBar
+public sealed partial class PlayBar : UserControl
 {
     // ---------------------------------------------------------------
     //  ViewModel (resolved from DI; holds all business logic)
@@ -66,22 +63,20 @@ public sealed partial class PlayBar
     private bool _isSliding = false;
     private TimeSpan StartingTimeSpan = TimeSpan.Zero;
     public ObservableCollection<HyPlayItem> PlayItems => ViewModel.PlaylistItems;
-#nullable enable
-    private ManipulationStartedRoutedEventArgs? _slidingEventArgs = null;
-#nullable restore
-
-    /*
-private Storyboard TbSongNameScrollStoryBoard;
-private double lastOffsetX;
-DoubleAnimation verticalAnimation;
-*/
+    private Bitmap? _albumCover;
 
     public PlayBar()
     {
         _uiState.BarPlayBar = this;
         InitializeComponent();
+        DataContext = this;
         _player.OnGlobalPlaybackStatusChanged += Player_OnGlobalPlaybackStatusChanged;
+        SizeChanged += PlayBar_SizeChanged;
     }
+
+    public Setting Setting => _setting;
+
+    public BrushManagement BrushManagement => _uiState.BrushManagement;
 
     private void Player_OnGlobalPlaybackStatusChanged(PlaybackStatus status)
     {
@@ -90,11 +85,11 @@ DoubleAnimation verticalAnimation;
             if (status == PlaybackStatus.Playing)
             {
                 if (_setting.playbarBackgroundBreath)
-                    PlayBarBackgroundAni.Begin();
+                    PlayBarBackground.Opacity = 0.7;
             }
             else
             {
-                PlayBarBackgroundAni.Stop();
+                PlayBarBackground.Opacity = 1;
             }
         });
     }
@@ -128,15 +123,17 @@ DoubleAnimation verticalAnimation;
     public void SetPlayBarIdleBackground(SolidColorBrush colorBrush)
     {
         var color = colorBrush.Color;
-        color.A = 80;
-        BackgroundElayBrush = new SolidColorBrush(color);
+        BackgroundElayBrush = new SolidColorBrush(Color.FromArgb(80, color.R, color.G, color.B));
     }
 
     public void LoadPlayingFile(HyPlayItem mpi)
     {
         if (ViewModel.NowPlayingItem == null) return;
-        RunOnUIThread(() => ApplicationView.GetForCurrentView().Title =
-            $"{ViewModel.NowPlayingItem.Name} - {ViewModel.NowPlayingItem.ArtistString}");
+        RunOnUIThread(() =>
+        {
+            if (TopLevel.GetTopLevel(this) is Window window)
+                window.Title = $"{ViewModel.NowPlayingItem.Name} - {ViewModel.NowPlayingItem.ArtistString}";
+        });
 
         //SliderAudioRate.Value = ViewModel.Volume * 100;
 
@@ -147,7 +144,8 @@ DoubleAnimation verticalAnimation;
             // 恢复播放音量
             if (ViewModel.NowPlayingItem == null)
             {
-                ApplicationView.GetForCurrentView().Title = "";
+                if (TopLevel.GetTopLevel(this) is Window window)
+                    window.Title = "HyPlayer";
                 return;
             }
 
@@ -155,7 +153,6 @@ DoubleAnimation verticalAnimation;
 
             if (_isSliding)
             {
-                _slidingEventArgs?.Complete();
                 _isSliding = false;
             }
 
@@ -168,12 +165,10 @@ DoubleAnimation verticalAnimation;
         {
             RunOnUIThread(() =>
             {
-                IconLiked.Visibility = isLiked
-                    ? Visibility.Visible
-                    : Visibility.Collapsed;
+                IconLiked.IsVisible = isLiked;
                 FlyoutLiked.Foreground = isLiked
                     ? new SolidColorBrush(Colors.Red)
-                    : Application.Current.Resources["TextFillColorPrimaryBrush"]?.As<Brush>();
+                    : GetBrushResource("TextFillColorPrimaryBrush", Brushes.White);
                 FlyoutLiked.Glyph = isLiked
                     ? "\uE00B"
                     : "\uE006";
@@ -199,15 +194,15 @@ DoubleAnimation verticalAnimation;
         {
             case "shn":
                 IconPlayType.Glyph = "\uE14B";
-                FlyoutPlayRollType.Text = "随机播放";
+                FlyoutPlayRollType.Header = "随机播放";
                 break;
             case "sgl":
                 IconPlayType.Glyph = "\uE1CC";
-                FlyoutPlayRollType.Text = "单曲循环";
+                FlyoutPlayRollType.Header = "单曲循环";
                 break;
             default:
                 IconPlayType.Glyph = "\uE169";
-                FlyoutPlayRollType.Text = "顺序播放";
+                FlyoutPlayRollType.Header = "顺序播放";
                 break;
         }
     }
@@ -246,7 +241,6 @@ DoubleAnimation verticalAnimation;
         BtnMuteIcon.Glyph = _player.IsMuted ? "\uE198" : "\uE15D";
         FlyoutBtnMuteIcon.Glyph = _player.IsMuted ? "\uE198" : "\uE15D";
         BtnVolIcon.Glyph = _player.IsMuted ? "\uE198" : "\uE15D";
-        //SliderAudioRate.Visibility = _player.IsMuted ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void BtnPreviousSong_OnClick(object sender, RoutedEventArgs e)
@@ -270,36 +264,24 @@ DoubleAnimation verticalAnimation;
     public void ShowExpandedPlayer()
     {
         if (!_player.PlayerCreated || ViewModel.NowPlayingItem?.PlayItem?.AudioGraphPlaybackSource == null) return;
-        ButtonExpand.Visibility = Visibility.Collapsed;
-        ButtonCollapse.Visibility = Visibility.Visible;
-        PlayBarBackgroundFadeOut.Begin();
-        //(Ioc.Default.GetRequiredService<IUIStateService>().PageMain as MainPage).MainFrame.Visibility = Visibility.Collapsed;
-        (_uiState.PageMain as MainPage).ExpandedPlayer.Visibility = Visibility.Visible;
+        ButtonExpand.IsVisible = false;
+        ButtonCollapse.IsVisible = true;
+        PlayBarBackground.Opacity = 0;
+        PlayBarAcrylic.Opacity = 0;
+        (_uiState.PageMain as MainPage).ExpandedPlayer.IsVisible = true;
         (_uiState.PageMain as MainPage).ExpandedPlayer.Navigate(typeof(ExpandedPlayer), null,
-            new EntranceNavigationTransitionInfo());
+            new FAEntranceNavigationTransitionInfo());
         (_uiState.PageMain as MainPage).GridPlayBar.BorderThickness = new Thickness(0);
-        (_uiState.PageMain as MainPage).MainFrame.Visibility = Visibility.Collapsed;
-        (_uiState.PageMain as MainPage).GridPlayBarMarginBlur.Visibility = Visibility.Collapsed;
-        if (_setting.expandAnimation && GridSongInfoContainer.Visibility == Visibility.Visible)
-            try
-            {
-                ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("SongTitle", TbSongName);
-                if (GridSongInfoContainer.Visibility == Visibility.Visible)
-                    ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("SongImg", AlbumImage);
-
-                ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("SongArtist", TbSingerName);
-                (_uiState.PageExpandedPlayer as ExpandedPlayer).StartExpandAnimation();
-            }
-            catch
-            {
-                //ignore
-            }
+        (_uiState.PageMain as MainPage).MainFrame.IsVisible = false;
+        (_uiState.PageMain as MainPage).GridPlayBarMarginBlur.IsVisible = false;
+        // PORT-TODO(Stage 1): Reconnect the UWP connected-animation handoff
+        // when ExpandedPlayer is migrated to Avalonia transitions.
 
         if (_setting.forceMemoryGarbage)
             _navigation.Navigate(typeof(BlankPage));
         _uiState.IsExpanded = true;
-        GridSongInfo.Visibility = Visibility.Collapsed;
-        GridSongAdvancedOperation.Visibility = Visibility.Visible;
+        GridSongInfo.IsVisible = false;
+        GridSongAdvancedOperation.IsVisible = true;
     }
 
     private void ButtonExpand_OnClick(object sender, RoutedEventArgs e)
@@ -317,45 +299,21 @@ DoubleAnimation verticalAnimation;
         (_uiState.PageMain as MainPage).IsExpandedPlayerInitialized = false;
         if (_uiState.PageExpandedPlayer == null) return;
         (_uiState.PageExpandedPlayer as ExpandedPlayer).StartCollapseAnimation();
-        GridSongAdvancedOperation.Visibility = Visibility.Collapsed;
-        GridSongInfo.Visibility = Visibility.Visible;
-        PlayBarBackgroundFadeIn.Begin();
+        GridSongAdvancedOperation.IsVisible = false;
+        GridSongInfo.IsVisible = true;
+        PlayBarBackground.Opacity = 1;
+        PlayBarAcrylic.Opacity = 1;
         _uiState.BrushManagement.AccentBrush = null;
-        if (_setting.expandAnimation && GridSongInfoContainer.Visibility == Visibility.Visible)
-        {
-            ConnectedAnimation anim1 = ConnectedAnimationService.GetForCurrentView().GetAnimation("SongTitle");
-            ConnectedAnimation anim2 = ConnectedAnimationService.GetForCurrentView().GetAnimation("SongImg");
-            ConnectedAnimation anim3 = ConnectedAnimationService.GetForCurrentView().GetAnimation("SongArtist");
-            ConnectedAnimation anim4 = ConnectedAnimationService.GetForCurrentView().GetAnimation("SongAlbum");
-            anim4?.Configuration = new DirectConnectedAnimationConfiguration();
-            anim3?.Configuration = new DirectConnectedAnimationConfiguration();
-            anim2?.Configuration = new DirectConnectedAnimationConfiguration();
-            anim1?.Configuration = new DirectConnectedAnimationConfiguration();
-            try
-            {
-                anim3?.TryStart(TbSingerName);
-                anim1?.TryStart(TbSongName);
-                anim2?.TryStart(AlbumImage);
-                anim4?.TryStart(TbAlbumName);
-            }
-            catch
-            {
-                //ignore
-            }
-        }
 
         if (_setting.forceMemoryGarbage)
             _navigation.NavigateBack();
-        ButtonExpand.Visibility = Visibility.Visible;
-        ButtonCollapse.Visibility = Visibility.Collapsed;
-        (_uiState.PageMain as MainPage).GridPlayBarMarginBlur.Visibility = Visibility.Visible;
-        (_uiState.PageBase as BasePage).AppTitleBar.ReleasePointerCaptures();
+        ButtonExpand.IsVisible = true;
+        ButtonCollapse.IsVisible = false;
+        (_uiState.PageMain as MainPage).GridPlayBarMarginBlur.IsVisible = true;
         (_uiState.PageMain as MainPage).ExpandedPlayer.Navigate(typeof(BlankPage));
         (_uiState.PageMain as MainPage).GridPlayBar.BorderThickness = new Thickness(1);
-        (_uiState.PageMain as MainPage).MainFrame.Visibility = Visibility.Visible;
-        (_uiState.PageMain as MainPage).ExpandedPlayer.Visibility = Visibility.Collapsed;
-        var region = (_uiState.PageBase as BasePage).AppTitleBar.FindDescendant("PART_DragRegion")?.As<Grid>();
-        Window.Current.SetTitleBar(region);
+        (_uiState.PageMain as MainPage).MainFrame.IsVisible = true;
+        (_uiState.PageMain as MainPage).ExpandedPlayer.IsVisible = false;
         _uiState.IsExpanded = false;
         RefreshPlayBarCover(ViewModel.NowPlayingItem);
     }
@@ -477,12 +435,12 @@ DoubleAnimation verticalAnimation;
         DataTransferManager.ShowShareUI();
     }
 
-    private void BtnPlayStateChange_KeyUp(object sender, KeyRoutedEventArgs e)
+    private void BtnPlayStateChange_KeyUp(object sender, KeyEventArgs e)
     {
         //BtnPlayStateChange_OnClick(sender, e);
     }
 
-    private void ImageContainer_Tapped(object sender, TappedRoutedEventArgs e)
+    private void ImageContainer_Tapped(object sender, TappedEventArgs e)
     {
         ButtonExpand_OnClick(sender, e);
     }
@@ -495,14 +453,14 @@ DoubleAnimation verticalAnimation;
         }
     }
 
-    private void ImageContainer_OnPointerEntered(object sender, PointerRoutedEventArgs e)
+    private void ImageContainer_OnPointerEntered(object sender, PointerEventArgs e)
     {
-        AlbumImageHover.Visibility = Visibility.Visible;
+        AlbumImageHover.IsVisible = true;
     }
 
-    private void ImageContainer_OnPointerExited(object sender, PointerRoutedEventArgs e)
+    private void ImageContainer_OnPointerExited(object sender, PointerEventArgs e)
     {
-        AlbumImageHover.Visibility = Visibility.Collapsed;
+        AlbumImageHover.IsVisible = false;
     }
 
     private void FlyoutBtnVolume_OnClick(object sender, RoutedEventArgs e)
@@ -524,8 +482,12 @@ DoubleAnimation verticalAnimation;
 
     private async void UserControl_Loaded(object sender, RoutedEventArgs e)
     {
-        InitializedAni.Begin();
-        PlayBarBackgroundFadeIn.Begin();
+        GridSongInfo.Opacity = 1;
+        MainControlGrid.Opacity = 1;
+        Btns.Opacity = 1;
+        ButtonExpand.Opacity = 1;
+        PlayBarBackground.Opacity = 1;
+        PlayBarAcrylic.Opacity = 1;
         ViewModel.SetVolumeCommand.Execute((double)_setting.Volume);
         SliderAudioRate.Value = (double)_setting.Volume;
         ViewModel.SyncFromState();
@@ -557,11 +519,9 @@ DoubleAnimation verticalAnimation;
 
         if (_setting.playButtonAccentColor)
         {
-            BtnPlayStateChange.Background = Resources["SolidPlayButtonColor"]?.As<Brush>();
-            PlayStateIcon.Foreground = Resources["SolidPlayButtonIconColor"]?.As<Brush>();
+            BtnPlayStateChange.Background = GetBrushResource("SolidPlayButtonColor", Brushes.Transparent);
+            PlayStateIcon.Foreground = GetBrushResource("SolidPlayButtonIconColor", Brushes.White);
         }
-        else
-            PlayBarBackgroundAni.Children.RemoveAt(2);
 
         _uiState.Logs.Add("Now PlaySource is " + ViewModel.PlaySourceId);
 
@@ -598,13 +558,18 @@ DoubleAnimation verticalAnimation;
         if (ViewModel.CoverStream == null) return;
         _taskRunner.Forget(_notification.InvokeOnUIThread(async () =>
         {
-            if (GridSongInfo.Visibility == Visibility.Visible && Opacity != 0)
+            if (GridSongInfo.IsVisible && Opacity != 0)
             {
                 try
                 {
                     if (playItem != ViewModel.NowPlayingItem) return;
                     using var stream = ViewModel.CoverStream.CloneStream();
-                    await AlbumImageSource.SetSourceAsync(stream);
+                    using var managedStream = stream.AsStreamForRead();
+                    var cover = new Bitmap(managedStream);
+                    var previousCover = _albumCover;
+                    _albumCover = cover;
+                    AlbumImage.Source = cover;
+                    previousCover?.Dispose();
                 }
                 catch
                 {
@@ -616,12 +581,10 @@ DoubleAnimation verticalAnimation;
 
     private void HyPlayList_OnSongLikeStatusChange(bool isLiked)
     {
-        IconLiked.Visibility = isLiked
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        IconLiked.IsVisible = isLiked;
         FlyoutLiked.Foreground = isLiked
             ? new SolidColorBrush(Colors.Red)
-            : Application.Current.Resources["TextFillColorPrimaryBrush"]?.As<Brush>();
+            : GetBrushResource("TextFillColorPrimaryBrush", Brushes.White);
         FlyoutLiked.Glyph = isLiked
             ? "\uE00B"
             : "\uE006";
@@ -663,9 +626,8 @@ DoubleAnimation verticalAnimation;
         }
     }
 
-    private void SliderProgress_ManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
+    private void SliderProgress_PointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        _slidingEventArgs = null;
         var value = TimeSpan.FromMilliseconds(SliderProgress.Value);
         if (Math.Abs((value - StartingTimeSpan).TotalMilliseconds) > 250d)
         {
@@ -675,40 +637,24 @@ DoubleAnimation verticalAnimation;
         _isSliding = false;
     }
 
-    private void SliderProgress_ManipulationStarted(object sender, ManipulationStartedRoutedEventArgs e)
+    private void SliderProgress_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        StartingTimeSpan = TimeSpan.FromMilliseconds(SliderProgress.Value);
         _isSliding = true;
-        _slidingEventArgs = e;
     }
 
-    private void SliderProgress_OnManipulationStarting(object sender, ManipulationStartingRoutedEventArgs e)
+    private async void CopySongDetailFlyoutItem_Click(object sender, RoutedEventArgs e)
     {
-        var value = TimeSpan.FromMilliseconds(SliderProgress.Value);
-        StartingTimeSpan = value;
-        ViewModel.SeekCommand.Execute(value);
-    }
-
-    private void CopySongDetailFlyoutItem_Click(object sender, RoutedEventArgs e)
-    {
-        DataPackage package = new();
-        switch ((sender?.As<MenuFlyoutItem>()).Name)
+        string? text = (sender as MenuItem)?.Name switch
         {
-            case "CopySongNameFlyoutItem":
-                if (TbSongName.Text == null) return;
-                package.SetText(TbSongName.Text);
-                break;
-            case "CopySingerNameFlyoutItem":
-                if (TbSingerName.Content == null) return;
-                package.SetText(TbSingerName.Content.ToString());
-                break;
-            case "CopyAlbumNameFlyoutItem":
-                if (TbAlbumName.Content == null) return;
-                package.SetText(TbAlbumName.Content.ToString());
-                break;
-        }
+            "CopySongNameFlyoutItem" => TbSongName.Text,
+            "CopySingerNameFlyoutItem" => TbSingerName.Content?.ToString(),
+            "CopyAlbumNameFlyoutItem" => TbAlbumName.Content?.ToString(),
+            _ => null
+        };
 
-        package.RequestedOperation = DataPackageOperation.Copy;
-        Clipboard.SetContent(package);
+        if (!string.IsNullOrEmpty(text) && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(text);
     }
 
     private void BtnReverse_Click(object sender, RoutedEventArgs e)
@@ -722,8 +668,31 @@ DoubleAnimation verticalAnimation;
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _player.OnGlobalPlaybackStatusChanged -= Player_OnGlobalPlaybackStatusChanged;
         ViewModel.DataTransferManager.DataRequested -= DataTransferManager_DataRequested;
+        SizeChanged -= PlayBar_SizeChanged;
+        _albumCover?.Dispose();
+        _albumCover = null;
         _uiState.ClearReferences(this);
     }
+
+    private void PlayBar_SizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        var isWide = e.NewSize.Width >= 859;
+        var isVeryWide = e.NewSize.Width >= 1000;
+        GridSongInfoContainer.IsVisible = e.NewSize.Height >= 300;
+        Btns.IsVisible = isWide;
+        SongInfoText.IsVisible = isWide;
+        BtnLike.IsVisible = isVeryWide;
+        BtnPlayRollType.IsVisible = isVeryWide;
+        MainControlGrid.Margin = isVeryWide ? new Thickness(-200, 0) : new Thickness(0);
+        PlayProgress.Margin = isVeryWide
+            ? new Thickness(70, -5, 10, 0)
+            : new Thickness(90, -5, 30, 0);
+    }
+
+    private IBrush GetBrushResource(object key, IBrush fallback) =>
+        this.TryFindResource(key, out var resource) && resource is IBrush brush
+            ? brush
+            : fallback;
 
     private void RunOnUIThread(Action action)
     {

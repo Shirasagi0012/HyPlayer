@@ -2,4 +2,67 @@
     x:Class="HyPlayer.MainWindow"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="HyPlayer" />
+    xmlns:local="using:HyPlayer"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    x:DataType="local:MainWindow"
+    x:CompileBindings="True"
+    Title="HyPlayer"
+    ExtendClientAreaTitleBarHeightHint="48"
+    ExtendClientAreaToDecorationsHint="True">
+    <Grid RowDefinitions="48,*">
+        <Grid
+            x:Name="AppTitleBar"
+            Grid.Row="0"
+            Background="Transparent"
+            ColumnDefinitions="Auto,Auto,Auto,*,Auto"
+            WindowDecorationProperties.ElementRole="TitleBar">
+            <Button
+                x:Name="PaneButton"
+                Grid.Column="0"
+                Width="48"
+                Height="48"
+                Padding="0"
+                Click="OnPaneButtonClick"
+                ToolTip.Tip="导航"
+                WindowDecorationProperties.ElementRole="User">
+                <ui:FAFontIcon Glyph="&#xE700;" />
+            </Button>
+            <Button
+                x:Name="BackButton"
+                Grid.Column="1"
+                Width="48"
+                Height="48"
+                Padding="0"
+                Click="OnBackButtonClick"
+                IsVisible="False"
+                ToolTip.Tip="返回"
+                WindowDecorationProperties.ElementRole="User">
+                <ui:FAFontIcon Glyph="&#xE72B;" />
+            </Button>
+            <StackPanel
+                Grid.Column="2"
+                Margin="12,0,24,0"
+                VerticalAlignment="Center"
+                IsHitTestVisible="False">
+                <TextBlock FontSize="14" Text="HyPlayer" />
+                <TextBlock FontSize="10" Opacity="0.65" Text="预览" />
+            </StackPanel>
+            <AutoCompleteBox
+                x:Name="SearchAutoSuggestBox"
+                Grid.Column="3"
+                Width="420"
+                MaxWidth="420"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                KeyDown="OnSearchKeyDown"
+                LostFocus="OnSearchLostFocus"
+                MinimumPrefixLength="1"
+                PlaceholderText="搜索音乐、创作者与音乐视频"
+                SelectionChanged="OnSearchSelectionChanged"
+                TextChanged="OnSearchTextChanged"
+                WindowDecorationProperties.ElementRole="User" />
+        </Grid>
+
+        <ContentControl x:Name="MainContentHost" Grid.Row="1" />
+    </Grid>
+</Window>

@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Media.Animation;
 using HyPlayer.Classes;
 using HyPlayer.Pages;
 using HyPlayer.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Toolkit.Uwp.UI;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Animation;
 
 namespace HyPlayer.Services;
 
@@ -35,7 +35,7 @@ public class NavigationService : INavigationService
     }
 
     /// <inheritdoc />
-    public Frame? RootFrame { get; set; }
+    public FAFrame? RootFrame { get; set; }
 
     /// <inheritdoc />
     public Stack<NavigationHistoryItem> NavigationHistory { get; } = new();
@@ -58,13 +58,13 @@ public class NavigationService : INavigationService
                 Item = pageBase?.NavMain.SelectedItem
             });
             RootFrame?.Navigate(pageType, parameter,
-                new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromRight });
+                new FASlideNavigationTransitionInfo { Effect = FASlideNavigationTransitionEffect.FromRight });
             GC.Collect();
         }
         else
         {
             RootFrame?.Navigate(pageType, parameter,
-                new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromRight });
+                new FASlideNavigationTransitionInfo { Effect = FASlideNavigationTransitionEffect.FromRight });
         }
     }
 
@@ -85,7 +85,7 @@ public class NavigationService : INavigationService
                 }
 
                 RootFrame?.Navigate(bak.PageType, bak.Paratmers,
-                    new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromLeft });
+                    new FASlideNavigationTransitionInfo { Effect = FASlideNavigationTransitionEffect.FromLeft });
                 NavigatingBack = true;
                 NavigatingBack = false;
                 GC.Collect();

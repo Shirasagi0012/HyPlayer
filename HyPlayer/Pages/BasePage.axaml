@@ -1,0 +1,298 @@
+<UserControl
+    x:Class="HyPlayer.Pages.BasePage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HyPlayer.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:local="using:HyPlayer.Pages"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:DataType="local:BasePage"
+    x:CompileBindings="True"
+    mc:Ignorable="d">
+    <Grid>
+        <Grid x:Name="MainGrid">
+            <Control.ContextFlyout>
+                <MenuFlyout x:Name="PlaylistFlyout">
+                    <MenuItem
+                        x:Name="ItemPublicPlayList"
+                        Click="ItemPublicPlayList_Click"
+                        Header="公开此歌单" />
+                    <MenuItem
+                        x:Name="ItemDelPlayList"
+                        Click="ItemDelPlayList_Click"
+                        Foreground="Red"
+                        Header="删除此歌单" />
+                </MenuFlyout>
+            </Control.ContextFlyout>
+
+            <fa:FATeachingTip
+                x:Name="TheTeachingTip"
+                Title="一个弹窗, 两个弹窗, 三个弹窗, 四个弹窗...zzzzzz"
+                CloseButtonClick="TheTeachingTip_OnCloseButtonClick"
+                IsLightDismissEnabled="False"
+                PreferredPlacement="TopRight" />
+
+            <fa:FANavigationView
+                x:Name="NavMain"
+                x:FieldModifier="public"
+                FlowDirection="LeftToRight"
+                IsBackButtonVisible="False"
+                IsBackEnabled="True"
+                IsSettingsVisible="False"
+                IsTabStop="False"
+                ItemInvoked="NavMain_ItemInvoked"
+                PaneDisplayMode="Auto"
+                SelectionChanged="NavMain_OnSelectionChanged"
+                Theme="{StaticResource LeftNavViewDefaultStyle}">
+                <fa:FANavigationView.MenuItems>
+                    <fa:FANavigationViewItemHeader Margin="0,3,3,3" Content="发现" />
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemPageHome"
+                        x:FieldModifier="public"
+                        Content="主页"
+                        Tag="PageHome">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource FontFamily="Segoe Fluent Icons" Glyph="&#xE80F;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemDailyRcmd"
+                        x:FieldModifier="public"
+                        Content="每日推荐"
+                        Tag="DailyRcmd">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource FontFamily="Segoe Fluent Icons" Glyph="&#xE787;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItem
+                        Content="心动模式"
+                        SelectsOnInvoked="False"
+                        Tag="HeartBeat">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource FontFamily="Segoe Fluent Icons" Glyph="&#xEB51;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItem Content="发现音乐" IsVisible="False">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource Glyph="&#xE12B;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItemSeparator />
+                    <fa:FANavigationViewItemHeader Margin="0,3,3,3" Content="音乐" />
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemPageLocal"
+                        x:FieldModifier="public"
+                        Content="离线音乐"
+                        Tag="PageLocal">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource FontFamily="Segoe Fluent Icons" Glyph="&#xEC50;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItem
+                        x:Name="PageHistory"
+                        x:FieldModifier="public"
+                        Content="播放历史"
+                        Tag="PageHistory">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemPageFavorite"
+                        x:FieldModifier="public"
+                        Content="我的收藏"
+                        Tag="PageFavorite">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource FontFamily="Segoe Fluent Icons" Glyph="&#xE728;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemMusicCloud"
+                        x:FieldModifier="public"
+                        Content="我的云盘"
+                        Tag="MusicCloud">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource FontFamily="Segoe Fluent Icons" Glyph="&#xE753;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItemSeparator />
+                    <fa:FANavigationViewItemHeader Margin="0,3,3,3" Content="歌单" />
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemsAddPlaylist"
+                        Content="创建歌单"
+                        IconSource="Add"
+                        IsVisible="False"
+                        SelectsOnInvoked="False"
+                        Tag="SonglistCreate" />
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemsMyLovedPlaylist"
+                        x:FieldModifier="public"
+                        Content="我喜欢的音乐"
+                        IsVisible="False"
+                        Tag="SonglistMyLike">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource Glyph="&#xE006;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemsMyList"
+                        x:FieldModifier="public"
+                        Content="我创建的歌单"
+                        IconSource="List"
+                        IsExpanded="True"
+                        IsVisible="False" />
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemsLikeList"
+                        x:FieldModifier="public"
+                        Content="我收藏的歌单"
+                        IconSource="List"
+                        IsExpanded="True"
+                        IsVisible="False" />
+                </fa:FANavigationView.MenuItems>
+
+                <fa:FANavigationView.FooterMenuItems>
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemLogin"
+                        x:FieldModifier="public"
+                        Content="登录"
+                        IconSource="Contact"
+                        Tag="PageMe"
+                        Tapped="NavigationViewItem_Tapped" />
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemPageSettings"
+                        x:FieldModifier="public"
+                        Content="设置"
+                        Tag="PageSettings"
+                        Tapped="NavigationViewItem_Tapped">
+                        <fa:FANavigationViewItem.IconSource>
+                            <fa:FAFontIconSource x:Name="SearchAnimatedIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE713;" />
+                        </fa:FANavigationViewItem.IconSource>
+                    </fa:FANavigationViewItem>
+                    <fa:FANavigationViewItem
+                        x:Name="NavItemBlank"
+                        x:FieldModifier="public"
+                        Height="134"
+                        IsEnabled="False"
+                        Opacity="0">
+                        <Grid Margin="-5,5,-15,0">
+                            <Rectangle x:Name="NavItemImageBackground" RadiusX="12" RadiusY="12">
+                                <Rectangle.Fill>
+                                    <ImageBrush x:Name="NavItemImageSource" />
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <Rectangle
+                                Fill="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                RadiusX="10"
+                                RadiusY="10" />
+                            <Grid ColumnDefinitions="*,*">
+                                <frieren:ImageEx
+                                    x:Name="NavItemImage"
+                                    Grid.Column="0"
+                                    Margin="10,10,0,10"
+                                    CornerRadius="10"
+                                    IsCacheEnabled="False"
+                                    Stretch="Uniform" />
+                                <Grid
+                                    Grid.Column="1"
+                                    Margin="10,0,0,10"
+                                    VerticalAlignment="Bottom"
+                                    RowDefinitions="*,3*">
+                                    <TextBlock
+                                        x:Name="NavItemArtist"
+                                        Grid.Row="0"
+                                        Margin="0,0,15,0"
+                                        FontSize="12"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <controls:AutoScrollView
+                                        Grid.Row="1"
+                                        Margin="0,0,15,5"
+                                        IsPlaying="True">
+                                        <TextBlock
+                                            x:Name="NavItemSongName"
+                                            FontSize="20"
+                                            FontWeight="Bold"
+                                            TextAlignment="Left" />
+                                    </controls:AutoScrollView>
+                                </Grid>
+                            </Grid>
+                        </Grid>
+                    </fa:FANavigationViewItem>
+                </fa:FANavigationView.FooterMenuItems>
+
+                <fa:FAFrame x:Name="BaseFrame" Navigated="BaseFrame_Navigated" />
+            </fa:FANavigationView>
+        </Grid>
+
+        <fa:FAContentDialog
+            x:Name="DialogLogin"
+            x:FieldModifier="public"
+            Title="登录"
+            CloseButtonClick="ButtonCloseLoginForm_Click"
+            CloseButtonText="取消"
+            PrimaryButtonClick="ButtonLogin_OnClick"
+            PrimaryButtonText="登录">
+            <Grid ColumnDefinitions="*,300">
+                <Grid
+                    Grid.Column="1"
+                    Margin="12,0,0,0"
+                    RowDefinitions="*,*,*">
+                    <TabControl>
+                        <TabItem Header="密码登录">
+                            <StackPanel Spacing="12">
+                                <TextBox
+                                    x:Name="TextBoxAccount"
+                                    KeyDown="TextBoxAccount_OnKeyDown"
+                                    Watermark="手机 / 邮箱" />
+                                <TextBox
+                                    x:Name="TextBoxPassword"
+                                    KeyDown="TextBoxPassword_OnKeyDown"
+                                    PasswordChar="●"
+                                    Watermark="密码" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                    Text="登录代表你同意相关条款" />
+                            </StackPanel>
+                        </TabItem>
+                    </TabControl>
+                    <HyperlinkButton
+                        Grid.Row="2"
+                        HorizontalAlignment="Right"
+                        Content="无法登录?"
+                        NavigateUri="https://blog.kengwang.com.cn/hyplayer-login-help" />
+                    <fa:FAInfoBar
+                        x:Name="InfoBarLoginHint"
+                        Grid.Row="1"
+                        Title=""
+                        IsClosable="True"
+                        IsOpen="False" />
+                </Grid>
+            </Grid>
+        </fa:FAContentDialog>
+
+        <fa:FAContentDialog
+            x:Name="DialogPreLoginHint"
+            x:FieldModifier="public"
+            CloseButtonText="取消"
+            PrimaryButtonClick="ButtonPreLoginPrimary_Click"
+            PrimaryButtonText="继续登录">
+            <StackPanel>
+                <TextBlock Text="由于网易云音乐登录风控加强, 现无法通过正常途径登录" />
+                <TextBlock Text="我们只能通过一些方法进行缓解, 但请注意由此带来的风险需由用户承担" />
+                <TextBlock Text="如果你继续代表你已经知晓风险" />
+                <TextBlock Text="我们提供以下手段缓解 (任选其一):" />
+                <DockPanel LastChildFill="True">
+                    <HyperlinkButton DockPanel.Dock="Right" Click="BtnApiAddParamClick">查看教程</HyperlinkButton>
+                    <TextBlock Text="抓取官方客户端登录信息 (稳定, 保存后重启)" />
+                </DockPanel>
+                <DockPanel LastChildFill="True">
+                    <HyperlinkButton DockPanel.Dock="Right" Click="BtnCurrentDeviceIdClick">立即生成</HyperlinkButton>
+                    <TextBlock Text="使用当前设备信息尝试伪造 (最新缓解)" />
+                </DockPanel>
+                <TextBlock Text="请在缓解后使用密码登录" />
+            </StackPanel>
+        </fa:FAContentDialog>
+    </Grid>
+</UserControl>

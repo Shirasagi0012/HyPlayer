@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Windows.UI.Xaml.Controls;
+using FluentAvalonia.UI.Controls;
 
-using HyPlayer.Services.Abstractions;
 namespace HyPlayer.Services.Abstractions;
 
 /// <summary>
@@ -12,7 +11,7 @@ namespace HyPlayer.Services.Abstractions;
 public interface INavigationService
 {
     /// <summary>根导航 Frame</summary>
-    Frame? RootFrame { get; set; }
+    FAFrame? RootFrame { get; set; }
 
     /// <summary>导航到指定页面</summary>
     void Navigate(Type pageType, object? parameter = null);

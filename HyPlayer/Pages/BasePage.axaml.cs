@@ -1,8 +1,15 @@
 #region
 
 using AsyncAwaitBestPractices;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.Controls;
 using HyPlayer.NeteaseApi.ApiContracts;
@@ -17,27 +24,16 @@ using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
 using HyPlayer.UWP.Chopin;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
-using Microsoft.UI.Xaml.Controls;
+using Microsoft.Toolkit.Uwp.UI;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.System;
-using Windows.UI;
-using Windows.UI.Core;
-using Windows.UI.ViewManagement;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Navigation;
-using WinRT;
-using NavigationView = Microsoft.UI.Xaml.Controls.NavigationView;
-using NavigationViewItem = Microsoft.UI.Xaml.Controls.NavigationViewItem;
-using NavigationViewItemInvokedEventArgs = Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs;
-using NavigationViewSelectionChangedEventArgs = Microsoft.UI.Xaml.Controls.NavigationViewSelectionChangedEventArgs;
 
 #endregion
 
@@ -49,7 +45,7 @@ namespace HyPlayer.Pages;
 /// <summary>
 ///     可用于自身或导航至 Frame 内部的空白页。
 /// </summary>
-public sealed partial class BasePage : Page
+public sealed partial class BasePage : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
@@ -60,6 +56,9 @@ public sealed partial class BasePage : Page
     private readonly IPlaybackControlService _playback;
     private readonly PlaybackStateService _state;
     private readonly AudioGraphPlayer _player;
+    private MainWindow? _mainWindow;
+    private Bitmap? _navItemCover;
+    private bool _synchronizingSelection;
 
     public BasePage()
     {
@@ -77,22 +76,47 @@ public sealed partial class BasePage : Page
         WeakReferenceMessenger.Default.Register<TrackChangedMessage>(this, (r, m) => ((BasePage)r).OnChangePlayItem(m.Item));
         WeakReferenceMessenger.Default.Register<CoverChangedMessage>(this, (r, m) => ((BasePage)r).HyPlayList_OnSongCoverChanged(m.Item));
 
-        ApplicationView.TerminateAppOnFinalViewClose = false;
         Ioc.Default.GetRequiredService<INavigationService>().RootFrame = BaseFrame;
         BaseFrame.IsNavigationStackEnabled = !_setting.forceMemoryGarbage;
-        Window.Current.CoreWindow.KeyDown += CoreWindow_KeyDown;
-        Window.Current.CoreWindow.PointerPressed += CoreWindow_PointerPressed;
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    private void OnLoaded(object? sender, RoutedEventArgs e)
     {
-        base.OnNavigatedFrom(e);
+        if (TopLevel.GetTopLevel(this) is not MainWindow window)
+            return;
+
+        _mainWindow = window;
+        _mainWindow.AttachNavigationFrame(BaseFrame);
+        _mainWindow.PaneButtonClickRequested += OnPaneButtonClickRequested;
+        _mainWindow.SearchSubmitted += OnSearchSubmitted;
+        _mainWindow.KeyDown += OnWindowKeyDown;
+        _mainWindow.PointerPressed += OnWindowPointerPressed;
+    }
+
+    private void OnUnloaded(object? sender, RoutedEventArgs e)
+    {
+        if (_mainWindow is not null)
+        {
+            _mainWindow.PaneButtonClickRequested -= OnPaneButtonClickRequested;
+            _mainWindow.SearchSubmitted -= OnSearchSubmitted;
+            _mainWindow.KeyDown -= OnWindowKeyDown;
+            _mainWindow.PointerPressed -= OnWindowPointerPressed;
+            _mainWindow = null;
+        }
+    }
+
+    private void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
+    {
         WeakReferenceMessenger.Default.UnregisterAll(this);
-        Window.Current.CoreWindow.KeyDown -= CoreWindow_KeyDown;
-        Window.Current.CoreWindow.PointerPressed -= CoreWindow_PointerPressed;
         var uiState = Ioc.Default.GetRequiredService<IUIStateService>();
         uiState.ClearReferences(this);
         uiState.ClearReferences(TheTeachingTip);
+        _navItemCover?.Dispose();
+        _navItemCover = null;
     }
 
     private async void HyPlayList_OnSongCoverChanged(HyPlayItem playItem)
@@ -101,18 +125,18 @@ public sealed partial class BasePage : Page
     }
 
 
-    private void CoreWindow_PointerPressed(CoreWindow sender, PointerEventArgs args)
+    private void OnWindowPointerPressed(object? sender, PointerPressedEventArgs args)
     {
-        if (args.CurrentPoint.Properties.IsXButton1Pressed)
+        if (args.GetCurrentPoint(this).Properties.IsXButton1Pressed)
             if (Ioc.Default.GetRequiredService<IUIStateService>().IsExpanded)
                 (Ioc.Default.GetRequiredService<IUIStateService>().BarPlayBar as PlayBar).CollapseExpandedPlayer();
             else
                 _navigation.NavigateBack();
     }
 
-    private void CoreWindow_KeyDown(CoreWindow sender, KeyEventArgs args)
+    private void OnWindowKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.VirtualKey == VirtualKey.GamepadB)
+        if (args.Key == Key.BrowserBack)
         {
             if (Ioc.Default.GetRequiredService<IUIStateService>().IsExpanded)
                 (Ioc.Default.GetRequiredService<IUIStateService>().BarPlayBar as PlayBar).CollapseExpandedPlayer();
@@ -121,31 +145,30 @@ public sealed partial class BasePage : Page
             args.Handled = true;
         }
 
-        if (args.VirtualKey == VirtualKey.GamepadY)
+        if (args.Key == Key.MediaPlayPause)
             if (_playback.IsPlaying)
                 _player.PauseAll();
             else if (!_playback.IsPlaying) _player.PlayAll();
 
-        if (args.VirtualKey == VirtualKey.Escape)
+        if (args.Key == Key.Escape)
             if (Ioc.Default.GetRequiredService<IUIStateService>().IsExpanded)
                 (Ioc.Default.GetRequiredService<IUIStateService>().BarPlayBar as PlayBar).CollapseExpandedPlayer();
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
         if (!_setting.DisablePopUp)
         {
-            var dialog = new ContentDialog
+            var dialog = new FAContentDialog
             {
                 Title = "重要提示",
                 Content = "本软件仅供学习交流使用，下载后请在 24 小时内删除。\r\n请勿使用此软件登录网易云音乐或进行违反网易云音乐用户协议的行为",
                 CloseButtonText = "退出软件",
                 PrimaryButtonText = "我已知晓",
                 IsPrimaryButtonEnabled = true,
-                DefaultButton = ContentDialogButton.Primary
+                DefaultButton = FAContentDialogButton.Primary
             };
-            dialog.CloseButtonClick += (_, _) => _ = ApplicationView.GetForCurrentView().TryConsolidateAsync();
+            dialog.CloseButtonClick += (_, _) => _mainWindow?.Close();
             _ = dialog.ShowAsync();
         }
 
@@ -185,9 +208,9 @@ public sealed partial class BasePage : Page
         }
     }
 
-    private async void ButtonLogin_OnClick(object sender, ContentDialogButtonClickEventArgs args)
+    private async void ButtonLogin_OnClick(FAContentDialog? sender, FAContentDialogButtonClickEventArgs? args)
     {
-        if (string.IsNullOrWhiteSpace(TextBoxAccount.Text) || string.IsNullOrWhiteSpace(TextBoxPassword.Password))
+        if (string.IsNullOrWhiteSpace(TextBoxAccount.Text) || string.IsNullOrWhiteSpace(TextBoxPassword.Text))
         {
             InfoBarLoginHint.IsOpen = true;
             InfoBarLoginHint.Message = "用户名或密码不能为空";
@@ -213,14 +236,14 @@ public sealed partial class BasePage : Page
             {
 
                 var response = await _api.RequestAsync(NeteaseApis.LoginCellphoneApi,
-                    new LoginCellphoneRequest() { Cellphone = account, CountryCode = string.IsNullOrEmpty(contryCode) ? null : contryCode, Password = TextBoxPassword.Password });
+                    new LoginCellphoneRequest() { Cellphone = account, CountryCode = string.IsNullOrEmpty(contryCode) ? null : contryCode, Password = TextBoxPassword.Text });
                 if (response.IsError)
                 {
                     InfoBarLoginHint.IsOpen = true;
                     InfoBarLoginHint.Title = "登录失败";
                     DialogLogin.PrimaryButtonText = "登录";
                     DialogLogin.IsPrimaryButtonEnabled = true;
-                    InfoBarLoginHint.Severity = InfoBarSeverity.Warning;
+                    InfoBarLoginHint.Severity = FAInfoBarSeverity.Warning;
                     InfoBarLoginHint.Message = "登录失败 " + response.Error.Message;
                 }
                 else
@@ -232,14 +255,14 @@ public sealed partial class BasePage : Page
             else
             {
                 var response = await _api.RequestAsync(NeteaseApis.LoginEmailApi,
-                    new LoginEmailRequest() { Email = account, Password = TextBoxPassword.Password });
+                    new LoginEmailRequest() { Email = account, Password = TextBoxPassword.Text });
                 if (response.IsError)
                 {
                     InfoBarLoginHint.IsOpen = true;
                     InfoBarLoginHint.Title = "登录失败";
                     DialogLogin.PrimaryButtonText = "登录";
                     DialogLogin.IsPrimaryButtonEnabled = true;
-                    InfoBarLoginHint.Severity = InfoBarSeverity.Warning;
+                    InfoBarLoginHint.Severity = FAInfoBarSeverity.Warning;
                     InfoBarLoginHint.Message = "登录失败 " + response.Error.Message;
                 }
                 else
@@ -253,12 +276,12 @@ public sealed partial class BasePage : Page
         {
             DialogLogin.IsPrimaryButtonEnabled = true;
             InfoBarLoginHint.IsOpen = true;
-            InfoBarLoginHint.Severity = InfoBarSeverity.Error;
+            InfoBarLoginHint.Severity = FAInfoBarSeverity.Error;
             InfoBarLoginHint.Message = "登录失败 " + ex;
         }
     }
 
-    private void ButtonCloseLoginForm_Click(object sender, ContentDialogButtonClickEventArgs args)
+    private void ButtonCloseLoginForm_Click(object? sender, FAContentDialogButtonClickEventArgs args)
     {
         DialogLogin.Hide();
         _navigation.NavigateBack();
@@ -293,7 +316,7 @@ public sealed partial class BasePage : Page
         else
             _auth.CurrentUser = new NCUser
             {
-                Avatar = "ms-appx:///Assets/icon.png",
+                Avatar = "avares://HyPlayer/Assets/icon.png",
                 Id = LoginStatus.Account.Id,
                 Name = LoginStatus.Account.UserName,
                 Signature = "此账号未进行手机号验证, 请使用网易云音乐客户端登录后再继续操作"
@@ -301,13 +324,16 @@ public sealed partial class BasePage : Page
 
         _auth.IsLoggedIn = true;
         NavItemLogin.Content = _auth.CurrentUser.Name;
-        NavItemLogin.Icon = new BitmapIcon
+        if (Uri.TryCreate(
+                _auth.CurrentUser.Avatar + "?param=" + StaticSource.PICSIZE_NAVITEM_USERAVATAR,
+                UriKind.Absolute,
+                out var avatarUri))
         {
-            UriSource = new Uri(_auth.CurrentUser.Avatar + "?param=" +
-                                                    StaticSource.PICSIZE_NAVITEM_USERAVATAR),
-            ShowAsMonochrome = false
-        };
-        InfoBarLoginHint.Severity = InfoBarSeverity.Success;
+            var avatar = await ImageCache.Instance.GetFromCacheAsync(avatarUri);
+            if (avatar is not null)
+                NavItemLogin.IconSource = new FAImageIconSource { Source = avatar };
+        }
+        InfoBarLoginHint.Severity = FAInfoBarSeverity.Success;
         InfoBarLoginHint.Message = "欢迎 " + _auth.CurrentUser.Name;
         DialogLogin.Hide();
         //加载我喜欢的歌
@@ -319,7 +345,8 @@ public sealed partial class BasePage : Page
 
         var authService = Ioc.Default.GetRequiredService<IAuthService>();
         authService.NotifyLoginCompleted();
-        App.InitializeJumpList().SafeFireAndForget();
+        // PORT-TODO(Stage 1): Restore JumpList refresh through the unpackaged
+        // desktop host after the Windows shell integration boundary is migrated.
         if (_setting.noImage)
         {
             _navigation.Navigate(typeof(Welcome));
@@ -373,20 +400,20 @@ public sealed partial class BasePage : Page
 
         NavItemsLikeList.MenuItems.Clear();
         NavItemsMyList.MenuItems.Clear();
-        NavItemsLikeList.Visibility = Visibility.Visible;
-        NavItemsAddPlaylist.Visibility = Visibility.Visible;
-        NavItemsMyList.Visibility = Visibility.Visible;
-        NavItemsMyLovedPlaylist.Visibility = Visibility.Visible;
+        NavItemsLikeList.IsVisible = true;
+        NavItemsAddPlaylist.IsVisible = true;
+        NavItemsMyList.IsVisible = true;
+        NavItemsMyLovedPlaylist.IsVisible = true;
         _auth.MySongLists.Clear();
         var isliked = false;
         foreach (var jToken in jv?.Playlists ?? [])
             if (jToken.Subscribed)
             {
-                var item = new NavigationViewItem
+                var item = new FANavigationViewItem
                 {
                     Content = jToken.Name,
                     Tag = "Playlist" + jToken.Id,
-                    Icon = new FontIcon
+                    IconSource = new FAFontIconSource
                     {
                         Glyph = "\uE142"
                     }
@@ -402,9 +429,9 @@ public sealed partial class BasePage : Page
                     continue;
                 }
 
-                var item = new NavigationViewItem
+                var item = new FANavigationViewItem
                 {
-                    Icon = new FontIcon
+                    IconSource = new FAFontIconSource
                     {
                         Glyph = jToken.Privacy == 0 ? "\uE142" : "\uE72E"
                     },
@@ -412,18 +439,18 @@ public sealed partial class BasePage : Page
                     Tag = "Playlist" + jToken.Id,
                 };
                 if (jToken.Privacy == 0)
-                    item.Icon.Foreground = new SolidColorBrush(Color.FromArgb(255, 211, 39, 100));
+                    item.IconSource.Foreground = new SolidColorBrush(Color.FromArgb(255, 211, 39, 100));
 
                 NavItemsMyList.MenuItems.Add(item);
             }
 
     }
 
-    private async void NavMain_OnSelectionChanged(NavigationView sender,
-                                                  NavigationViewSelectionChangedEventArgs args)
+    private async void NavMain_OnSelectionChanged(object? sender,
+                                                  FANavigationViewSelectionChangedEventArgs args)
     {
-        if (Ioc.Default.GetRequiredService<INavigationService>().NavigatingBack) return;
-        var nowitem = sender.SelectedItem?.As<NavigationViewItem>();
+        if (_synchronizingSelection || Ioc.Default.GetRequiredService<INavigationService>().NavigatingBack) return;
+        var nowitem = args.SelectedItemContainer as FANavigationViewItem;
         if (Ioc.Default.GetRequiredService<INavigationService>().NavigationHistory.Count > 1)
             NavMain.IsBackEnabled = true;
         if (nowitem.Tag is null) return;
@@ -491,10 +518,10 @@ public sealed partial class BasePage : Page
 
     // Invoked events of not-for-navigation items can be handled separately.
     // Meanwhile we set "SelectsOnInvoked" property of these items "False" to avoid the navigation pane indicator being set to them.
-    private void NavMain_ItemInvoked(NavigationView sender,
-                                           NavigationViewItemInvokedEventArgs args)
+    private void NavMain_ItemInvoked(object? sender,
+                                           FANavigationViewItemInvokedEventArgs args)
     {
-        var invokedItemTag = (args.InvokedItemContainer?.As<NavigationViewItem>())?.Tag?.ToString();
+        var invokedItemTag = (args.InvokedItemContainer as FANavigationViewItem)?.Tag?.ToString();
         if (invokedItemTag is null || invokedItemTag == string.Empty) return;
         switch (invokedItemTag)
         {
@@ -509,31 +536,31 @@ public sealed partial class BasePage : Page
         }
     }
 
-    private void TextBoxAccount_OnKeyDown(object sender, KeyRoutedEventArgs e)
+    private void TextBoxAccount_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter) TextBoxPassword.Focus(FocusState.Keyboard);
+        if (e.Key == Key.Enter) TextBoxPassword.Focus();
     }
 
-    private void TextBoxPassword_OnKeyDown(object sender, KeyRoutedEventArgs e)
+    private void TextBoxPassword_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter) ButtonLogin_OnClick(null, null);
+        if (e.Key == Key.Enter)
+            _ = BeginLoginFromKeyboardAsync();
     }
 
-    private void NavigationViewItem_Tapped(object sender, TappedRoutedEventArgs tappedRoutedEventArgs)
+    private Task BeginLoginFromKeyboardAsync()
+    {
+        ButtonLogin_OnClick(null, null);
+        return Task.CompletedTask;
+    }
+
+    private void NavigationViewItem_Tapped(object? sender, TappedEventArgs e)
     {
         NavMain.SelectedItem = sender;
     }
 
-
-    private void AutoSuggestBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    private void OnSearchSubmitted(object? sender, string searchText)
     {
-        _navigation.Navigate(typeof(Search), sender.Text);
-    }
-
-    private void SearchAutoSuggestBox_OnSuggestionChosen(AutoSuggestBox sender,
-                                                         AutoSuggestBoxSuggestionChosenEventArgs args)
-    {
-        sender.Text = (string)args.SelectedItem;
+        _navigation.Navigate(typeof(Search), searchText);
     }
 
     private void ItemPublicPlayList_Click(object sender, RoutedEventArgs e)
@@ -582,34 +609,9 @@ public sealed partial class BasePage : Page
     }
 
 
-    private void TheTeachingTip_OnCloseButtonClick(TeachingTip sender, object args)
+    private void TheTeachingTip_OnCloseButtonClick(FATeachingTip sender, EventArgs args)
     {
         Ioc.Default.GetRequiredService<IUIStateService>().TeachingTipList.Clear();
-    }
-
-
-    private void SearchAutoSuggestBox_LostFocus(object sender, RoutedEventArgs e)
-    {
-        ((AutoSuggestBox)sender).ItemsSource = null;
-    }
-
-    private async void SearchAutoSuggestBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-        if (string.IsNullOrEmpty(sender.Text))
-        {
-            sender.ItemsSource = null;
-            return;
-        }
-
-        var json = await _api.RequestAsync(NeteaseApis.SearchSuggestionApi,
-                                                    new SearchSuggestionRequest() { Keyword = sender.Text });
-        if (json.IsError)
-        {
-            _notification.ShowMessage("获取推荐词失败", json.Error.Message);
-            return;
-        }
-        sender.ItemsSource = json.Value.Result.AllMatch?.Select(t => t.Keyword).ToList();
     }
 
     private void OnChangePlayItem(HyPlayItem item)
@@ -635,7 +637,14 @@ public sealed partial class BasePage : Page
                 {
                     if (playItem != _state.NowPlayingItem) return;
                     using var stream = _state.CoverStream.CloneStream();
-                    await NavItemImageSource.SetSourceAsync(stream);
+                    using var managedStream = stream.AsStreamForRead();
+                    var cover = new Bitmap(managedStream);
+                    var previousCover = _navItemCover;
+                    _navItemCover = cover;
+                    NavItemImage.Source = cover;
+                    if (NavItemImageBackground.Fill is ImageBrush imageBrush)
+                        imageBrush.Source = cover;
+                    previousCover?.Dispose();
                 }
                 catch
                 {
@@ -644,37 +653,88 @@ public sealed partial class BasePage : Page
         });
     }
 
-    private async void BaseFrame_Navigated(object sender, NavigationEventArgs e)
+    private void BaseFrame_Navigated(object? sender, FANavigationEventArgs e)
     {
-        _ = _notification.InvokeOnUIThread(async () =>
-            {
-                try
-                {
-                    await Task.Delay(500);
-                    NavMain.SelectionChanged -= NavMain_OnSelectionChanged;
-                    Bindings.Update();
-                    NavMain.SelectionChanged += NavMain_OnSelectionChanged;
-                }
-                catch
-                {
-                    // ignored
-                }
-            }
-        );
+        SynchronizeNavigationSelection(e.SourcePageType, e.Parameter);
     }
 
-    private void BtnApiAddParamClick(object sender, RoutedEventArgs e)
+    private void SynchronizeNavigationSelection(Type pageType, object? parameter)
+    {
+        FANavigationViewItem? selectedItem = pageType switch
+        {
+            var type when type == typeof(HomePage) => NavItemPageHome,
+            var type when type == typeof(Me) => NavItemLogin,
+            var type when type == typeof(Settings) => NavItemPageSettings,
+            var type when type == typeof(LocalMusicPage) => NavItemPageLocal,
+            var type when type == typeof(History) => PageHistory,
+            var type when type == typeof(PageFavorite) => NavItemPageFavorite,
+            var type when type == typeof(MusicCloudPage) => NavItemMusicCloud,
+            var type when type == typeof(SongListDetail) => FindSongListNavigationItem(parameter),
+            _ => null
+        };
+
+        NavMain.IsBackEnabled = BaseFrame.CanGoBack || _navigation.NavigationHistory.Count > 1;
+        if (selectedItem is null || ReferenceEquals(NavMain.SelectedItem, selectedItem))
+            return;
+
+        _synchronizingSelection = true;
+        try
+        {
+            NavMain.SelectedItem = selectedItem;
+        }
+        finally
+        {
+            _synchronizingSelection = false;
+        }
+    }
+
+    private FANavigationViewItem? FindSongListNavigationItem(object? parameter)
+    {
+        var playlistId = parameter switch
+        {
+            string id => id,
+            NCPlayList playlist => playlist.PlaylistId,
+            _ => null
+        };
+        if (string.IsNullOrEmpty(playlistId))
+            return null;
+
+        if (_auth.MySongLists.FirstOrDefault()?.PlaylistId == playlistId)
+            return NavItemsMyLovedPlaylist;
+
+        return FindNavigationItemByTag(NavMain.MenuItems, "Playlist" + playlistId)
+               ?? FindNavigationItemByTag(NavMain.FooterMenuItems, "Playlist" + playlistId);
+    }
+
+    private static FANavigationViewItem? FindNavigationItemByTag(
+        IEnumerable<object> items,
+        string tag)
+    {
+        foreach (var item in items.OfType<FANavigationViewItem>())
+        {
+            if (string.Equals(item.Tag?.ToString(), tag, StringComparison.Ordinal))
+                return item;
+
+            var child = FindNavigationItemByTag(item.MenuItems, tag);
+            if (child is not null)
+                return child;
+        }
+
+        return null;
+    }
+
+    private void BtnApiAddParamClick(object? sender, RoutedEventArgs e)
     {
         _ = Launcher.LaunchUriAsync(new Uri("https://github.com/HyPlayer/HyPlayer/wiki/%E5%85%B3%E4%BA%8E-%60ApiAdditionalParameter%60"));
         _navigation.Navigate(typeof(TestPage));
     }
 
-    private void ButtonPreLoginPrimary_Click(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    private void ButtonPreLoginPrimary_Click(FAContentDialog sender, FAContentDialogButtonClickEventArgs args)
     {
         DialogPreLoginHint.Hide();
         _ = DialogLogin.ShowAsync();
     }
-    private async void BtnCurrentDeviceIdClick(object sender, RoutedEventArgs e)
+    private async void BtnCurrentDeviceIdClick(object? sender, RoutedEventArgs e)
     {
         try
         {
@@ -696,7 +756,8 @@ public sealed partial class BasePage : Page
                 return;
             }
             _notification.ShowMessage("设备ID注册成功", "临时用户 ID: " + rst.Value.Data?.Id);
-            ButtonPreLoginPrimary_Click(null, null);
+            DialogPreLoginHint.Hide();
+            _ = DialogLogin.ShowAsync();
         }
         catch (Exception ex)
         {
@@ -704,25 +765,8 @@ public sealed partial class BasePage : Page
             return;
         }
     }
-    private void AppTitleBar_BackButtonClick(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            _navigation.NavigateBack();
-        }
-        catch
-        {
-            //ignore
-        }
-    }
-
-    private void AppTitleBar_PaneButtonClick(object sender, RoutedEventArgs e)
-    {
-        if (NavMain.IsPaneOpen)
-            NavMain.IsPaneOpen = false;
-        else
-            NavMain.IsPaneOpen = true;
-    }
+    private void OnPaneButtonClickRequested(object? sender, EventArgs e) =>
+        NavMain.IsPaneOpen = !NavMain.IsPaneOpen;
 
     [GeneratedRegex("^[0-9]+$")]
     private static partial Regex IsPhoneRegex();

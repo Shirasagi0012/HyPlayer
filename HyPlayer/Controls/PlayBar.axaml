@@ -1,0 +1,709 @@
+<UserControl
+    x:Class="HyPlayer.Controls.PlayBar"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:classes="using:HyPlayer.Classes"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:hy="using:HyPlayer"
+    xmlns:local="using:HyPlayer.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:DataType="local:PlayBar"
+    x:CompileBindings="True"
+    d:DesignHeight="102.667"
+    d:DesignWidth="1289"
+    Background="{Binding Setting.acrylicBackgroundStatus, Converter={x:Static classes:HyPlayerConverters.BooleanToBarPlayBarBrush}}"
+    Loaded="UserControl_Loaded"
+    Unloaded="UserControl_Unloaded"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+
+        <LinearGradientBrush x:Key="SolidPlayButtonColor" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop x:Name="PlayBtnGradient" Offset="0.2" Color="#fefefe" />
+            <GradientStop Offset="0.8" Color="#f1f1f1" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="SolidPlayButtonIconColor" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop x:Name="PlayBtnIconGradient" Offset="0.2" Color="{DynamicResource SystemAccentColorLight2}" />
+            <GradientStop Offset="0.8" Color="{DynamicResource SystemAccentColorLight1}" />
+        </LinearGradientBrush>
+
+        <Flyout x:Key="VolumeFlyout">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="40" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <fa:FAFontIcon
+                    x:Name="BtnMuteIcon"
+                    Grid.Column="0"
+                    Glyph="&#xE15D;"
+                    Tapped="BtnMute_OnCllick" />
+                <Slider
+                    x:Name="SliderAudioRate"
+                    Grid.Column="1"
+                    Width="100"
+                    VerticalAlignment="Center"
+                    x:FieldModifier="public"
+                    ValueChanged="SliderAudioRate_ValueChanged" />
+            </Grid>
+        </Flyout>
+        <fa:FAFontIconSource
+            x:Key="IconTick"
+            x:Name="IconTick"
+            FontFamily="{StaticResource SymbolThemeFontFamily}"
+            Glyph="&#xE008;" />
+        <!-- UWP Storyboards and the UWP Slider template are migrated to Avalonia transitions and the native Slider theme. -->
+    </UserControl.Resources>
+    <Grid Background="Transparent">
+        <frieren:ImageEx
+            x:Name="PlayBarBackground"
+            Grid.ColumnSpan="4"
+            RenderTransformOrigin="0.5,0.5"
+            VerticalAlignment="Top"
+            IsCacheEnabled="False"
+            Source="{Binding #AlbumImage.Source}"
+            Stretch="UniformToFill"
+            IsVisible="{Binding Setting.playbarBackgroundAcrylic}">
+            <frieren:ImageEx.RenderTransform>
+                <ScaleTransform x:Name="BackgroundAni" />
+            </frieren:ImageEx.RenderTransform>
+        </frieren:ImageEx>
+        <Rectangle
+            x:Name="PlayBarAcrylic"
+            Grid.ColumnSpan="4"
+            Fill="{DynamicResource SystemControlAltMediumLowAcrylicElementMediumBrush}"
+            Opacity="1"
+            IsVisible="{Binding Setting.playbarBackgroundAcrylic}" />
+        <Grid x:Name="GridThis" Margin="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="auto" />
+            </Grid.ColumnDefinitions>
+
+            <Grid
+                x:Name="GridSongInfoContainer"
+                Grid.Column="0"
+                HorizontalAlignment="Left"
+                x:FieldModifier="public"
+                Panel.ZIndex="2">
+                <Grid.RenderTransform>
+                    <TranslateTransform x:Name="SongInfoScale" />
+                </Grid.RenderTransform>
+                <UniformGrid
+                    x:Name="GridSongAdvancedOperation"
+                    Margin="0,0,50,0"
+                    ColumnSpacing="15"
+                    Columns="5"
+                    IsVisible="False">
+                    <Button
+                        x:Name="Btn_Collapse"
+                        Width="40"
+                        Height="40"
+                        Padding="-5"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="ButtonCollapse_OnClick">
+                        <fa:FAFontIcon Foreground="{Binding BrushManagement.AccentBrush}" Glyph="&#xE972;" />
+                    </Button>
+                    <Button
+                        x:Name="Btn_Sub"
+                        Width="40"
+                        Height="40"
+                        Padding="-5"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="Btn_Sub_OnClick"
+                        ToolTip.Tip="添加到歌单"
+                        IsVisible="{Binding #Btn_Share.IsEnabled}">
+                        <fa:FAFontIcon Foreground="{Binding BrushManagement.AccentBrush}" Glyph="&#xE1DA;" />
+                    </Button>
+                    <Button
+                        x:Name="Btn_Down"
+                        Width="40"
+                        Height="40"
+                        Padding="-5"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="Btn_Down_OnClick"
+                        ToolTip.Tip="下载音乐"
+                        IsVisible="{Binding #Btn_Share.IsEnabled}">
+                        <fa:FAFontIcon Foreground="{Binding BrushManagement.AccentBrush}" Glyph="&#xE118;" />
+                    </Button>
+                    <Button
+                        x:Name="Btn_Comment"
+                        Width="40"
+                        Height="40"
+                        Padding="-5"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="Btn_Comment_OnClick"
+                        IsEnabled="{Binding #Btn_Share.IsEnabled}"
+                        ToolTip.Tip="查看评论"
+                        IsVisible="{Binding Setting.notClearMode}">
+                        <fa:FAFontIcon Foreground="{Binding BrushManagement.AccentBrush}" Glyph="&#xE8F2;" />
+                    </Button>
+                    <Button
+                        x:Name="Btn_Share"
+                        Width="40"
+                        Height="40"
+                        Padding="-5"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="Btn_Share_OnClick"
+                        IsEnabled="{Binding ViewModel.CanShareCurrentSong}"
+                        ToolTip.Tip="分享"
+                        IsVisible="{Binding #Btn_Share.IsEnabled}">
+                        <fa:FAFontIcon Foreground="{Binding BrushManagement.AccentBrush}" Glyph="&#xE72D;" />
+                    </Button>
+                </UniformGrid>
+                <Grid
+                    x:Name="GridSongInfo"
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid
+                        x:Name="ImageContainer"
+                        Margin="0"
+                        HorizontalAlignment="Left"
+                        PointerEntered="ImageContainer_OnPointerEntered"
+                        PointerExited="ImageContainer_OnPointerExited"
+                        Tapped="ImageContainer_Tapped">
+                        <Border
+                            x:Name="AlbumImageHover"
+                            Margin="{Binding #AlbumImage.Margin}"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            Panel.ZIndex="15"
+                            CornerRadius="{Binding #AlbumImage.CornerRadius}"
+                            IsVisible="False">
+                            <Border.Background>
+                                <SolidColorBrush Color="#66000000" />
+                            </Border.Background>
+                            <fa:FAFontIcon Glyph="&#xE70E;" />
+                        </Border>
+                        <Border
+                            MinWidth="100"
+                            Margin="0"
+                            Background="{DynamicResource LayerFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6">
+                            <Grid>
+                                <fa:FAFontIcon
+                                    FontFamily="Segoe Fluent Icons"
+                                    FontSize="24"
+                                    Glyph="&#xE90B;" />
+                                <frieren:ImageEx
+                                    x:Name="AlbumImage"
+                                    IsCacheEnabled="False"
+                                    PlaceholderStretch="Uniform"
+                                    Stretch="UniformToFill">
+                                </frieren:ImageEx>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    <Grid
+                        x:Name="SongInfoText"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        RowSpacing="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock
+                            x:Name="TbSongName"
+                            Grid.Row="0"
+                            HorizontalAlignment="Stretch"
+                            FontSize="22"
+                            FontWeight="Bold"
+                            Text="{Binding ViewModel.SongName}"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTip.Tip="{Binding #TbSongName.Text}">
+                            <TextBlock.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuItem
+                                        x:Name="CopySongNameFlyoutItem"
+                                        Click="CopySongDetailFlyoutItem_Click"
+                                        Header="复制歌曲名">
+                                        <MenuItem.Icon>
+                                            <fa:FAFontIcon Glyph="&#xE16F;" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                </MenuFlyout>
+                            </TextBlock.ContextFlyout>
+                        </TextBlock>
+
+                        <HyperlinkButton
+                            x:Name="TbSingerName"
+                            Grid.Row="1"
+                            Padding="0"
+                            VerticalAlignment="Top"
+                            Click="TbSingerName_OnTapped"
+                            Content="{Binding ViewModel.ArtistName}"
+                            FontSize="12"
+                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                            >
+                            <HyperlinkButton.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuItem
+                                        x:Name="CopySingerNameFlyoutItem"
+                                        Click="CopySongDetailFlyoutItem_Click"
+                                        Header="复制歌手名">
+                                        <MenuItem.Icon>
+                                            <fa:FAFontIcon Glyph="&#xE16F;" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                </MenuFlyout>
+                            </HyperlinkButton.ContextFlyout>
+                        </HyperlinkButton>
+                        <HyperlinkButton
+                            x:Name="TbAlbumName"
+                            Grid.Row="2"
+                            Padding="0"
+                            VerticalAlignment="Top"
+                            Click="TbAlbumName_OnTapped"
+                            Content="{Binding ViewModel.AlbumName}"
+                            FontSize="12"
+                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                            >
+                            <HyperlinkButton.ContextFlyout>
+                                <MenuFlyout>
+                                    <MenuItem
+                                        x:Name="CopyAlbumNameFlyoutItem"
+                                        Click="CopySongDetailFlyoutItem_Click"
+                                        Header="复制专辑名">
+                                        <MenuItem.Icon>
+                                            <fa:FAFontIcon Glyph="&#xE16F;" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                </MenuFlyout>
+                            </HyperlinkButton.ContextFlyout>
+                        </HyperlinkButton>
+                        <Border
+                            x:Name="SongInfoTag"
+                            Grid.Row="3"
+                            Height="20"
+                            Padding="3,0"
+                            HorizontalAlignment="Left"
+                            x:FieldModifier="public"
+                            BorderBrush="Red"
+                            CornerRadius="4">
+                            <TextBlock
+                                x:Name="TbSongTag"
+                                x:FieldModifier="public"
+                                FontSize="11"
+                                FontWeight="Bold"
+                                Foreground="Red"
+                                Text="{Binding ViewModel.QualityTagText}" />
+                        </Border>
+                    </Grid>
+
+                </Grid>
+            </Grid>
+            <Grid
+                x:Name="MainControlGrid"
+                Grid.Column="1"
+                Margin="-200,0,-200,0"
+                Panel.ZIndex="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="3*" />
+                    <RowDefinition Height="2*" />
+                </Grid.RowDefinitions>
+                <Grid.RenderTransform>
+                    <TranslateTransform x:Name="MainBtnScale" />
+                </Grid.RenderTransform>
+                <Grid x:Name="MainBtnsGrid" Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                        <ColumnDefinition />
+                    </Grid.ColumnDefinitions>
+
+                    <Button
+                        x:Name="BtnPlayRollType"
+                        Grid.Column="2"
+                        Width="38"
+                        Height="38"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="#22ffffff"
+                        BorderThickness="0"
+                        Click="BtnPlayRollType_OnClick"
+                        ToolTip.Tip="{Binding #FlyoutPlayRollType.Header}">
+                        <fa:FAFontIcon
+                            x:Name="IconPlayType"
+                            FontSize="16"
+                            Foreground="{Binding BrushManagement.AccentBrush}"
+                            Glyph="&#xE169;" />
+                    </Button>
+                    <Button
+                        x:Name="BtnPreviousSong"
+                        Grid.Column="3"
+                        Width="40"
+                        Height="40"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="#22ffffff"
+                        BorderThickness="0"
+                        Click="BtnPreviousSong_OnClick">
+                        <fa:FAFontIcon
+                            x:Name="IconPrevious"
+                            FontSize="15"
+                            Foreground="{Binding BrushManagement.AccentBrush}"
+                            Glyph="&#xF8AC;" />
+                    </Button>
+                    <Button
+                        x:Name="BtnPlayStateChange"
+                        Grid.Column="4"
+                        Width="50"
+                        Height="50"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AcceleratorKey="Space"
+                        Background="#22ffffff"
+                        BorderThickness="0"
+                        Click="BtnPlayStateChange_OnClick"
+                        KeyUp="BtnPlayStateChange_KeyUp"
+                        Opacity="0.9">
+                        <fa:FAFontIcon
+                            x:Name="PlayStateIcon"
+                            FontSize="24"
+                            Foreground="{Binding BrushManagement.AccentBrush}"
+                            Glyph="{Binding ViewModel.PlayStateGlyph}" />
+                        <!--  EDB4  -->
+                    </Button>
+                    <Button
+                        x:Name="BtnNextSong"
+                        Grid.Column="5"
+                        Width="40"
+                        Height="40"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="#22ffffff"
+                        BorderThickness="0"
+                        Click="BtnNextSong_OnClick">
+                        <fa:FAFontIcon
+                            FontSize="{Binding #IconPrevious.FontSize}"
+                            Foreground="{Binding BrushManagement.AccentBrush}"
+                            Glyph="&#xF8AD;" />
+                    </Button>
+                    <Button
+                        x:Name="BtnLike"
+                        Grid.Column="6"
+                        Width="40"
+                        Height="40"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="#22ffffff"
+                        BorderThickness="0"
+                        Click="BtnLike_OnClick">
+                        <Grid>
+                            <fa:FAFontIcon
+                                x:Name="IconLikedBackground"
+                                FontSize="14"
+                                Foreground="{Binding BrushManagement.AccentBrush}"
+                                Glyph="&#xEB51;" />
+                            <fa:FAFontIcon
+                                x:Name="IconLiked"
+                                FontSize="14"
+                                Foreground="{Binding BrushManagement.AccentBrush}"
+                                Glyph="&#xEB52;" />
+                        </Grid>
+                    </Button>
+                </Grid>
+                <Grid
+                    x:Name="PlayProgress"
+                    Grid.Row="1"
+                    ColumnSpacing="5">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        x:Name="TextBlockNowTime"
+                        Grid.Column="0"
+                        Margin="0,7,4,0"
+                        DockPanel.Dock="Left"
+                        FontSize="16"
+                        Foreground="{Binding BrushManagement.AccentBrush}"
+                        Text="{Binding ViewModel.NowTimeText}" />
+                    <Border Grid.Column="1">
+                        <Slider
+                            x:Name="SliderProgress"
+                            Margin="-5,0,-5,0"
+                            Foreground="{Binding BrushManagement.AccentBrush}"
+                            PointerReleased="SliderProgress_PointerReleased"
+                            PointerPressed="SliderProgress_PointerPressed"
+                            Maximum="{Binding ViewModel.DurationMilliseconds}"
+                            ThemeVariant.RequestedThemeVariant="{Binding BrushManagement.AccentTheme}"
+                            Value="{Binding ViewModel.ProgressMilliseconds}">
+
+                        </Slider>
+                    </Border>
+                    <TextBlock
+                        x:Name="TextBlockTotalTime"
+                        Grid.Column="3"
+                        Margin="4,7,0,0"
+                        DockPanel.Dock="Right"
+                        FontSize="16"
+                        Foreground="{Binding BrushManagement.AccentBrush}"
+                        Text="{Binding ViewModel.TotalTimeText}" />
+
+                </Grid>
+            </Grid>
+            <UniformGrid
+                x:Name="Btns"
+                Grid.Column="2"
+                Margin="50,0,0,0"
+                HorizontalAlignment="Right"
+                ColumnSpacing="20"
+                Columns="2">
+                <Button
+                    x:Name="BtnVolume"
+                    Width="40"
+                    Height="40"
+                    Padding="-5"
+                    HorizontalAlignment="Center"
+                    Background="Transparent"
+                    BorderBrush="Transparent"
+                    Flyout="{StaticResource VolumeFlyout}">
+                    <fa:FAFontIcon
+                        x:Name="BtnVolIcon"
+                        Foreground="{Binding BrushManagement.AccentBrush}"
+                        Glyph="&#xE15D;" />
+                    <!--  E198  -->
+                </Button>
+                <Button
+                    x:Name="ButtonPlayList"
+                    Width="40"
+                    Height="40"
+                    Padding="-5"
+                    HorizontalAlignment="Center"
+                    Background="Transparent"
+                    BorderBrush="Transparent"
+                    Click="ButtonPlayList_OnClick">
+                    <Button.Flyout>
+                        <Flyout>
+                            <StackPanel Orientation="Vertical">
+                                <DockPanel LastChildFill="True">
+                                    <Button
+                                        x:Name="BtnReverse"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        Click="BtnReverse_Click"
+                                        ToolTip.Tip="倒序播放列表">
+                                        <fa:FAFontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7AD;" />
+                                    </Button>
+                                    <TextBlock
+                                        x:Name="PlayListTitle"
+                                        Margin="16,0,0,0"
+                                        FontSize=" 16"
+                                        FontWeight="Bold"
+                                        TextAlignment="Center"
+                                        Text="播放列表" />
+                                    <Button
+                                        Margin="5,-5,10,5"
+                                        DockPanel.Dock="Right"
+                                        Click="ButtonCleanAll_OnClick"
+                                        Content="清除"
+                                        Foreground="OrangeRed" />
+                                    <Button
+                                        Margin="0,-5,0,5"
+                                        HorizontalAlignment="Right"
+                                        DockPanel.Dock="Right"
+                                        Click="ButtonAddLocal_OnClick"
+                                        Content="添加本地" />
+                                </DockPanel>
+                                <ListBox
+                                    x:Name="ListBoxPlayList"
+                                    Width="400"
+                                    Height="500"
+                                    ItemsSource="{Binding PlayItems}"
+                                    SelectedItem="{Binding ViewModel.NowPlayingItem}"
+                                    SelectionChanged="ListBoxPlayList_OnSelectionChanged"
+                                    SelectionMode="Single">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="classes:HyPlayItem">
+                                            <Border>
+                                                <StackPanel Margin="0,5,0,5" Orientation="Horizontal">
+                                                    <StackPanel Width="345" Orientation="Vertical">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock FontWeight="Bold" Text="{Binding Name}" />
+                                                            <TextBlock Foreground="Gray" IsVisible="{Binding Translation, Converter={x:Static classes:HyPlayerConverters.EmptyStringToIsVisible}}">
+                                                                <Run Text=" (" />
+                                                                <Run Text="{Binding Translation}" />
+                                                                <Run Text=")" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                        <TextBlock Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}" Text="{Binding ArtistString}" />
+                                                    </StackPanel>
+                                                    <Button
+                                                        Width="24"
+                                                        Height="24"
+                                                        Padding="-5"
+                                                        Background="Transparent"
+                                                        BorderBrush="Transparent"
+                                                        Click="PlayListRemove_OnClick">
+                                                        <fa:FAFontIcon
+                                                            HorizontalAlignment="Left"
+                                                            FontSize="16"
+                                                            Glyph="&#xE10A;" />
+                                                    </Button>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                    <fa:FAFontIcon Foreground="{Binding BrushManagement.AccentBrush}" Glyph="&#xE142;" />
+                </Button>
+                <UniformGrid.RenderTransform>
+                    <TranslateTransform x:Name="BtnsAni" />
+                </UniformGrid.RenderTransform>
+            </UniformGrid>
+            <Button
+                x:Name="ButtonExpand"
+                Grid.Column="3"
+                Width="40"
+                Height="40"
+                Padding="-5"
+                HorizontalAlignment="Center"
+                Background="Transparent"
+                BorderBrush="Transparent"
+                Click="ButtonExpand_OnClick">
+                <fa:FAFontIcon
+                    FontSize="24"
+                    Foreground="{Binding BrushManagement.AccentBrush}"
+                    Glyph="&#xE971;" />
+                <Button.RenderTransform>
+                    <TranslateTransform x:Name="BtnExpandAni" />
+                </Button.RenderTransform>
+            </Button>
+            <Button
+                x:Name="ButtonCollapse"
+                Grid.Column="3"
+                Width="40"
+                Height="40"
+                Padding="-5"
+                HorizontalAlignment="Center"
+                Background="Transparent"
+                BorderBrush="Transparent"
+                Click="ButtonCollapse_OnClick"
+                IsVisible="False">
+                <fa:FAFontIcon
+                    FontSize="24"
+                    Foreground="{Binding BrushManagement.AccentBrush}"
+                    Glyph="&#xE972;" />
+            </Button>
+            <Button
+                x:Name="BtnMore"
+                Grid.Column="3"
+                Width="40"
+                Height="40"
+                Margin="10,75,0,0"
+                Padding="0"
+                VerticalAlignment="Center"
+                Background="Transparent"
+                BorderBrush="Transparent"
+                IsVisible="True">
+                <Button.Flyout>
+                    <MenuFlyout>
+                        <MenuItem IsEnabled="False" Header="{Binding #TbSongName.Text}" />
+                        <MenuItem IsEnabled="False" Header="{Binding #TbSingerName.Content}" />
+                        <Separator />
+                        <MenuItem
+                            x:Name="BtnFlyoutLike"
+                            Click="BtnLike_OnClick"
+                            Header="喜欢歌曲">
+                            <MenuItem.Icon>
+                                <fa:FAFontIcon x:Name="FlyoutLiked" Glyph="&#xE00B;" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem
+                            x:Name="FlyoutPlayRollType"
+                            Click="BtnPlayRollType_OnClick"
+                            Header="顺序播放">
+                            <MenuItem.Icon>
+                                <fa:FAFontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="{Binding #IconPlayType.Glyph}" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem
+                            x:Name="FlyoutBtnVolume"
+                            Click="FlyoutBtnVolume_OnClick"
+                            ContextFlyout="{StaticResource VolumeFlyout}"
+                            Header="调整音量">
+                            <MenuItem.Icon>
+                                <fa:FAFontIcon x:Name="FlyoutBtnMuteIcon" Glyph="&#xE15D;" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem
+                            x:Name="FlyoutBtnPlayList"
+                            Click="FlyoutBtnPlayList_OnClick"
+                            ContextFlyout="{Binding #ButtonPlayList.Flyout}"
+                            Header="播放列表">
+                            <MenuItem.Icon>
+                                <fa:FAFontIcon Glyph="&#xE142;" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <Separator />
+                        <MenuItem
+                            Click="Btn_Sub_OnClick"
+                            Header="添加到歌单"
+                            IsVisible="{Binding #Btn_Share.IsEnabled}">
+                            <MenuItem.Icon>
+                                <fa:FAFontIcon Glyph="&#xE1DA;" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem
+                            Click="Btn_Down_OnClick"
+                            Header="下载音乐"
+                            IsVisible="{Binding #Btn_Share.IsEnabled}">
+                            <MenuItem.Icon>
+                                <fa:FAFontIcon Glyph="&#xE118;" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem
+                            Click="Btn_Comment_OnClick"
+                            IsEnabled="{Binding #Btn_Share.IsEnabled}"
+                            Header="查看评论"
+                            IsVisible="{Binding Setting.notClearMode}">
+                            <MenuItem.Icon>
+                                <fa:FAFontIcon Glyph="&#xE8F2;" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem
+                            Click="Btn_Share_OnClick"
+                            Header="分享"
+                            IsVisible="{Binding #Btn_Share.IsEnabled}">
+                            <MenuItem.Icon>
+                                <fa:FAFontIcon Glyph="&#xE72D;" />
+                            </MenuItem.Icon>
+                        </MenuItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+                <fa:FAFontIcon Foreground="{Binding BrushManagement.AccentBrush}" Glyph="&#xE712;" />
+            </Button>
+
+        </Grid>
+    </Grid>
+</UserControl>

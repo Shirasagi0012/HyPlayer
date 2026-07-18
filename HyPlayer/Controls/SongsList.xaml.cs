@@ -1,7 +1,14 @@
 #region
 
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Classes;
 using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi;
@@ -18,14 +25,6 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.Foundation;
-using Windows.UI;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Controls.Primitives;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
-using WinRT;
 
 #endregion
 
@@ -43,53 +42,34 @@ public sealed partial class SongsList : UserControl
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
     private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
 
-    public static readonly DependencyProperty MultiSelectProperty =
-        DependencyProperty.Register("MultiSelect", typeof(bool), typeof(SongsList), new PropertyMetadata(false));
+    public static readonly StyledProperty<bool> MultiSelectProperty =
+        AvaloniaProperty.Register<SongsList, bool>(nameof(MultiSelect));
 
+    public static readonly StyledProperty<bool> IsSearchEnabledProperty =
+        AvaloniaProperty.Register<SongsList, bool>(nameof(IsSearchEnabled));
 
-    public static readonly DependencyProperty IsSearchEnabledProperty = DependencyProperty.Register(
-        "IsSearchEnabled", typeof(bool),
-        typeof(SongsList),
-        new PropertyMetadata(null)
-    );
+    public static readonly StyledProperty<ObservableCollection<NCSong>?> SongsProperty =
+        AvaloniaProperty.Register<SongsList, ObservableCollection<NCSong>?>(nameof(Songs));
 
-    public static readonly DependencyProperty SongsProperty = DependencyProperty.Register(
-        "Songs", typeof(ObservableCollection<NCSong>),
-        typeof(SongsList),
-        new PropertyMetadata(null)
-    );
+    public static readonly StyledProperty<string?> ListSourceProperty =
+        AvaloniaProperty.Register<SongsList, string?>(nameof(ListSource));
 
-    public static readonly DependencyProperty ListSourceProperty = DependencyProperty.Register(
-        "ListSource", typeof(string),
-        typeof(SongsList),
-        new PropertyMetadata(null)
-    );
+    public static readonly StyledProperty<bool> IsMySongListProperty =
+        AvaloniaProperty.Register<SongsList, bool>(nameof(IsMySongList));
 
+    public static readonly StyledProperty<bool> IsCloudStorageListProperty =
+        AvaloniaProperty.Register<SongsList, bool>(nameof(IsCloudStorageList));
 
-    public static readonly DependencyProperty IsMySongListProperty = DependencyProperty.Register(
-        "IsMySongList", typeof(bool)
-        ,
-        typeof(SongsList),
-        new PropertyMetadata(null)
-    );
+    public static readonly StyledProperty<Control?> ListHeaderProperty =
+        AvaloniaProperty.Register<SongsList, Control?>(nameof(ListHeader));
 
-    public static readonly DependencyProperty IsCloudStorageListProperty = DependencyProperty.Register(
-        "IsCloudStorageList", typeof(bool)
-        ,
-        typeof(SongsList),
-        new PropertyMetadata(false)
-    );
+    public static readonly StyledProperty<Control?> FooterProperty =
+        AvaloniaProperty.Register<SongsList, Control?>(nameof(Footer));
 
-    public static readonly DependencyProperty ListHeaderProperty = DependencyProperty.Register(
-        "ListHeader", typeof(UIElement), typeof(SongsList), new PropertyMetadata(default(UIElement)));
+    public ObservableCollection<NCSong> VisibleSongs { get; } = [];
 
-    public static readonly DependencyProperty FooterProperty = DependencyProperty.Register(
-        "Footer", typeof(UIElement), typeof(SongsList), new PropertyMetadata(default(UIElement)));
-
-    private readonly ObservableCollection<NCSong> VisibleSongs = new();
-
-    public static readonly DependencyProperty CanViewCommentsProperty = DependencyProperty.Register(
-        "CanViewComments", typeof(bool), typeof(SongsList), new PropertyMetadata(false));
+    public static readonly StyledProperty<bool> CanViewCommentsProperty =
+        AvaloniaProperty.Register<SongsList, bool>(nameof(CanViewComments));
     //public bool IsManualSelect = true;
 
     public SongsList()
@@ -98,7 +78,7 @@ public sealed partial class SongsList : UserControl
         WeakReferenceMessenger.Default.Register<TrackChangedMessage>(this, (r, m) => ((SongsList)r).HyPlayListOnOnPlayItemChange(m.Item));
     }
 
-    private void SongsList_Unloaded(object sender, RoutedEventArgs e)
+    private void SongsList_Unloaded(object? sender, RoutedEventArgs e)
     {
         WeakReferenceMessenger.Default.UnregisterAll(this);
         Songs?.CollectionChanged -= Songs_CollectionChanged;
@@ -107,28 +87,22 @@ public sealed partial class SongsList : UserControl
     public bool MultiSelect
     {
         get => (bool)GetValue(MultiSelectProperty);
-        set
-        {
-            /*SongContainer.SelectionMode = (value? ListViewSelectionMode.Multiple : ListViewSelectionMode.Single);*/
-            //IsManualSelect = false;
-            SetValue(MultiSelectProperty, value);
-            //IsManualSelect = true;
-        }
+        set => SetValue(MultiSelectProperty, value);
     }
 
-    public UIElement ListHeader
+    public Control? ListHeader
     {
-        get => (UIElement)GetValue(ListHeaderProperty);
+        get => GetValue(ListHeaderProperty);
         set
         {
-            HeaderPanel.Padding = new Thickness(0, 0, 0, 25);
+            HeaderPanel.Margin = new Thickness(0, 0, 0, 25);
             SetValue(ListHeaderProperty, value);
         }
     }
 
-    public UIElement Footer
+    public Control? Footer
     {
-        get => (UIElement)GetValue(FooterProperty);
+        get => GetValue(FooterProperty);
         set => SetValue(FooterProperty, value);
     }
 
@@ -151,27 +125,15 @@ public sealed partial class SongsList : UserControl
         set
         {
             if (value)
-                HeaderPanel.Padding = new Thickness(0, 0, 0, 25);
+                HeaderPanel.Margin = new Thickness(0, 0, 0, 25);
             SetValue(IsSearchEnabledProperty, value);
         }
     }
 
-    public ObservableCollection<NCSong> Songs
+    public ObservableCollection<NCSong>? Songs
     {
-        get => (ObservableCollection<NCSong>)GetValue(SongsProperty);
-        set
-        {
-            try
-            {
-                Songs?.CollectionChanged -= Songs_CollectionChanged;
-                SetValue(SongsProperty, value);
-                Songs?.CollectionChanged += Songs_CollectionChanged;
-            }
-            catch
-            {
-
-            }
-        }
+        get => GetValue(SongsProperty);
+        set => SetValue(SongsProperty, value);
     }
 
     public bool CanViewComments
@@ -180,13 +142,38 @@ public sealed partial class SongsList : UserControl
         set => SetValue(CanViewCommentsProperty, value);
     }
 
-    public string ListSource
+    public string? ListSource
     {
-        get => (string)GetValue(ListSourceProperty);
+        get => GetValue(ListSourceProperty);
         set => SetValue(ListSourceProperty, value);
     }
 
     public bool IsAddingSongToPlaylist = false;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == SongsProperty)
+        {
+            if (change.OldValue is ObservableCollection<NCSong> oldSongs)
+                oldSongs.CollectionChanged -= Songs_CollectionChanged;
+            if (change.NewValue is ObservableCollection<NCSong> newSongs)
+                newSongs.CollectionChanged += Songs_CollectionChanged;
+
+            VisibleSongs.Clear();
+            if (change.NewValue is IEnumerable<NCSong> songs)
+                foreach (var song in songs)
+                    VisibleSongs.Add(song);
+        }
+        else if (change.Property == ListHeaderProperty ||
+                 change.Property == IsSearchEnabledProperty && change.NewValue is true)
+        {
+            HeaderPanel.Margin = new Thickness(0, 0, 0, 25);
+        }
+    }
+
+    public bool ItemBackgroundAcrylicBlur => _setting.itemOfListBackgroundAcrylicBlur;
 
     private void HyPlayListOnOnPlayItemChange(HyPlayItem playitem)
     {
@@ -212,7 +199,7 @@ public sealed partial class SongsList : UserControl
         });
     }
 
-    private void Songs_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
+    private void Songs_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (e.NewItems != null)
         {
@@ -230,40 +217,43 @@ public sealed partial class SongsList : UserControl
     }
 
 
-    private void More_Click(object sender, RoutedEventArgs e)
+    private void More_Click(object? sender, RoutedEventArgs e)
     {
-        Grid_RightTapped(((StackPanel)((Button)sender)?.Parent)?.Parent, null);
+        if (sender is Button button)
+            OpenContextFlyout(button, button.DataContext as NCSong);
     }
 
-    private async void FlyoutItemPlay_Click(object sender, RoutedEventArgs e)
+    private async void FlyoutItemPlay_Click(object? sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        if (!(SongContainer.SelectedItem as NCSong).IsAvailable)
+        var selectedSongs = GetSelectedSongs();
+        if (selectedSongs.Count == 0) return;
+        if (!selectedSongs[0].IsAvailable)
         {
-            _notification.ShowMessage("歌曲不可用", $"歌曲 {(SongContainer.SelectedItem as NCSong).SongName} 当前不可用");
+            _notification.ShowMessage("歌曲不可用", $"歌曲 {selectedSongs[0].SongName} 当前不可用");
             return;
         }
 
-        foreach (NCSong ncsong in SongContainer.SelectedItems)
+        foreach (var ncsong in selectedSongs)
             _playlist.AppendNcSong(ncsong);
-        if (SongContainer.SelectedItem != null)
+        if (SongContainer.SelectedItem is NCSong selectedSong)
         {
             var targetPlayItem =
-                _playlist.Items.ToList().Find(t => t.Id == (SongContainer.SelectedItem as NCSong).SongId);
+                _playlist.Items.ToList().Find(t => t.Id == selectedSong.SongId);
             await _playlist.MoveToAsync(targetPlayItem);
         }
     }
 
-    private void FlyoutItemAddToPlaylist_Click(object sender, RoutedEventArgs e)
+    private void FlyoutItemAddToPlaylist_Click(object? sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        if (!(SongContainer.SelectedItem as NCSong).IsAvailable)
+        var selectedSongs = GetSelectedSongs();
+        if (selectedSongs.Count == 0) return;
+        if (!selectedSongs[0].IsAvailable)
         {
-            _notification.ShowMessage("歌曲不可用", $"歌曲 {(SongContainer.SelectedItem as NCSong).SongName} 当前不可用");
+            _notification.ShowMessage("歌曲不可用", $"歌曲 {selectedSongs[0].SongName} 当前不可用");
             return;
         }
 
-        var playItems = _playlist.AppendNcSongRange(SongContainer.SelectedItems.Cast<NCSong>().ToList(),
+        var playItems = _playlist.AppendNcSongRange(selectedSongs,
             _playlist.NowPlayingIndex + 1);
         if (_state.ActiveStrategyId == "shn")
         {
@@ -287,66 +277,67 @@ public sealed partial class SongsList : UserControl
             }
         }
 
-        if (SongContainer.SelectedItems.Cast<NCSong>().Any(t => !t.IsAvailable))
+        if (selectedSongs.Any(t => !t.IsAvailable))
         {
-            var unAvailableSongNames = SongContainer.SelectedItems.Cast<NCSong>().Where(t => !t.IsAvailable)
+            var unAvailableSongNames = selectedSongs.Where(t => !t.IsAvailable)
                 .Select(t => t.SongName).ToArray();
             _notification.ShowMessage("歌曲不可用", $"歌曲 {string.Join("/", unAvailableSongNames)} 当前不可用\r已从播放列表中移除");
         }
     }
 
-    private async void FlyoutItemSinger_Click(object sender, RoutedEventArgs e)
+    private async void FlyoutItemSinger_Click(object? sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        if ((SongContainer.SelectedItem as NCSong).Artist.FirstOrDefault().Type == HyPlayItemType.Radio)
+        if (SongContainer.SelectedItem is not NCSong selectedSong) return;
+        if (selectedSong.Artist.FirstOrDefault().Type == HyPlayItemType.Radio)
         {
-            _navigation.Navigate(typeof(Me), (SongContainer.SelectedItem as NCSong).Artist.FirstOrDefault().Id);
+            _navigation.Navigate(typeof(Me), selectedSong.Artist.FirstOrDefault().Id);
         }
         else
         {
-            if ((SongContainer.SelectedItem as NCSong).Artist.Count > 1)
-                await new ArtistSelectDialog((SongContainer.SelectedItem as NCSong).Artist).ShowAsync();
+            if (selectedSong.Artist.Count > 1)
+                await new ArtistSelectDialog(selectedSong.Artist).ShowAsync();
             else
                 _navigation.Navigate(typeof(ArtistPage),
-                    (SongContainer.SelectedItem as NCSong).Artist.FirstOrDefault().Id);
+                    selectedSong.Artist.FirstOrDefault().Id);
         }
     }
 
-    private void FlyoutItemAlbum_Click(object sender, RoutedEventArgs e)
+    private void FlyoutItemAlbum_Click(object? sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        if ((SongContainer.SelectedItem as NCSong).Album.Id == "0")
+        if (SongContainer.SelectedItem is not NCSong selectedSong) return;
+        if (selectedSong.Album.Id == "0")
         {
             _notification.ShowMessage("此歌曲无专辑页面");
         }
         else
         {
-            _navigation.Navigate(typeof(AlbumPage), (SongContainer.SelectedItem as NCSong).Album);
+            _navigation.Navigate(typeof(AlbumPage), selectedSong.Album);
         }
     }
 
-    private void FlyoutItemComments_Click(object sender, RoutedEventArgs e)
+    private void FlyoutItemComments_Click(object? sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        _navigation.Navigate(typeof(Comments), "sg" + (SongContainer.SelectedItem as NCSong).SongId);
+        if (SongContainer.SelectedItem is not NCSong selectedSong) return;
+        _navigation.Navigate(typeof(Comments), "sg" + selectedSong.SongId);
     }
 
-    private void FlyoutItemDownload_Click(object sender, RoutedEventArgs e)
+    private void FlyoutItemDownload_Click(object? sender, RoutedEventArgs e)
     {
         if (SongContainer.SelectedItem is NCSong song)
             DownloadManager.AddDownload(song);
     }
 
-    private async void FlyoutCollection_Click(object sender, RoutedEventArgs e)
+    private async void FlyoutCollection_Click(object? sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        await new SongListSelect((SongContainer.SelectedItem as NCSong).SongId).ShowAsync();
+        if (SongContainer.SelectedItem is not NCSong selectedSong) return;
+        await new SongListSelect(selectedSong.SongId).ShowAsync();
     }
 
-    private async void Btn_Del_Click(object sender, RoutedEventArgs e)
+    private async void Btn_Del_Click(object? sender, RoutedEventArgs e)
     {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        var ids = SongContainer.SelectedItems.Cast<NCSong>().Select(t => t.SongId).ToList();
+        var selectedSongs = GetSelectedSongs();
+        if (selectedSongs.Count == 0) return;
+        var ids = selectedSongs.Select(t => t.SongId).ToList();
         if (!IsCloudStorageList)
         {
             await _api.RequestAsync(NeteaseApis.PlaylistTracksEditApi,
@@ -366,50 +357,70 @@ public sealed partial class SongsList : UserControl
             });
 
         }
-        VisibleSongs.Remove(SongContainer.SelectedItem as NCSong);
+        if (SongContainer.SelectedItem is NCSong selectedSong)
+            VisibleSongs.Remove(selectedSong);
     }
 
-    private void Grid_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void Grid_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        var element = sender?.As<Grid>();
-        if (SongContainer.SelectionMode == ListViewSelectionMode.Single)
-        {
-            //IsManualSelect = false;
-            SongContainer.SelectedItem = element.DataContext;
-            //IsManualSelect = true;
-        }
+        if (sender is not Grid element ||
+            !e.GetCurrentPoint(element).Properties.IsRightButtonPressed)
+            return;
 
-        SongContainer.ContextFlyout.ShowAt(element,
-            new FlyoutShowOptions
-            { Position = e?.GetPosition(element) ?? new Point(element?.ActualWidth ?? 0, 80) });
+        OpenContextFlyout(element, element.DataContext as NCSong);
+        e.Handled = true;
     }
 
-    public static Brush GetBrush(bool IsAvailable)
+    private void OpenContextFlyout(Control anchor, NCSong? song)
     {
-        return IsAvailable
-            ? (Brush)Application.Current.Resources["DefaultTextForegroundThemeBrush"]
-            : new SolidColorBrush(Color.FromArgb(255, 128, 128, 128));
+        if (song is null) return;
+        if (SongContainer.SelectionMode == SelectionMode.Single)
+            SongContainer.SelectedItem = song;
+
+        SongContainer.ContextFlyout?.ShowAt(anchor);
+    }
+
+    private List<NCSong> GetSelectedSongs()
+    {
+        return SongContainer.SelectedItems?.OfType<NCSong>().ToList()
+               ?? (SongContainer.SelectedItem is NCSong song ? [song] : []);
+    }
+
+    public static IBrush GetBrush(bool isAvailable)
+    {
+        if (!isAvailable)
+            return new SolidColorBrush(Color.FromArgb(255, 128, 128, 128));
+
+        if (Application.Current?.Resources.TryGetResource(
+                "DefaultTextForegroundThemeBrush",
+                Application.Current.ActualThemeVariant,
+                out var resource) == true && resource is IBrush brush)
+            return brush;
+
+        return Brushes.White;
     }
 
     private bool Filter(NCSong ncsong)
     {
         if (ncsong == null) return false;
-        return (ncsong.SongName ?? "").ToLower().Contains(FilterBox.Text.ToLower()) ||
-               (ncsong.ArtistString ?? "").ToLower().Contains(FilterBox.Text.ToLower()) ||
-               (ncsong.Album?.Name ?? "").ToLower().Contains(FilterBox.Text.ToLower()) ||
-               (ncsong.TranslatedName ?? "").ToLower().Contains(FilterBox.Text.ToLower()) ||
-               (ncsong.Alias ?? "").ToLower().Contains(FilterBox.Text.ToLower());
+        var filterText = FilterBox.Text ?? string.Empty;
+        return (ncsong.SongName ?? "").Contains(filterText, StringComparison.CurrentCultureIgnoreCase) ||
+               (ncsong.ArtistString ?? "").Contains(filterText, StringComparison.CurrentCultureIgnoreCase) ||
+               (ncsong.Album?.Name ?? "").Contains(filterText, StringComparison.CurrentCultureIgnoreCase) ||
+               (ncsong.TranslatedName ?? "").Contains(filterText, StringComparison.CurrentCultureIgnoreCase) ||
+               (ncsong.Alias ?? "").Contains(filterText, StringComparison.CurrentCultureIgnoreCase);
     }
 
-    private void SongListRoot_Loaded(object sender, RoutedEventArgs e)
+    private void SongListRoot_Loaded(object? sender, RoutedEventArgs e)
     {
         MultiSelect = false;
     }
 
-    private async void SongContainer_ItemClick(object sender, ItemClickEventArgs e)
+    private async void SongContainer_ItemTapped(object? sender, TappedEventArgs e)
     {
-        if (e.ClickedItem is not NCSong ncSong || IsAddingSongToPlaylist) return;
-        if (SongContainer.SelectionMode == ListViewSelectionMode.Multiple) return;
+        if (sender is not Grid { DataContext: NCSong ncSong } || IsAddingSongToPlaylist) return;
+        if (SongContainer.SelectionMode == SelectionMode.Multiple) return;
+        SongContainer.SelectedItem = ncSong;
         bool shiftSong = ncSong.SongId == _state.NowPlayingItem?.Id;
 
         if (!ncSong.IsAvailable)
@@ -421,7 +432,7 @@ public sealed partial class SongsList : UserControl
         IsAddingSongToPlaylist = true;
         try
         {
-            if (ListSource != null && ListSource != "Content" && Songs.Count == VisibleSongs.Count)
+            if (ListSource != null && ListSource != "Content" && Songs?.Count == VisibleSongs.Count)
             {
                 if (_playlist.PlaySourceId != ListSource ||
                     _playlist.Items.Count != VisibleSongs.Count(t => t.IsAvailable))
@@ -474,8 +485,16 @@ public sealed partial class SongsList : UserControl
         }
     }
 
-    private void FilterBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    private void FilterBox_KeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key != Key.Enter) return;
+        ApplyFilter();
+        e.Handled = true;
+    }
+
+    private void ApplyFilter()
+    {
+        if (Songs is null) return;
         var vpos = -1;
         for (var b = 0; b < VisibleSongs.Count; b++)
             if (!Songs.Contains(VisibleSongs[b]))
@@ -493,21 +512,21 @@ public sealed partial class SongsList : UserControl
             }
     }
 
-    private void ToolbarNavigationView_ItemInvoked(Microsoft.UI.Xaml.Controls.NavigationView sender,
-        Microsoft.UI.Xaml.Controls.NavigationViewItemInvokedEventArgs args)
+    private void ToolbarNavigationView_ItemInvoked(object? sender, FANavigationViewItemInvokedEventArgs args)
     {
         var item = args.InvokedItemContainer;
-        switch (item.Tag)
+        switch (item.Tag?.ToString())
         {
             case "FocusingCurrent":
                 if (_state.NowPlayingItem?.PlayItem is null) return;
                 var idx = VisibleSongs.ToList().FindIndex(t => t.SongId == _state.NowPlayingItem.Id);
                 if (idx == -1) return;
-                SongContainer.ScrollIntoView(VisibleSongs[idx], ScrollIntoViewAlignment.Leading);
+                SongContainer.ScrollIntoView(VisibleSongs[idx]);
                 break;
             case "Comments":
-                var page = (SongListDetail)((Grid)Parent).Parent;
-                _navigation.Navigate(typeof(Comments), "pl" + page.ViewModel.PlayList.PlaylistId);
+                var page = this.FindAncestorOfType<SongListDetail>();
+                if (page is not null)
+                    _navigation.Navigate(typeof(Comments), "pl" + page.ViewModel.PlayList.PlaylistId);
                 break;
             default:
                 break;

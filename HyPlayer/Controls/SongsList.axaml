@@ -1,0 +1,292 @@
+<UserControl
+    x:Class="HyPlayer.Controls.SongsList"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:classes="using:HyPlayer.Classes"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:Name="SongListRoot"
+    d:DesignHeight="300"
+    Loaded="SongListRoot_Loaded"
+    Unloaded="SongsList_Unloaded"
+    mc:Ignorable="d">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel x:Name="HeaderPanel">
+            <ContentControl
+                Margin="0,0,0,-75"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Content="{Binding #SongListRoot.ListHeader}" />
+            <Grid
+                x:Name="Toolbar"
+                Margin="0,0,0,-16"
+                ColumnSpacing="12"
+                IsVisible="{Binding #SongListRoot.IsSearchEnabled}">
+                <fa:FANavigationView
+                    x:Name="ToolbarNavigationView"
+                    Margin="16,4,16,0"
+                    Background="Transparent"
+                    IsBackButtonVisible="False"
+                    IsSettingsVisible="False"
+                    ItemInvoked="ToolbarNavigationView_ItemInvoked"
+                    PaneDisplayMode="Top">
+                    <fa:FANavigationView.MenuItems>
+                        <fa:FANavigationViewItem Content="歌曲" IsSelected="True">
+                            <fa:FANavigationViewItem.IconSource>
+                                <fa:FAFontIconSource Glyph="&#xE142;" />
+                            </fa:FANavigationViewItem.IconSource>
+                            <fa:FANavigationViewItem.InfoBadge>
+                                <fa:FAInfoBadge
+                                    Margin="4,14,0,0"
+                                    Background="Transparent"
+                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                    Value="{Binding #SongListRoot.Songs.Count}" />
+                            </fa:FANavigationViewItem.InfoBadge>
+                        </fa:FANavigationViewItem>
+                        <fa:FANavigationViewItem
+                            Content="评论"
+                            IsVisible="{Binding #SongListRoot.CanViewComments}"
+                            SelectsOnInvoked="False"
+                            Tag="Comments">
+                            <fa:FANavigationViewItem.IconSource>
+                                <fa:FAFontIconSource Glyph="&#xE8F2;" />
+                            </fa:FANavigationViewItem.IconSource>
+                        </fa:FANavigationViewItem>
+                    </fa:FANavigationView.MenuItems>
+                    <fa:FANavigationView.FooterMenuItems>
+                        <fa:FANavigationViewItem
+                            x:Name="FocusingCurrent"
+                            SelectsOnInvoked="False"
+                            Tag="FocusingCurrent"
+                            ToolTip.Tip="跳转到当前播放">
+                            <fa:FANavigationViewItem.IconSource>
+                                <fa:FAFontIconSource Glyph="&#xE819;" />
+                            </fa:FANavigationViewItem.IconSource>
+                        </fa:FANavigationViewItem>
+                        <fa:FANavigationViewItem Margin="-12,0,0,0" SelectsOnInvoked="False">
+                            <ToggleButton
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                IsChecked="{Binding #SongListRoot.MultiSelect, Mode=TwoWay}"
+                                ToolTip.Tip="多选">
+                                <fa:FAFontIcon FontSize="16" Glyph="&#xE762;" />
+                            </ToggleButton>
+                        </fa:FANavigationViewItem>
+                    </fa:FANavigationView.FooterMenuItems>
+                    <fa:FANavigationView.AutoCompleteBox>
+                        <AutoCompleteBox
+                            x:Name="FilterBox"
+                            BorderThickness="0"
+                            KeyDown="FilterBox_KeyDown"
+                            PlaceholderText="在歌单中搜索..." />
+                    </fa:FANavigationView.AutoCompleteBox>
+                </fa:FANavigationView>
+            </Grid>
+        </StackPanel>
+
+        <ListBox
+            x:Name="SongContainer"
+            Grid.Row="1"
+            ItemsSource="{Binding #SongListRoot.VisibleSongs}"
+            SelectionMode="{Binding #SongListRoot.MultiSelect, Converter={x:Static classes:HyPlayerConverters.SongListSelectionMode}}">
+            <ListBox.ContextFlyout>
+                <MenuFlyout>
+                    <MenuItem x:Name="FlyoutItemPlay" Click="FlyoutItemPlay_Click" Header="立即播放">
+                        <MenuItem.Icon>
+                            <fa:FAFontIcon Glyph="&#xE768;" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="FlyoutItemAddToPlaylist" Click="FlyoutItemAddToPlaylist_Click" Header="添加到播放列表">
+                        <MenuItem.Icon>
+                            <fa:FAFontIcon Glyph="&#xE142;" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <Separator />
+                    <MenuItem x:Name="FlyoutItemSinger" Click="FlyoutItemSinger_Click" Header="歌手">
+                        <MenuItem.Icon>
+                            <fa:FAFontIcon Glyph="&#xE716;" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="FlyoutItemAlbum" Click="FlyoutItemAlbum_Click" Header="专辑">
+                        <MenuItem.Icon>
+                            <fa:FAFontIcon Glyph="&#xE93C;" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <Separator />
+                    <MenuItem
+                        x:Name="FlyoutItemComments"
+                        Click="FlyoutItemComments_Click"
+                        Header="评论"
+                        IsVisible="{Binding #SongListRoot.CanViewComments}">
+                        <MenuItem.Icon>
+                            <fa:FAFontIcon Glyph="&#xE8F2;" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="FlyoutItemDownload" Click="FlyoutItemDownload_Click" Header="下载">
+                        <MenuItem.Icon>
+                            <fa:FAFontIcon Glyph="&#xE118;" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem x:Name="FlyoutCollection" Click="FlyoutCollection_Click" Header="收藏">
+                        <MenuItem.Icon>
+                            <fa:FAFontIcon Glyph="&#xE1DA;" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem
+                        x:Name="Btn_Del"
+                        Click="Btn_Del_Click"
+                        Foreground="Red"
+                        Header="删除"
+                        IsVisible="{Binding #SongListRoot.IsMySongList}">
+                        <MenuItem.Icon>
+                            <fa:FAFontIcon Foreground="Red" Glyph="&#xE107;" />
+                        </MenuItem.Icon>
+                    </MenuItem>
+                </MenuFlyout>
+            </ListBox.ContextFlyout>
+            <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="Padding" Value="0" />
+                </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="classes:NCSong">
+                    <Grid
+                        Margin="0,8"
+                        Background="Transparent"
+                        ColumnDefinitions="*,20,*,80"
+                        PointerPressed="Grid_PointerPressed"
+                        Tag="{Binding Order}"
+                        Tapped="SongContainer_ItemTapped">
+                        <frieren:ImageEx
+                            x:Name="RectangleImageBack"
+                            Grid.ColumnSpan="4"
+                            Height="64"
+                            Margin="2,0"
+                            CornerRadius="12"
+                            IsCacheEnabled="False"
+                            IsVisible="{Binding #SongListRoot.ItemBackgroundAcrylicBlur}"
+                            Opacity="1"
+                            Source="{Binding Cover}"
+                            Stretch="Fill" />
+                        <Rectangle
+                            x:Name="RectangleImageAcrylic"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="4"
+                            Margin="1,0"
+                            Fill="{DynamicResource SystemControlBaseLowAcrylicElementBrush}"
+                            IsVisible="{Binding #SongListRoot.ItemBackgroundAcrylicBlur}"
+                            RadiusX="10"
+                            RadiusY="10" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                            <frieren:ImageEx
+                                x:Name="ImageRect"
+                                Width="50"
+                                Height="50"
+                                Margin="6,0,0,0"
+                                CornerRadius="9"
+                                IsCacheEnabled="False"
+                                IsEnabled="{Binding IsAvailable}"
+                                Source="{Binding Cover}"
+                                Stretch="UniformToFill" />
+                            <TextBlock
+                                x:Name="OrderId"
+                                Width="48"
+                                Margin="-46,6,6,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                FontSize="16"
+                                FontWeight="Bold"
+                                Text="{Binding DisplayOrder}" />
+                            <Grid HorizontalAlignment="Stretch">
+                                <StackPanel
+                                    Margin="0,0,0,4"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal"
+                                    Spacing="4">
+                                    <TextBlock
+                                        x:Name="TextBlockSongname"
+                                        FontSize="19"
+                                        FontWeight="Bold"
+                                        Text="{Binding SongName}" />
+                                    <TextBlock
+                                        x:Name="TextBlockTransName"
+                                        Margin="0,2,0,0"
+                                        FontSize="14"
+                                        Foreground="Gray"
+                                        Text="{Binding TranslatedName}" />
+                                    <Image
+                                        Width="20"
+                                        Height="20"
+                                        IsVisible="{Binding IsCloud}"
+                                        Source="avares://HyPlayer/Assets/cloud.png" />
+                                    <Image
+                                        Width="20"
+                                        Height="20"
+                                        Margin="0,2,0,0"
+                                        IsVisible="{Binding IsVip}"
+                                        Source="avares://HyPlayer/Assets/VIP.png" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Column="2"
+                            VerticalAlignment="Center">
+                            <TextBlock
+                                x:Name="TextBlockAlia"
+                                Margin="0,0,0,2"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                IsVisible="{Binding Alias, Converter={x:Static classes:HyPlayerConverters.EmptyStringToIsVisible}}"
+                                Text="{Binding Alias}" />
+                            <StackPanel
+                                Margin="0,1,0,0"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal">
+                                <TextBlock
+                                    x:Name="TextBlockArtist"
+                                    Margin="0,0,20,0"
+                                    FontSize="13"
+                                    Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                    Text="{Binding ArtistString}" />
+                                <TextBlock
+                                    x:Name="TextBlockAlbum"
+                                    FontSize="13"
+                                    Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                    Text="{Binding Album.Name}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel
+                            Grid.Column="3"
+                            Margin="0,0,14,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="8">
+                            <Button
+                                x:Name="More"
+                                Width="45"
+                                Height="35"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                Click="More_Click"
+                                Tag="{Binding Order}"
+                                ToolTip.Tip="更多">
+                                <fa:FAFontIcon Glyph="&#xE10C;" />
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <ContentControl
+            Grid.Row="2"
+            Margin="0,0,0,130"
+            Content="{Binding #SongListRoot.Footer}" />
+    </Grid>
+</UserControl>

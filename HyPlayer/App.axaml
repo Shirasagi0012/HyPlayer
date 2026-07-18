@@ -8,6 +8,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://HyPlayer/Resources/Acrylic.axaml" />
                 <ResourceInclude Source="avares://HyPlayer/Resources/ContentDialog.axaml" />
+                <ResourceInclude Source="avares://HyPlayer/Resources/NavigationView.axaml" />
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">

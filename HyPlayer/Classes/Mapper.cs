@@ -63,7 +63,7 @@ public static class Mapper
             HasLiked = comment.Liked,
             LikedCount = comment.LikedCount,
             ReplyCount = comment.ReplyCount,
-            SendTime = DateConverter.GetDateTimeFromTimeStamp(comment.Time),
+            SendTime = HyPlayerConverters.GetDateTimeFromTimeStamp(comment.Time),
             CommentUser = comment.User.MapToNcUser(),
         };
     }
@@ -261,7 +261,7 @@ public static class Mapper
             PlayCount = dto.PlayCount,
             TrackCount = dto.TrackCount,
             BookCount = dto.BookCount,
-            UpdateTime = DateConverter.GetDateTimeFromTimeStamp(dto.UpdateTime)
+            UpdateTime = HyPlayerConverters.GetDateTimeFromTimeStamp(dto.UpdateTime)
         };
         return ncp;
     }
@@ -278,7 +278,7 @@ public static class Mapper
             PlayCount = dto.PlayCount,
             TrackCount = dto.TrackCount,
             BookCount = dto.BookCount,
-            UpdateTime = DateConverter.GetDateTimeFromTimeStamp(dto.UpdateTime)
+            UpdateTime = HyPlayerConverters.GetDateTimeFromTimeStamp(dto.UpdateTime)
         };
         return ncp;
     }

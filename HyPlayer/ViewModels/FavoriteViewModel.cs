@@ -75,7 +75,7 @@ namespace HyPlayer.ViewModels
                     LineOne = pljs.UserName,
                     LineTwo = pljs.Description,
                     LineThree =
-                        $"{DateConverter.FriendFormat(DateConverter.GetDateTimeFromTimeStamp(pljs.LastProgramCreateTime))}前 | 最后一个节目: " +
+                        $"{HyPlayerConverters.FriendFormat(HyPlayerConverters.GetDateTimeFromTimeStamp(pljs.LastProgramCreateTime))}前 | 最后一个节目: " +
                         pljs.LastVoiceName,
                     ResourceId = "rd" + pljs.Id,
                     CoverLink = pljs.CoverUrl,

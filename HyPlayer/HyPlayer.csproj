@@ -79,7 +79,6 @@
     <Compile Remove="Controls\SingleComment.xaml.cs" />
     <Compile Remove="Controls\SongListSelect.cs" />
     <Compile Remove="Controls\SongsList.xaml.cs" />
-    <Compile Remove="Converters\**\*.cs" />
     <Compile Remove="LyricRenderer\**\*.cs" />
     <Compile Remove="MainPage.xaml.cs" />
     <Compile Remove="Pages\**\*.cs" />

@@ -1,0 +1,120 @@
+<UserControl
+    x:Class="HyPlayer.Controls.HomePageHeaderImage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Loaded="OnLoaded"
+    SizeChanged="OnSizeChanged"
+    Unloaded="OnUnloaded"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <LinearGradientBrush x:Key="BackgroundGradient" StartPoint="0.8,0" EndPoint="0.8,1">
+                        <GradientStop Offset="0.8" Color="#CED8E4" />
+                        <GradientStop Offset="1.0" Color="#D5DBE3" />
+                    </LinearGradientBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="BackgroundGradient" Color="Black" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="BackgroundGradient" Color="Black" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <Rectangle
+            x:Name="ImageGridSurfaceRec"
+            Fill="{DynamicResource BackgroundGradient}"
+            IsHitTestVisible="False" />
+
+        <Grid
+            x:Name="ImageGrid"
+            Background="{DynamicResource BackgroundGradient}">
+            <Grid.OpacityMask>
+                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                    <GradientStop Offset="0" Color="Black" />
+                    <GradientStop Offset="0.7" Color="Black" />
+                    <GradientStop Offset="1" Color="Transparent" />
+                </LinearGradientBrush>
+            </Grid.OpacityMask>
+
+            <controls:ImageEx
+                x:Name="HeroImage"
+                Opacity="0"
+                RenderTransformOrigin="0.5,0.5"
+                ImageOpened="OnImageOpened"
+                Source="https://flarum.csur.fun/2022-12-25/1671970508-774457-image.png"
+                Stretch="UniformToFill">
+                <controls:ImageEx.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.3">
+                            <DoubleTransition.Easing>
+                                <CubicEaseOut />
+                            </DoubleTransition.Easing>
+                        </DoubleTransition>
+                    </Transitions>
+                </controls:ImageEx.Transitions>
+                <controls:ImageEx.RenderTransform>
+                    <ScaleTransform ScaleX="1.1" ScaleY="1.1">
+                        <ScaleTransform.Transitions>
+                            <Transitions>
+                                <DoubleTransition Property="ScaleX" Duration="0:0:0.4">
+                                    <DoubleTransition.Easing>
+                                        <CubicEaseOut />
+                                    </DoubleTransition.Easing>
+                                </DoubleTransition>
+                                <DoubleTransition Property="ScaleY" Duration="0:0:0.4">
+                                    <DoubleTransition.Easing>
+                                        <CubicEaseOut />
+                                    </DoubleTransition.Easing>
+                                </DoubleTransition>
+                            </Transitions>
+                        </ScaleTransform.Transitions>
+                    </ScaleTransform>
+                </controls:ImageEx.RenderTransform>
+            </controls:ImageEx>
+
+            <controls:ImageEx
+                x:Name="HeroOverlayImage"
+                Opacity="0"
+                RenderTransformOrigin="0.5,0.5"
+                Source="https://flarum.csur.fun/2022-12-25/1671970508-774457-image.png"
+                Stretch="UniformToFill">
+                <controls:ImageEx.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.3">
+                            <DoubleTransition.Easing>
+                                <CubicEaseOut />
+                            </DoubleTransition.Easing>
+                        </DoubleTransition>
+                    </Transitions>
+                </controls:ImageEx.Transitions>
+                <controls:ImageEx.RenderTransform>
+                    <ScaleTransform ScaleX="1.1" ScaleY="1.1">
+                        <ScaleTransform.Transitions>
+                            <Transitions>
+                                <DoubleTransition Property="ScaleX" Duration="0:0:0.4">
+                                    <DoubleTransition.Easing>
+                                        <CubicEaseOut />
+                                    </DoubleTransition.Easing>
+                                </DoubleTransition>
+                                <DoubleTransition Property="ScaleY" Duration="0:0:0.4">
+                                    <DoubleTransition.Easing>
+                                        <CubicEaseOut />
+                                    </DoubleTransition.Easing>
+                                </DoubleTransition>
+                            </Transitions>
+                        </ScaleTransform.Transitions>
+                    </ScaleTransform>
+                </controls:ImageEx.RenderTransform>
+            </controls:ImageEx>
+        </Grid>
+    </Grid>
+</UserControl>

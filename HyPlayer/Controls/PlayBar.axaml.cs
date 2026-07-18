@@ -274,8 +274,8 @@ public sealed partial class PlayBar : UserControl
         (_uiState.PageMain as MainPage).GridPlayBar.BorderThickness = new Thickness(0);
         (_uiState.PageMain as MainPage).MainFrame.IsVisible = false;
         (_uiState.PageMain as MainPage).GridPlayBarMarginBlur.IsVisible = false;
-        // PORT-TODO(Stage 1): Reconnect the UWP connected-animation handoff
-        // when ExpandedPlayer is migrated to Avalonia transitions.
+        // PORT-TODO(Stage 1 visual parity): restore the UWP connected-animation
+        // handoff after the basic Avalonia expanded-player path is stabilized.
 
         if (_setting.forceMemoryGarbage)
             _navigation.Navigate(typeof(BlankPage));

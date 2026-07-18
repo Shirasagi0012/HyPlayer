@@ -1,0 +1,303 @@
+<UserControl
+    x:Class="HyPlayer.Pages.ExpandedPlayer"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:classes="using:HyPlayer.Classes"
+    xmlns:controls="using:HyPlayer.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pages="using:HyPlayer.Pages"
+    x:Name="Page"
+    x:CompileBindings="True"
+    x:DataType="pages:ExpandedPlayer"
+    Loaded="Page_Loaded"
+    SizeChanged="ExpandedPlayer_SizeChanged"
+    Unloaded="Page_Unloaded"
+    mc:Ignorable="d">
+
+    <UserControl.Transitions>
+        <Transitions>
+            <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+        </Transitions>
+    </UserControl.Transitions>
+
+    <UserControl.Styles>
+        <Style Selector="ListBox#LyricList ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{Binding #Page.BrushManagement.IdleBrush}" />
+            <Setter Property="Opacity" Value="0.62" />
+        </Style>
+        <Style Selector="ListBox#LyricList ListBoxItem:selected">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{Binding #Page.BrushManagement.AccentBrush}" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+        <Style Selector="ListBox#LyricList ListBoxItem:selected TextBlock.primary-lyric">
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid
+        x:Name="PageContainer"
+        Background="{DynamicResource ExpandedPlayerMask}"
+        ClipToBounds="True">
+        <!-- Stage 1 keeps a static cover tint. Win2D luminous/Isolation backgrounds
+             and real-time blur are intentionally restored in Stage 3. -->
+        <frieren:ImageEx
+            x:Name="BackgroundCover"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            IsCacheEnabled="False"
+            IsHitTestVisible="False"
+            Opacity="0.28"
+            Source="{Binding #Page.ViewModel.Cover}"
+            Stretch="UniformToFill" />
+        <Rectangle
+            x:Name="AcrylicCover"
+            Fill="{DynamicResource ExpandedPlayerMask}"
+            IsHitTestVisible="False" />
+
+        <Grid
+            x:Name="MainGrid"
+            Margin="0,0,0,80"
+            RowDefinitions="30,*">
+            <Grid x:Name="AppTitleBar" Background="Transparent" />
+
+            <Grid
+                x:Name="ContentGrid"
+                Grid.Row="1"
+                Margin="24,0,24,12"
+                ColumnSpacing="24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="InfoPanelColumn" Width="*" />
+                    <ColumnDefinition x:Name="LyricPanelColumn" Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Grid
+                    x:Name="LeftPanel"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Center"
+                    RowDefinitions="*,Auto"
+                    Tapped="LeftPanel_Tapped">
+                    <Border
+                        x:Name="ShadowTarget"
+                        Grid.Row="0"
+                        MaxWidth="620"
+                        MaxHeight="620"
+                        Margin="20"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource LayerFillColorDefaultBrush}"
+                        BoxShadow="0 4 48 0 #99000000"
+                        CornerRadius="16">
+                        <frieren:ImageEx
+                            x:Name="ImageAlbum"
+                            x:FieldModifier="public"
+                            MinWidth="160"
+                            MinHeight="160"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            BorderBrush="Black"
+                            BorderThickness="0"
+                            CornerRadius="16"
+                            IsCacheEnabled="False"
+                            PlaceholderStretch="Uniform"
+                            RenderTransformOrigin="0.5,0.5"
+                            Source="{Binding #Page.ViewModel.Cover}"
+                            Stretch="UniformToFill">
+                            <frieren:ImageEx.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="ImageScale" />
+                                    <TranslateTransform x:Name="ImagePositionOffset" />
+                                    <RotateTransform x:Name="ImageRotateTransform" />
+                                </TransformGroup>
+                            </frieren:ImageEx.RenderTransform>
+                            <frieren:ImageEx.ContextFlyout>
+                                <fa:FAMenuFlyout>
+                                    <fa:FAMenuFlyoutItem
+                                        Click="SaveAlbumImage_Click"
+                                        IconSource="Save"
+                                        Text="保存图片" />
+                                    <fa:FAMenuFlyoutItem
+                                        Click="CopySongName_Click"
+                                        IconSource="Copy"
+                                        Text="复制歌名" />
+                                </fa:FAMenuFlyout>
+                            </frieren:ImageEx.ContextFlyout>
+                        </frieren:ImageEx>
+                    </Border>
+
+                    <Grid
+                        Grid.Row="1"
+                        Margin="20,0,20,20"
+                        RowDefinitions="Auto,Auto">
+                        <controls:AutoScrollView
+                            Grid.Row="0"
+                            HorizontalAlignment="Center"
+                            IsPlaying="True">
+                            <SelectableTextBlock
+                                x:Name="TextBlockSongTitle"
+                                FontSize="46"
+                                FontWeight="Bold"
+                                Foreground="{Binding #Page.BrushManagement.AccentBrush}"
+                                Text="{Binding #Page.ViewModel.SongName}"
+                                TextAlignment="Center" />
+                        </controls:AutoScrollView>
+
+                        <controls:AlignableWrapPanel
+                            Grid.Row="1"
+                            HorizontalContentAlignment="Center"
+                            HorizontalSpacing="12"
+                            Orientation="Horizontal"
+                            StretchChild="None"
+                            VerticalSpacing="-6">
+                            <HyperlinkButton
+                                x:Name="SingerHyperlinkBtn"
+                                Padding="0"
+                                Click="TextBlockSinger_OnTapped"
+                                FontSize="20"
+                                Foreground="{Binding #Page.BrushManagement.AccentBrush}"
+                                Theme="{StaticResource TextBlockButtonStyle}">
+                                <controls:AutoScrollView IsPlaying="True">
+                                    <TextBlock x:Name="SingerTextBlock" Text="{Binding #Page.ViewModel.Artist}" />
+                                </controls:AutoScrollView>
+                            </HyperlinkButton>
+                            <HyperlinkButton
+                                x:Name="AlbumHyperlinkBtn"
+                                Padding="0"
+                                Click="AlbumHyperlinkBtn_OnTapped"
+                                FontSize="20"
+                                Foreground="{Binding #Page.BrushManagement.AccentBrush}"
+                                Theme="{StaticResource TextBlockButtonStyle}">
+                                <controls:AutoScrollView IsPlaying="True">
+                                    <TextBlock x:Name="AlbumTextBlock" Text="{Binding #Page.ViewModel.Album}" />
+                                </controls:AutoScrollView>
+                            </HyperlinkButton>
+                        </controls:AlignableWrapPanel>
+                    </Grid>
+                </Grid>
+
+                <Grid
+                    x:Name="RightPanel"
+                    Grid.Column="1"
+                    Margin="0,8,0,28">
+                    <ListBox
+                        x:Name="LyricList"
+                        HorizontalContentAlignment="Stretch"
+                        ItemsSource="{Binding #Page.ViewModel.LyricInfo.Lyrics}"
+                        SelectedIndex="{Binding #Page.ViewModel.LyricIndex, Mode=OneWay}"
+                        SelectionMode="Single"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        ScrollViewer.VerticalScrollBarVisibility="Hidden">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="classes:SongLyric">
+                                <Border
+                                    Margin="0,10"
+                                    Padding="8,4"
+                                    Background="Transparent"
+                                    Cursor="Hand"
+                                    Tapped="LyricLine_Tapped">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock
+                                            Classes="primary-lyric"
+                                            FontFamily="{Binding #Page.Setting.lyricFontFamily}"
+                                            FontSize="{Binding #Page.LyricFontSize}"
+                                            Text="{Binding LyricLine.CurrentLyric}"
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            FontFamily="{Binding #Page.Setting.lyricFontFamily}"
+                                            FontSize="{Binding #Page.TranslationFontSize}"
+                                            IsVisible="{Binding #Page.ShowTranslation}"
+                                            Text="{Binding Translation}"
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            FontFamily="{Binding #Page.Setting.lyricFontFamily}"
+                                            FontSize="{Binding #Page.RomajiFontSize}"
+                                            IsVisible="{Binding #Page.ShowRomaji}"
+                                            Text="{Binding Romaji}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+
+                <Button
+                    x:Name="MoreBtn"
+                    x:FieldModifier="public"
+                    Grid.ColumnSpan="2"
+                    Width="40"
+                    Height="40"
+                    Margin="0,0,6,22"
+                    Padding="0"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Bottom"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="20"
+                    Panel.ZIndex="2">
+                    <Button.Flyout>
+                        <fa:FAMenuFlyout>
+                            <fa:FAToggleMenuFlyoutItem
+                                x:Name="ToggleButtonTranslation"
+                                Click="ToggleButtonTranslation_OnClick"
+                                IconSource="Caption"
+                                Text="显示翻译" />
+                            <fa:FAToggleMenuFlyoutItem
+                                x:Name="ToggleButtonSound"
+                                Click="ToggleButtonSound_OnClick"
+                                IconSource="Character"
+                                Text="转罗马字" />
+                            <fa:FAMenuFlyoutSeparator />
+                            <fa:FAToggleMenuFlyoutItem
+                                x:Name="BtnToggleFullScreen"
+                                Click="BtnToggleFullScreen_Checked"
+                                IconSource="FullScreen"
+                                Text="全屏模式" />
+                            <fa:FAToggleMenuFlyoutItem
+                                x:Name="BtnToggleTinyMode"
+                                IsEnabled="False"
+                                IconSource="Picture"
+                                Text="小窗模式" />
+                            <!-- PORT-TODO(Stage 1): enable after CompactPlayerPage is migrated
+                                 and hosted in a real Avalonia desktop Window. -->
+                            <fa:FAMenuFlyoutSeparator />
+                            <fa:FAToggleMenuFlyoutItem
+                                x:Name="BtnToggleAlbum"
+                                Click="BtnToggleWindowsMode_Checked"
+                                IconSource="Pictures"
+                                Text="专辑封面" />
+                            <fa:FAToggleMenuFlyoutItem
+                                x:Name="BtnToggleLyric"
+                                Click="BtnToggleWindowsMode_Checked"
+                                IconSource="AlignLeft"
+                                Text="歌词界面" />
+                            <fa:FAMenuFlyoutItem
+                                Click="BtnLoadLocalLyric"
+                                IconSource="OpenFile"
+                                Text="加载本地歌词" />
+                            <fa:FAMenuFlyoutSeparator />
+                            <fa:FAMenuFlyoutItem
+                                Click="BtnSpeedMinusClick"
+                                Text="降低播放速度" />
+                            <fa:FAMenuFlyoutItem
+                                Click="TbNowSpeed_OnTapped"
+                                Text="{Binding #Page.NowPlaybackSpeed}" />
+                            <fa:FAMenuFlyoutItem
+                                Click="BtnSpeedPlusClick"
+                                Text="提高播放速度" />
+                        </fa:FAMenuFlyout>
+                    </Button.Flyout>
+                    <fa:FAFontIcon
+                        Foreground="{Binding #Page.BrushManagement.AccentBrush}"
+                        Glyph="&#xEDE3;" />
+                </Button>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -157,7 +157,8 @@ namespace HyPlayer.ViewModels
 
             Messenger.Register<PlaybackStateChangedMessage>(this, (r, m) =>
             {
-                ((ExpandedPlayerViewModel)r).IsPlaying = m.IsPlaying;
+                var vm = (ExpandedPlayerViewModel)r;
+                _ = vm._notification.InvokeOnUIThread(() => vm.IsPlaying = m.IsPlaying);
             });
 
             Messenger.Register<CoverChangedMessage>(this, (r, m) =>
@@ -168,22 +169,26 @@ namespace HyPlayer.ViewModels
 
             Messenger.Register<LyricLoadedMessage>(this, (r, m) =>
             {
-                ((ExpandedPlayerViewModel)r).LyricInfo = m.Info;
+                var vm = (ExpandedPlayerViewModel)r;
+                _ = vm._notification.InvokeOnUIThread(() => vm.LyricInfo = m.Info);
             });
 
             Messenger.Register<LyricIndexChangedMessage>(this, (r, m) =>
             {
-                ((ExpandedPlayerViewModel)r).LyricIndex = m.Index;
+                var vm = (ExpandedPlayerViewModel)r;
+                _ = vm._notification.InvokeOnUIThread(() => vm.LyricIndex = m.Index);
             });
 
             Messenger.Register<SongLikeStatusChangedMessage>(this, (r, m) =>
             {
-                ((ExpandedPlayerViewModel)r).IsLiked = m.IsLiked;
+                var vm = (ExpandedPlayerViewModel)r;
+                _ = vm._notification.InvokeOnUIThread(() => vm.IsLiked = m.IsLiked);
             });
 
             Messenger.Register<PositionTickMessage>(this, (r, m) =>
             {
-                ((ExpandedPlayerViewModel)r).Position = m.Position;
+                var vm = (ExpandedPlayerViewModel)r;
+                _ = vm._notification.InvokeOnUIThread(() => vm.Position = m.Position);
             });
 
             // Sync initial state from services

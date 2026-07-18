@@ -45,8 +45,6 @@ public sealed partial class MainPage : UserControl
             Ioc.Default.GetRequiredService<IUIStateService>().DisplayRequest.RequestActive();
 
         MainFrame.Navigate(typeof(BasePage));
-        // PORT-TODO(Stage 1): ExpandedPlayer is intentionally activated only
-        // when its existing page is migrated; no replacement page is created.
     }
 
     public Setting Setting => _setting;

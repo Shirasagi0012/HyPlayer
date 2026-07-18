@@ -96,7 +96,6 @@
     <Compile Remove="Pages\Settings.xaml.cs" />
     <Compile Remove="Pages\SongListDetail.xaml.cs" />
     <Compile Remove="Pages\TestPage.xaml.cs" />
-    <Compile Remove="Pages\Welcome.xaml.cs" />
     <Compile Remove="Resources\Theme.xaml.cs" />
     <Compile Remove="Classes\LrcConverter.cs" />
     <Compile Remove="Classes\LyricRenderComposer.cs" />

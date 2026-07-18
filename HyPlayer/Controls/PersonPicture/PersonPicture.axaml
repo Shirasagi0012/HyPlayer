@@ -4,28 +4,118 @@
                     xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
                     xmlns:fa="using:FluentAvalonia.UI.Controls">
 
+    <!--
+      移植自 WinUI microsoft-ui-xaml controls/dev/PersonPicture/PersonPicture.xaml。
+      主题资源（PersonPicture_themeresources.xaml）映射为 FluentAvalonia 的等价画刷：
+        PersonPictureForegroundThemeBrush        -> TextFillColorPrimaryBrush
+        PersonPictureEllipseFillThemeBrush       -> ControlAltFillColorQuarternaryBrush
+        PersonPictureEllipseFillStrokeBrush      -> CardStrokeColorDefaultBrush
+        PersonPictureEllipseBadgeFillThemeBrush  -> AccentFillColorDefaultBrush
+        PersonPictureEllipseBadgeForegroundThemeBrush -> TextOnAccentFillColorPrimaryBrush
+        PersonPictureEllipseBadgeStrokeThemeBrush -> ControlFillColorTransparentBrush
+      视觉状态（CommonStates / BadgeStates）由伪类承载。
+    -->
     <ControlTheme x:Key="{x:Type controls:PersonPicture}" TargetType="controls:PersonPicture">
-        <!-- 仅设置 Height 时保持正方形（显式设置的本地 Width 值优先于此样式设置器）。 -->
-        <Setter Property="Width" Value="{Binding Height, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource ControlAltFillColorQuarternaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Width" Value="96" />
+        <Setter Property="Height" Value="96" />
+        <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Template">
             <ControlTemplate TargetType="controls:PersonPicture">
-                <Border
-                    Name="RootBorder"
-                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-                    <Panel>
-                        <frieren:ImageEx
-                            Name="Image"
-                            IsCacheEnabled="True"
-                            Source="{TemplateBinding ProfilePicture}"
-                            Stretch="UniformToFill" />
-                        <fa:FASymbolIcon
-                            Name="FallbackIcon"
+                <Grid Name="RootGrid">
+                    <Ellipse
+                        Name="BackgroundEllipse"
+                        Fill="{TemplateBinding Background}"
+                        Stroke="{TemplateBinding BorderBrush}"
+                        StrokeThickness="{TemplateBinding BorderThickness}" />
+                    <TextBlock
+                        Name="InitialsTextBlock"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontFamily="{TemplateBinding FontFamily}"
+                        FontWeight="{TemplateBinding FontWeight}"
+                        Foreground="{TemplateBinding Foreground}"
+                        IsVisible="False"
+                        Text="{Binding TemplateSettings.ActualInitials, RelativeSource={RelativeSource TemplatedParent}}" />
+                    <frieren:ImageEx
+                        Name="Image"
+                        IsCacheEnabled="True"
+                        IsVisible="False"
+                        Source="{TemplateBinding ProfilePicture}"
+                        Stretch="UniformToFill" />
+                    <!-- NoPhotoOrInitials：WinUI 为 SymbolThemeFontFamily 的 &#xE77B;（Contact）。 -->
+                    <fa:FASymbolIcon
+                        Name="PlaceholderPersonIcon"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Foreground="{TemplateBinding Foreground}"
+                        IsVisible="False"
+                        Symbol="Contact" />
+                    <!-- Group：WinUI 为 SymbolThemeFontFamily 的 &#xE716;（People）。 -->
+                    <fa:FASymbolIcon
+                        Name="PlaceholderGroupIcon"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Foreground="{TemplateBinding Foreground}"
+                        IsVisible="False"
+                        Symbol="People" />
+                    <Grid
+                        Name="BadgeGrid"
+                        Margin="0,-4,-4,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        IsVisible="False">
+                        <Ellipse
+                            Name="BadgingBackgroundEllipse"
+                            Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                            Stroke="{DynamicResource ControlFillColorTransparentBrush}"
+                            StrokeThickness="2" />
+                        <Ellipse Name="BadgingEllipse" Opacity="0" />
+                        <TextBlock
+                            Name="BadgeNumberTextBlock"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Symbol="Contact" />
-                    </Panel>
-                </Border>
+                            FontFamily="{TemplateBinding FontFamily}"
+                            FontWeight="{TemplateBinding FontWeight}"
+                            Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                        <fa:FAFontIcon
+                            Name="BadgeGlyphIcon"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            FontFamily="Segoe Fluent Icons"
+                            FontWeight="{TemplateBinding FontWeight}"
+                            Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                    </Grid>
+                </Grid>
             </ControlTemplate>
         </Setter>
+        <!-- CommonStates -->
+        <Style Selector="^:photo /template/ frieren|ImageEx#Image">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:initials /template/ TextBlock#InitialsTextBlock">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:nophoto /template/ fa|FASymbolIcon#PlaceholderPersonIcon">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:group /template/ fa|FASymbolIcon#PlaceholderGroupIcon">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <!-- BadgeStates -->
+        <Style Selector="^:badgewithoutimage /template/ Grid#BadgeGrid">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:badgewithimage /template/ Grid#BadgeGrid">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:badgewithimage /template/ Ellipse#BadgingEllipse">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
     </ControlTheme>
 </ResourceDictionary>

@@ -1,35 +1,32 @@
 #region
 
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
 using Kawazu;
-using Microsoft.Graphics.Canvas.Text;
-using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.ApplicationModel;
-using Windows.ApplicationModel.Core;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Foundation;
 using Windows.Networking.BackgroundTransfer;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.Storage;
 using Windows.Storage.AccessCache;
 using Windows.Storage.Pickers;
-using Windows.System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Controls.Primitives;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Navigation;
-using WinRT;
-using Point = Windows.Foundation.Point;
 
 #endregion
 
@@ -40,7 +37,7 @@ namespace HyPlayer.Pages;
 /// <summary>
 ///     可用于自身或导航至 Frame 内部的空白页。
 /// </summary>
-public sealed partial class Settings : Page
+public sealed partial class Settings : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
@@ -51,8 +48,10 @@ public sealed partial class Settings : Page
     private int _elapse = 10;
 
 
-    public static readonly DependencyProperty IsAdvancedLyricColorSettingsShowProperty = DependencyProperty.Register(
-        "IsAdvancedLyricColorSettingsShow", typeof(bool), typeof(Settings), new PropertyMetadata(default(bool)));
+    public static readonly StyledProperty<bool> IsAdvancedLyricColorSettingsShowProperty =
+        AvaloniaProperty.Register<Settings, bool>(nameof(IsAdvancedLyricColorSettingsShow));
+
+    public Setting Setting => _setting;
 
     public bool IsAdvancedLyricColorSettingsShow
     {
@@ -64,13 +63,16 @@ public sealed partial class Settings : Page
     {
         isbyprogram = true;
         InitializeComponent();
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
 
-        RomajiStatus.Header = (Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv == null ? "请下载Kawazu资源文件" : "可以转换");
-        ButtonDownloadRomaji.Visibility = Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv == null ? Visibility.Visible : Visibility.Collapsed;
+        RomajiStatus.Content = Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv == null
+            ? "请下载Kawazu资源文件"
+            : "可以转换";
+        ButtonDownloadRomaji.IsVisible = Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv == null;
         if (_setting.audioRate.EndsWith('0') || _setting.downloadAudioRate.EndsWith('0'))
         {
             _setting.audioRate = "exhigh";
@@ -79,18 +81,16 @@ public sealed partial class Settings : Page
         else
         {
             ComboBoxSongBr.SelectedIndex = ComboBoxSongBr.Items.IndexOf(ComboBoxSongBr.Items.First(t =>
-                t?.As<ComboBoxItem>().Tag.ToString() == _setting.audioRate));
+                (t as ComboBoxItem)?.Tag?.ToString() == _setting.audioRate));
             ComboBoxSongDownloadBr.SelectedIndex = ComboBoxSongDownloadBr.Items.IndexOf(
                 ComboBoxSongDownloadBr.Items.First(t =>
-                    t?.As<ComboBoxItem>().Tag.ToString() == _setting.downloadAudioRate));
+                    (t as ComboBoxItem)?.Tag?.ToString() == _setting.downloadAudioRate));
         }
 
         TextBoxXREALIP.Text = ApplicationData.Current.LocalSettings.Values["xRealIp"] != null
             ? ApplicationData.Current.LocalSettings.Values["xRealIp"].ToString()
             : "";
-        var package = Package.Current;
-        var packageId = package.Id;
-        var version = packageId.Version;
+        var version = typeof(Settings).Assembly.GetName().Version ?? new Version();
         VersionCode.Text =
             $"Version {version.Major}.{version.Minor}.{version.Build}.{version.Revision}  (#{BuildInfo.CommitSha[..7]}@{BuildInfo.BuildBranchId})";
         var deviceInfo = new EasClientDeviceInformation();
@@ -99,36 +99,26 @@ public sealed partial class Settings : Page
 #if DEBUG
         VersionCode.Text += " Debug";
 #endif
-        //ToggleButtonDaylight.IsChecked = Application.Current.RequestedTheme == ApplicationTheme.Dark;
         FontBox.ItemsSource = GetAllFonts();
     }
 
     private static List<FontInfo> GetAllFonts()
     {
-        var names = CanvasTextFormat.GetSystemFontFamilies();
-        var displayNames = CanvasTextFormat.GetSystemFontFamilies(localeList);
-        var models = new List<FontInfo>();
-        for (var i = 0; i < names.Length; i++)
-        {
-            models.Add(new FontInfo
-            {
-                Name = displayNames[i],
-                Value = names[i]
-            });
-        }
-
-        return [.. models.OrderBy(t => t.Name)];
+        return [.. FontManager.Current.SystemFonts
+            .Select(font => font.Name)
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(name => name)
+            .Select(name => new FontInfo { Name = name, Value = name })];
     }
-    [GeneratedBindableCustomProperty]
-    public partial class FontInfo
+    public sealed class FontInfo
     {
-        public string Name { get; set; }
-        public string Value { get; set; }
+        public string Name { get; set; } = "";
+        public string Value { get; set; } = "";
     }
 
     private async Task GetRomaji()
     {
-        RomajiStatus.Header = "正在下载资源文件 请稍等";
+        RomajiStatus.Content = "正在下载资源文件 请稍等";
         try
         {
             var undeletedRomajiFile = await ApplicationData.Current.LocalCacheFolder.TryGetItemAsync("RomajiData.zip");
@@ -156,7 +146,7 @@ public sealed partial class Settings : Page
         }
         catch (Exception e)
         {
-            RomajiStatus.Header = "下载错误 " + e.Message;
+            RomajiStatus.Content = "下载错误 " + e.Message;
         }
     }
 
@@ -164,11 +154,11 @@ public sealed partial class Settings : Page
     {
         if (obj.Progress.TotalBytesToReceive == 0)
         {
-            RomajiStatus.Header = "下载错误 " + obj.CurrentWebErrorStatus;
+            RomajiStatus.Content = "下载错误 " + obj.CurrentWebErrorStatus;
             return;
         }
 
-        RomajiStatus.Header = $"正在下载资源文件 ({obj.Progress.BytesReceived * 100 / obj.Progress.TotalBytesToReceive:D}%)";
+        RomajiStatus.Content = $"正在下载资源文件 ({obj.Progress.BytesReceived * 100 / obj.Progress.TotalBytesToReceive:D}%)";
     }
 
     private async Task OnRomajiDownloadDone(DownloadOperation obj)
@@ -177,7 +167,7 @@ public sealed partial class Settings : Page
         {
             //下载完成
             //unzip
-            RomajiStatus.Header = "正在解压,请稍等......";
+            RomajiStatus.Content = "正在解压,请稍等......";
             var path =
                 (await ApplicationData.Current.LocalFolder.CreateFolderAsync("Romaji",
                     CreationCollisionOption.OpenIfExists)).Path;
@@ -193,31 +183,29 @@ public sealed partial class Settings : Page
         }
         catch (Exception e)
         {
-            RomajiStatus.Header = "罗马字文件解压错误: " + e.Message;
+            RomajiStatus.Content = "罗马字文件解压错误: " + e.Message;
         }
         finally
         {
-            RomajiStatus.Header =
+            RomajiStatus.Content =
                 (Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv == null ? "请重新下载资源文件" : "可以转换");
-            ButtonDownloadRomaji.Visibility = Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv != null ? Visibility.Visible : Visibility.Collapsed;
+            ButtonDownloadRomaji.IsVisible = Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv != null;
         }
     }
 
-    private static readonly string[] localeList = ["zh-cn"];
-
-    private void ButtonBase_OnClick(object sender, RoutedEventArgs e)
+    private void ButtonBase_OnClick(object? sender, RoutedEventArgs e)
     {
         _ = GetRomaji();
     }
 
-    private void ButtonXREALIPSave_OnClick(object sender, RoutedEventArgs e)
+    private void ButtonXREALIPSave_OnClick(object? sender, RoutedEventArgs e)
     {
         ApplicationData.Current.LocalSettings.Values["xRealIp"] =
             TextBoxXREALIP.Text == "" ? null : TextBoxXREALIP.Text;
         _api?.Option.XRealIP = (string)ApplicationData.Current.LocalSettings.Values["xRealIp"];
     }
 
-    private async void ButtonDownloadSelect_OnClick(object sender, RoutedEventArgs e)
+    private async void ButtonDownloadSelect_OnClick(object? sender, RoutedEventArgs e)
     {
         var folderPicker = new FolderPicker
         {
@@ -232,7 +220,7 @@ public sealed partial class Settings : Page
         }
     }
 
-    private async void ButtonSearchingSelect_OnClick(object sender, RoutedEventArgs e)
+    private async void ButtonSearchingSelect_OnClick(object? sender, RoutedEventArgs e)
     {
         var folderPicker = new FolderPicker
         {
@@ -248,19 +236,19 @@ public sealed partial class Settings : Page
     }
 
 
-    private void UIElement_OnTapped(object sender, TappedRoutedEventArgs tappedRoutedEventArgs)
+    private void UIElement_OnTapped(object? sender, TappedEventArgs tappedRoutedEventArgs)
     {
         if (_elapse-- <= 0) _navigation.Navigate(typeof(TestPage));
     }
 
 
-    private void ClearHistory_Click(object sender, RoutedEventArgs e)
+    private void ClearHistory_Click(object? sender, RoutedEventArgs e)
     {
         _ = HistoryManagement.ClearHistory();
     }
 
 
-    private void CopyDeviceCode_Click(object sender, RoutedEventArgs e)
+    private void CopyDeviceCode_Click(object? sender, RoutedEventArgs e)
     {
         var deviceInfo = new EasClientDeviceInformation();
         var dp = new DataPackage();
@@ -268,7 +256,7 @@ public sealed partial class Settings : Page
         Clipboard.SetContent(dp);
     }
 
-    private void NBShadowDepth_OnValueChanged(object o, RangeBaseValueChangedEventArgs rangeBaseValueChangedEventArgs)
+    private void NBShadowDepth_OnValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
         if (isbyprogram) return;
         var size = (int)SliderAlbumShadowDepth.Value;
@@ -276,7 +264,7 @@ public sealed partial class Settings : Page
     }
 
 
-    private async void ButtonCacheSelect_OnClick(object sender, RoutedEventArgs e)
+    private async void ButtonCacheSelect_OnClick(object? sender, RoutedEventArgs e)
     {
         var folderPicker = new FolderPicker
         {
@@ -290,115 +278,134 @@ public sealed partial class Settings : Page
             _setting.cacheDir = folder.Path;
         }
     }
-    private void StackPanel_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    private void StackPanel_DoubleTapped(object? sender, TappedEventArgs e)
     {
         _elapse -= 2;
         if (_elapse <= 0) ApplicationData.Current.RoamingSettings.Values["CanDownload"] = true;
     }
 
-    private void DeviceInfo_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void DeviceInfo_RightTapped(object? sender, TappedEventArgs e)
     {
-        DeviceInfo.ContextFlyout.ShowAt(DeviceInfo);
+        DeviceInfo.ContextFlyout?.ShowAt(DeviceInfo);
     }
 
-    private async void RestartBtn_Click(object sender, RoutedEventArgs e)
+    private void RestartBtn_Click(object? sender, RoutedEventArgs e)
     {
-        await CoreApplication.RequestRestartAsync("ChangeThemeRestart");
+        if (Environment.ProcessPath is not { } processPath)
+        {
+            _notification.ShowMessage("无法重启应用", "未能获取当前应用程序路径");
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(processPath) { UseShellExecute = true });
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
     }
 
-    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    private async void CheckUpdate_Click(object? sender, RoutedEventArgs e)
     {
         await UpdateManager.PopupVersionCheck();
     }
 
-    private void ComboBoxSongBr_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ComboBoxSongBr_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (isbyprogram) return;
-        var selectedItem = sender?.As<ComboBox>().SelectedItem?.As<ComboBoxItem>();
-        _setting.audioRate = selectedItem.Tag.ToString();
+        var selectedItem = (sender as ComboBox)?.SelectedItem as ComboBoxItem;
+        _setting.audioRate = selectedItem?.Tag?.ToString() ?? _setting.audioRate;
     }
 
-    private void ComboBoxSongDownloadBr_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ComboBoxSongDownloadBr_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (isbyprogram) return;
-        var selectedItem = sender?.As<ComboBox>().SelectedItem?.As<ComboBoxItem>();
-        _setting.downloadAudioRate = selectedItem.Tag.ToString();
+        var selectedItem = (sender as ComboBox)?.SelectedItem as ComboBoxItem;
+        _setting.downloadAudioRate = selectedItem?.Tag?.ToString() ?? _setting.downloadAudioRate;
     }
 
-    private void CheckCanaryChannelButton_Click(object sender, RoutedEventArgs e)
+    private void CheckCanaryChannelButton_Click(object? sender, RoutedEventArgs e)
     {
         _ = UpdateManager.GetUserCanaryChannelAvailability(canaryEmail.Text);
     }
 
-    private void ResetPureLyricIdleColor(object sender, RoutedEventArgs e)
+    private void ResetPureLyricIdleColor(object? sender, RoutedEventArgs e)
     {
         _setting.pureLyricIdleColor = null;
     }
 
-    private void ConfirmPureLyricIdleColor(object sender, RoutedEventArgs e)
+    private void ConfirmPureLyricIdleColor(object? sender, RoutedEventArgs e)
     {
-        _setting.pureLyricIdleColor = PureLyricIdle.SelectedColor;
+        _setting.pureLyricIdleColor = PureLyricIdle.Color;
     }
 
-    private void ResetPureLyricFocusingColor(object sender, RoutedEventArgs e)
+    private void ResetPureLyricFocusingColor(object? sender, RoutedEventArgs e)
     {
         _setting.pureLyricFocusingColor = null;
     }
 
-    private void ConfirmPureLyricFocusingColor(object sender, RoutedEventArgs e)
+    private void ConfirmPureLyricFocusingColor(object? sender, RoutedEventArgs e)
     {
-        _setting.pureLyricFocusingColor = PureLyricFocusing.SelectedColor;
+        _setting.pureLyricFocusingColor = PureLyricFocusing.Color;
     }
 
-    private void ResetKaraokLyricFocusingColor(object sender, RoutedEventArgs e)
+    private void ResetKaraokLyricFocusingColor(object? sender, RoutedEventArgs e)
     {
         _setting.karaokLyricFocusingColor = null;
     }
 
-    private void ConfirmKaraokLyricFocusingColor(object sender, RoutedEventArgs e)
+    private void ConfirmKaraokLyricFocusingColor(object? sender, RoutedEventArgs e)
     {
-        _setting.karaokLyricFocusingColor = KaraokLyricFocusing.SelectedColor;
+        _setting.karaokLyricFocusingColor = KaraokLyricFocusing.Color;
     }
 
     private void ApplyNewAcrylic()
     {
-        var Brush = new Microsoft.UI.Xaml.Media.AcrylicBrush()
+        var color = GetThemeColor("SystemRevealAltHighColor", Colors.White);
+        var opacity = Math.Clamp(TintOpacitySlider.Value * TintOpacityLuminositySlider.Value, 0, 1);
+        PreviewAcrylic.Fill = new SolidColorBrush(color, opacity);
+    }
+
+    private static Color GetThemeColor(object resourceKey, Color fallback)
+    {
+        if (Application.Current?.Resources.TryGetResource(
+                resourceKey,
+                Application.Current.ActualThemeVariant,
+                out var resource) == true)
         {
-            BackgroundSource = AcrylicBackgroundSource.HostBackdrop,
-            TintColor = (Windows.UI.Color)Application.Current.Resources["SystemRevealAltHighColor"],
-            TintOpacity = TintOpacitySlider.Value,
-            TintLuminosityOpacity = TintOpacityLuminositySlider.Value,
-            FallbackColor = (Windows.UI.Color)Application.Current.Resources["SystemRevealAltHighColor"],
-        };
-        PreviewAcrylic.Fill = Brush;
+            return resource switch
+            {
+                Color color => color,
+                ISolidColorBrush brush => brush.Color,
+                _ => fallback
+            };
+        }
+
+        return fallback;
     }
 
-    private void TintOpacity_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    private void TintOpacity_ValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
         ApplyNewAcrylic();
     }
 
-    private void TintOpacityLuminosity_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+    private void TintOpacityLuminosity_ValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
         ApplyNewAcrylic();
     }
 
-    private async void AboutRomaji_Click(object sender, RoutedEventArgs e)
+    private async void AboutRomaji_Click(object? sender, RoutedEventArgs e)
     {
         await AboutRomajiDialog.ShowAsync();
     }
 
-    private void DisplayMaintain_OnChecked(object sender, RoutedEventArgs e)
+    private void DisplayMaintain_OnChecked(object? sender, RoutedEventArgs e)
     {
         Ioc.Default.GetRequiredService<IUIStateService>().DisplayRequest.RequestActive();
     }
 
-    private void DisplayMaintain_OnUnchecked(object sender, RoutedEventArgs e)
+    private void DisplayMaintain_OnUnchecked(object? sender, RoutedEventArgs e)
     {
         Ioc.Default.GetRequiredService<IUIStateService>().DisplayRequest.RequestRelease();
     }
 
-    private async void BtnClearCache_Click(object sender, RoutedEventArgs e)
+    private async void BtnClearCache_Click(object? sender, RoutedEventArgs e)
     {
         await SimpleCacher.ClearAllCacheAsync();
         var folder = await StorageFolder.GetFolderFromPathAsync(_setting!.cacheDir);
@@ -410,6 +417,13 @@ public sealed partial class Settings : Page
                 await file.DeleteAsync();
             }
         }
+    }
+
+    private void Settings_SizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        var isWide = e.NewSize.Width >= 800;
+        Grid.SetRow(DeveloperPanel, isWide ? 0 : 1);
+        Grid.SetColumn(AboutPanel, isWide ? 1 : 0);
     }
 
 }

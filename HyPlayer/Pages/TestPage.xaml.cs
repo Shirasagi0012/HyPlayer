@@ -1,8 +1,13 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
-using CommunityToolkit.Mvvm.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,9 +17,6 @@ using System.Threading.Tasks;
 using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.Storage;
 using Windows.System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
 
 
 // https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
@@ -24,21 +26,21 @@ namespace HyPlayer.Pages;
 /// <summary>
 ///     可用于自身或导航至 Frame 内部的空白页。
 /// </summary>
-public sealed partial class TestPage : Page
+public sealed partial class TestPage : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly IAuthService _auth = Ioc.Default.GetRequiredService<IAuthService>();
 
-    public static readonly DependencyProperty ResourceIdProperty =
-        DependencyProperty.Register(nameof(ResourceId), typeof(string), typeof(TestPage), new PropertyMetadata(""));
+    public static readonly StyledProperty<string> ResourceIdProperty =
+        AvaloniaProperty.Register<TestPage, string>(nameof(ResourceId), "");
 
     private int _teachingTipIndex;
 
-    static readonly List<KeyValuePair<string, WeakReference<FrameworkElement>>> controlsReferences = [];
+    static readonly List<KeyValuePair<string, WeakReference<Control>>> controlsReferences = [];
 
-    static readonly Dictionary<Type, object> typeParams = new()
+    static readonly Dictionary<Type, object?> typeParams = new()
     {
         [typeof(AlbumPage)] = "97767168",
         [typeof(ArtistPage)] = "159692",
@@ -63,9 +65,10 @@ public sealed partial class TestPage : Page
     public TestPage()
     {
         InitializeComponent();
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
         TbAdditionalApiParameters.Text = JsonSerializer.Serialize(_setting.ApiAdditionalParameters, JsonDefaults.Options);
     }
@@ -76,26 +79,28 @@ public sealed partial class TestPage : Page
         set => SetValue(ResourceIdProperty, value);
     }
 
-    private void TestTeachingTip_OnClick(object sender, RoutedEventArgs e)
+    private void TestTeachingTip_OnClick(object? sender, RoutedEventArgs e)
     {
         _notification.ShowMessage("TestTeachingTip", _teachingTipIndex++.ToString());
     }
 
-    private async void TestGCLeak_Click(object sender, RoutedEventArgs e)
+    private async void TestGCLeak_Click(object? sender, RoutedEventArgs e)
     {
-        var leakCheckFrame = new Frame
+        var leakCheckFrame = new FAFrame
         {
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
             Height = 500
         };
         MainStackPanel.Children.Insert(0, leakCheckFrame);
-        leakCheckFrame.Visibility = Visibility.Visible;
+        leakCheckFrame.IsVisible = true;
         foreach (var (type, param) in typeParams)
         {
             leakCheckFrame.Navigate(type, param);
             await Task.Delay(500);
-            var page = leakCheckFrame.Content as Page;
-            controlsReferences.Add(new KeyValuePair<string, WeakReference<FrameworkElement>>(type.Name, new WeakReference<FrameworkElement>(page as FrameworkElement)));
+            if (leakCheckFrame.Content is Control page)
+                controlsReferences.Add(new KeyValuePair<string, WeakReference<Control>>(
+                    type.Name,
+                    new WeakReference<Control>(page)));
             GC.Collect();
             await Task.Delay(5000);
         }
@@ -110,7 +115,7 @@ public sealed partial class TestPage : Page
             resultSb.AppendLine(name + ": " + (reference.TryGetTarget(out _) ? "Alive" : "Collected"));
         }
         var result = resultSb.ToString();
-        var contentDialog = new ContentDialog
+        var contentDialog = new FAContentDialog
         {
             Title = "GC Leak Check Result",
             Content = new ScrollViewer
@@ -126,19 +131,19 @@ public sealed partial class TestPage : Page
         _ = contentDialog.ShowAsync();
     }
 
-    private void NavigateResourceId(object sender, RoutedEventArgs e)
+    private void NavigateResourceId(object? sender, RoutedEventArgs e)
     {
         _ = Ioc.Default.GetRequiredService<INavigationService>().NavigateToResourceAsync(ResourceId);
     }
 
-    private async void PlayResourceId(object sender, RoutedEventArgs e)
+    private async void PlayResourceId(object? sender, RoutedEventArgs e)
     {
         var _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
         _playlist.Clear();
         await _playlist.AppendNcSourceAsync(ResourceId);
     }
 
-    private async void DumpDebugInfo_Click(object sender, RoutedEventArgs e)
+    private async void DumpDebugInfo_Click(object? sender, RoutedEventArgs e)
     {
         var _state = Ioc.Default.GetRequiredService<PlaybackStateService>();
         var _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
@@ -158,17 +163,17 @@ public sealed partial class TestPage : Page
         _ = Launcher.LaunchFileAsync(file);
     }
 
-    private void DisablePopUpButton_Click(object sender, RoutedEventArgs e)
+    private void DisablePopUpButton_Click(object? sender, RoutedEventArgs e)
     {
         _setting.DisablePopUp = true;
     }
 
-    private void ForceGC_Click(object sender, RoutedEventArgs e)
+    private void ForceGC_Click(object? sender, RoutedEventArgs e)
     {
         GC.Collect();
     }
 
-    private void SaveApiAdditionalParameters_OnClick(object sender, RoutedEventArgs e)
+    private void SaveApiAdditionalParameters_OnClick(object? sender, RoutedEventArgs e)
     {
         try
         {
@@ -188,7 +193,7 @@ public sealed partial class TestPage : Page
         }
         catch (Exception ex)
         {
-            ContentDialog dialog = new()
+            FAContentDialog dialog = new()
             {
                 Title = "Error",
                 Content = ex.Message,

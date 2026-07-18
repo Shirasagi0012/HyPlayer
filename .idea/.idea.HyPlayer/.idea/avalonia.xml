@@ -5,6 +5,7 @@
       <map>
         <entry key="HyPlayer/Controls/Primitives/RedirectVisualView.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/MainWindow.axaml" value="HyPlayer/HyPlayer.csproj" />
+        <entry key="HyPlayer/Pages/DownloadPage.axaml" value="HyPlayer/HyPlayer.csproj" />
       </map>
     </option>
   </component>

@@ -1,86 +1,109 @@
-#region
-
+using System;
 using AsyncAwaitBestPractices;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.ViewModels;
 using Windows.Storage;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Navigation;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Pages;
 
 /// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
+/// Displays a Netease user profile and its owned and subscribed playlists.
 /// </summary>
-public sealed partial class Me : Page
+public sealed partial class Me : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
-    private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
-    private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
+    private readonly NeteaseCloudMusicApiHandler _api =
+        Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
+    private readonly INotificationService _notification =
+        Ioc.Default.GetRequiredService<INotificationService>();
     private readonly IAuthService _auth = Ioc.Default.GetRequiredService<IAuthService>();
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
-    private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
+    private readonly IBackgroundTaskRunner _taskRunner =
+        Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
+
+    public MeViewModel ViewModel => (MeViewModel)DataContext!;
+    public bool ListHeaderAcrylicBlur => _setting.listHeaderAcrylicBlur;
+    public bool ItemBackgroundAcrylicBlur => _setting.itemOfListBackgroundAcrylicBlur;
 
     public Me()
     {
-        InitializeComponent();
         DataContext = Ioc.Default.GetRequiredService<MeViewModel>();
+        InitializeComponent();
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
     }
-    private MeViewModel ViewModel => (MeViewModel)DataContext;
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
-        if (e.Parameter != null)
+        if (e.Parameter is string userId)
         {
-            ViewModel.InitializeUserInfo((string)e.Parameter).SafeFireAndForget();
-            ButtonLogout.Visibility = Visibility.Collapsed;
+            ViewModel.InitializeUserInfo(userId).SafeFireAndForget();
+            ButtonLogout.IsVisible = false;
         }
         else
         {
             ViewModel.InitializeUserInfo(_auth.CurrentUser.Id).SafeFireAndForget();
+            ButtonLogout.IsVisible = true;
         }
     }
 
-    private void Logout_OnClick(object sender, RoutedEventArgs e)
+    private void Logout_OnClick(object? sender, RoutedEventArgs e)
     {
         try
         {
             _auth.IsLoggedIn = false;
             _auth.CurrentUser = new NCUser();
             if (ApplicationData.Current.LocalSettings.Containers.TryGetValue("Cookies", out var container))
-            {
                 container.Values.Clear();
-            }
+
             _api.Option.Cookies.Clear();
             Setting.SaveCookies();
-            (Ioc.Default.GetRequiredService<IUIStateService>().PageMain as MainPage).MainFrame.Navigate(typeof(BasePage));
+            if (Ioc.Default.GetRequiredService<IUIStateService>().PageMain is MainPage pageMain)
+                pageMain.MainFrame.Navigate(typeof(BasePage));
+
             SimpleCacher.ClearCacheAsync(CacheType.Login).SafeFireAndForget();
-            App.InitializeJumpList().SafeFireAndForget();
+            // PORT-TODO(Stage 1): Refresh the Windows JumpList after the desktop host adapter is restored.
         }
-        catch
+        catch (Exception ex)
         {
+            _notification.ShowMessage("退出登录失败", ex.Message);
         }
     }
 
-    private void RectangleImage_OnRightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void SonglistItem_Tapped(object? sender, TappedEventArgs e)
     {
-        _setting.IsOldThemeEnabled = false;
-        _notification.ShowMessage("已重置, 请重启");
+        if (sender is not Control { Tag: string target } || string.IsNullOrEmpty(target))
+            return;
+
+        _taskRunner.Forget(
+            _navigation.NavigateToResourceAsync(target),
+            "navigate to user songlist resource");
     }
 
-    private void SonglistItem_Tapped(object sender, TappedRoutedEventArgs e)
+    private void Me_SizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        var target = (sender as FrameworkElement).Tag as string;
-        if (string.IsNullOrEmpty(target)) return;
-        _taskRunner.Forget(_navigation.NavigateToResourceAsync(target), "navigate to user songlist resource");
+        var isWide = e.NewSize.Width >= 1024;
+        MainGrid.ColumnDefinitions[1].Width = isWide
+            ? new GridLength(1, GridUnitType.Star)
+            : GridLength.Auto;
+        MainGrid.ColumnSpacing = isWide ? 50 : 0;
+        Grid.SetColumn(SecondGrid, isWide ? 1 : 0);
+        Grid.SetRow(SecondGrid, isWide ? 0 : 1);
+        FirstGrid.Margin = isWide
+            ? new Avalonia.Thickness(0, 10, -15, 0)
+            : new Avalonia.Thickness(0);
+        SecondGrid.Margin = isWide
+            ? new Avalonia.Thickness(-15, 10, 0, 0)
+            : new Avalonia.Thickness(0);
+        UserAvatar.Width = isWide ? 120 : 100;
+        UserAvatar.Height = isWide ? 120 : 100;
+        TextBoxSignature.IsVisible = isWide;
     }
 }

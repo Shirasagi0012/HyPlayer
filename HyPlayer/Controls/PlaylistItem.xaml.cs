@@ -1,74 +1,71 @@
-#region
-
+using System;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Playlist;
 using HyPlayer.Pages;
 using HyPlayer.Services.Abstractions;
-using CommunityToolkit.Mvvm.DependencyInjection;
-using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
-
-#endregion
-
-//https://go.microsoft.com/fwlink/?LinkId=234236 上介绍了“用户控件”项模板
 
 namespace HyPlayer.Controls;
 
 public sealed partial class PlaylistItem : UserControl
 {
-    private readonly NCPlayList playList;
+    private readonly NCPlayList _playList;
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
-    private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
-    private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
+    private readonly NeteaseCloudMusicApiHandler _api =
+        Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
+    private readonly INotificationService _notification =
+        Ioc.Default.GetRequiredService<INotificationService>();
     private readonly IPlaylistService _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
     private readonly IUIStateService _uiState = Ioc.Default.GetRequiredService<IUIStateService>();
 
     public PlaylistItem(NCPlayList playList)
     {
-        this.playList = playList;
+        _playList = playList;
         InitializeComponent();
     }
 
-    private void UIElement_OnTapped(object sender, TappedRoutedEventArgs e)
+    public NCPlayList PlayList => _playList;
+
+    private void UIElement_OnTapped(object? sender, TappedEventArgs e) =>
+        _navigation.Navigate(typeof(SongListDetail), _playList);
+
+    private void UIElement_OnPointerEntered(object? sender, PointerEventArgs e) =>
+        SetPointerVisualState(true);
+
+    private void UIElement_OnPointerExited(object? sender, PointerEventArgs e) =>
+        SetPointerVisualState(false);
+
+    private void UIElement_OnPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e) =>
+        SetPointerVisualState(false);
+
+    private void SetPointerVisualState(bool isPointerOver)
     {
-        _navigation.Navigate(typeof(SongListDetail), playList);
+        if (ImageContainer.RenderTransform is TranslateTransform transform)
+            transform.Y = isPointerOver ? -20 : 0;
+        PlayAllBtn.Opacity = isPointerOver ? 1 : 0;
     }
 
-    private void UIElement_OnPointerEntered(object sender, PointerRoutedEventArgs e)
+    private async void PlayAllBtn_Click(object? sender, RoutedEventArgs e)
     {
-        StoryboardOut.Begin();
-    }
-
-    private void UIElement_OnPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        StoryboardIn.Begin();
-    }
-
-    private void UIElement_OnPointerCaptureLost(object sender, PointerRoutedEventArgs e)
-    {
-        StoryboardIn.Begin();
-    }
-
-    private async void PlayAllBtn_Click(object sender, RoutedEventArgs e)
-    {
-        //播放全部歌曲
         _playlist.Clear();
-        await _playlist.AppendPlayListAsync(playList.PlaylistId);
-        _playlist.PlaySourceId = $"pl{playList.PlaylistId}";
+        await _playlist.AppendPlayListAsync(_playList.PlaylistId);
+        _playlist.PlaySourceId = $"pl{_playList.PlaylistId}";
         await _playlist.MoveNextAsync(true);
     }
 
-    private async void ItemPublicPlayList_Click(object sender, RoutedEventArgs e)
+    private async void ItemPublicPlayList_Click(object? sender, RoutedEventArgs e)
     {
         var result = await _api.RequestAsync(NeteaseApis.PlaylistPrivacyApi,
-            new PlaylistPrivacyRequest()
+            new PlaylistPrivacyRequest
             {
-                Id = playList.PlaylistId
+                Id = _playList.PlaylistId
             });
         if (result.IsError)
         {
@@ -81,12 +78,12 @@ public sealed partial class PlaylistItem : UserControl
         }
     }
 
-    private async void ItemDelPlayList_Click(object sender, RoutedEventArgs e)
+    private async void ItemDelPlayList_Click(object? sender, RoutedEventArgs e)
     {
         var result = await _api.RequestAsync(NeteaseApis.PlaylistDeleteApi,
-            new PlaylistDeleteRequest()
+            new PlaylistDeleteRequest
             {
-                Id = playList.PlaylistId
+                Id = _playList.PlaylistId
             });
         if (result.IsError)
         {
@@ -100,18 +97,13 @@ public sealed partial class PlaylistItem : UserControl
         }
     }
 
-    private void UserControl_Loaded(object sender, RoutedEventArgs e)
+    private void UserControl_Loaded(object? sender, RoutedEventArgs e)
     {
-        if (_setting.noImage) ImageContainer.Source = null;
-        else
-        {
-            if (playList.Cover is not null)
-                ImageContainerSource.UriSource =
-                new Uri(playList.Cover + "?param=" + StaticSource.PICSIZE_PLAYLIST_ITEM_COVER);
-        }
-
-        TextBlockPLName.Text = playList.Name;
-        TextBlockPLAuthor.Text = playList.Creator.Name ?? "网易云音乐";
-        StoryboardIn.Begin();
+        ImageContainer.Source = _setting.noImage || _playList.Cover is null
+            ? null
+            : new Uri(_playList.Cover + "?param=" + StaticSource.PICSIZE_PLAYLIST_ITEM_COVER);
+        TextBlockPLName.Text = _playList.Name;
+        TextBlockPLAuthor.Text = _playList.Creator.Name ?? "网易云音乐";
+        SetPointerVisualState(false);
     }
 }

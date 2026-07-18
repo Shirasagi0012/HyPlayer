@@ -67,13 +67,11 @@
     <Compile Remove="Behaviors\**\*.cs" />
     <Compile Remove="Controls\LyricControl\LyricControl.Properties.cs" />
     <Compile Remove="Controls\LyricControl\LyricControl.xaml.cs" />
-    <Compile Remove="Controls\PlaylistItem.xaml.cs" />
     <Compile Remove="LyricRenderer\**\*.cs" />
     <Compile Remove="Pages\CompactPlayerPage.xaml.cs" />
     <Compile Remove="Pages\DownloadPage.xaml.cs" />
     <Compile Remove="Pages\ExpandedPlayer.xaml.cs" />
     <Compile Remove="Pages\LocalMusicPage.xaml.cs" />
-    <Compile Remove="Pages\Me.xaml.cs" />
     <Compile Remove="Pages\MusicCloudPage.xaml.cs" />
     <Compile Remove="Pages\RadioPage.xaml.cs" />
     <Compile Remove="Pages\Search.xaml.cs" />

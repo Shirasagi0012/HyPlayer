@@ -28,9 +28,6 @@ public interface IPlaylistService
     /// <summary>当前过渡策略 Id</summary>
     string ActiveTransitionId { get; }
 
-    /// <summary>是否处于私人 FM 模式</summary>
-    bool IsInFm { get; }
-
     /// <summary>播放来源标识（用于历史记录等）</summary>
     string PlaySourceId { get; set; }
 

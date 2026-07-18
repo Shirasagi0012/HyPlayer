@@ -54,10 +54,6 @@ public partial class PlaybackStateService : ObservableObject
     [ObservableProperty]
     public partial int LyricIndex { get; set; }
 
-    /// <summary>是否处于私人 FM 模式</summary>
-    [ObservableProperty]
-    public partial bool IsInFm { get; set; }
-
     /// <summary>当前音质标签</summary>
     [ObservableProperty]
     public partial string QualityTag { get; set; } = string.Empty;

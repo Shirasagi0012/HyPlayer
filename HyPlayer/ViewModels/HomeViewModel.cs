@@ -65,12 +65,6 @@ namespace HyPlayer.ViewModels
         }
 
         [RelayCommand]
-        private void OnPersonalFmClicked()
-        {
-            PersonalFM.InitPersonalFM();
-        }
-
-        [RelayCommand]
         private async Task OnPlayAllRecommendedSongsClickedAsync()
         {
             _playlist.Clear();

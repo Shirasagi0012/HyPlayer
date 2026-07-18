@@ -154,9 +154,6 @@ public class NavigationService : INavigationService
                 if (item is not null)
                     await playlist.MoveToAsync(item);
                 break;
-            case "ml":
-                Navigate(typeof(MVPage), resourceId[2..]);
-                break;
         }
     }
 }

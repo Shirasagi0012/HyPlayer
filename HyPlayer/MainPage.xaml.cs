@@ -48,12 +48,6 @@ public sealed partial class MainPage : Page
             _api.Option.XRealIP = Setting.GetSettings<string>("xRealIp", null);
             _api.Option.DegradeHttp = Setting.GetSettings("UseHttp", false);
         }
-        if (_setting.uiSound)
-        {
-            ElementSoundPlayer.State = ElementSoundPlayerState.Off;
-            ElementSoundPlayer.SpatialAudioMode = ElementSpatialAudioMode.Off;
-        }
-
         NavigationCacheMode = NavigationCacheMode.Required;
         InitializeComponent();
         UIElement PlayBarMarginRect = PlayBarMarginBackground?.As<UIElement>();

@@ -1,5 +1,4 @@
 ﻿using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Utils;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -23,7 +22,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
         private readonly ConcurrentDictionary<MediaSourceAudioInputNode, AudioGraphPlaybackSource> _audioInputNodesReverseDictionary = new();
         private AudioGraph _defaultPlayer;
         private AudioDeviceOutputNode _outputNode;
-        private AudioFrameOutputNode _frameOutputNode;
         private bool _disposedValue;
         private readonly Timer _positionTimer = new() { AutoReset = true, Interval = 100 };
         private TimeSpan _lastPosition = TimeSpan.Zero;
@@ -45,8 +43,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
                 _outputNode.OutgoingGain = value ? 0 : _volume;
             }
         }
-
-        public FFTProcessor FFTProcessor = new();
 
         public IPlaybackSource PrimaryPlaybackSource
         {
@@ -74,7 +70,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
 
         public int ConnectedPlaybackSourceCount => _audioInputNodes.Count;
         public ISMTCManager SMTCManager { get; set; }
-        public bool EnableFFTProcessing { get; set; } = false;
 
         #endregion
 
@@ -109,33 +104,13 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             if (graphResult.Status != AudioGraphCreationStatus.Success)
                 throw graphResult.ExtendedError;
             _defaultPlayer = graphResult.Graph;
-            _defaultPlayer.QuantumProcessed += GraphOnQuantumProcessed;
-            EnableFFTProcessing = settings.EnableFFTProcessing;
             var outputResult = await _defaultPlayer.CreateDeviceOutputNodeAsync();
             if (outputResult.Status != AudioDeviceNodeCreationStatus.Success)
                 throw outputResult.ExtendedError;
             _outputNode = outputResult.DeviceOutputNode;
-            var encodingProperties = _outputNode.EncodingProperties.Copy();
-            encodingProperties.ChannelCount = 1;
-            var frameOutputResult = _defaultPlayer.CreateFrameOutputNode(encodingProperties);
-            _frameOutputNode = frameOutputResult;
             _outputNode.OutgoingGain = audioGraphSetting.OutputVolume;
             _currentDeviceId = audioGraphSetting.DefaultDeviceId;
             _positionTimer.Start();
-        }
-
-        private void GraphOnQuantumProcessed(AudioGraph sender, object args)
-        {
-            using var frame = _frameOutputNode.GetFrame();
-            if (!EnableFFTProcessing) return;
-            try
-            {
-                FFTProcessor.ProcessFFT(frame);
-            }
-            catch
-            {
-                //Ignore
-            }
         }
 
         public async Task ChangePlayerServiceImplementation(IAudioSettings settings)
@@ -164,7 +139,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
 
 
                 oldPlayer.Stop();
-                oldPlayer.QuantumProcessed -= GraphOnQuantumProcessed;
 
                 // 创建新的输出节点
                 var deviceNodeCreateResult = await newPlayer.CreateDeviceOutputNodeAsync();
@@ -172,11 +146,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
                     throw deviceNodeCreateResult.ExtendedError;
                 var newOutputNode = deviceNodeCreateResult.DeviceOutputNode;
                 newOutputNode.OutgoingGain = oldOutputNode.OutgoingGain;
-
-                var encodingProperties = _outputNode.EncodingProperties.Copy();
-                encodingProperties.ChannelCount = 1;
-                var frameOutputResult = newPlayer.CreateFrameOutputNode(encodingProperties);
-                _frameOutputNode = frameOutputResult;
 
                 // 转移所有播放源
                 var newNodes = new ConcurrentDictionary<AudioGraphPlaybackSource, MediaSourceAudioInputNode>();
@@ -210,7 +179,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
                     newNode.PlaybackSpeedFactor = factor;
                     newNode.OutgoingGain = gain;
                     newNode.AddOutgoingConnection(newOutputNode);
-                    newNode.AddOutgoingConnection(_frameOutputNode);
                     newNode.MediaSourceCompleted += OnMediaSourceCompleted;
 
                     // 应用效果
@@ -230,8 +198,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
 
                 // 替换为新图
                 _defaultPlayer = newPlayer;
-                newPlayer.QuantumProcessed += GraphOnQuantumProcessed;
-                EnableFFTProcessing = settings.EnableFFTProcessing;
                 _outputNode = newOutputNode;
                 _audioInputNodes.Clear();
                 foreach (var kvp in newNodes) _audioInputNodes.TryAdd(kvp.Key, kvp.Value);
@@ -262,7 +228,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             foreach (var item in _audioInputNodes.Values)
             {
                 item.RemoveOutgoingConnection(_outputNode);
-                item.RemoveOutgoingConnection(_frameOutputNode);
                 item.Dispose();
             }
 
@@ -412,7 +377,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             // 配置节点
             node.OutgoingGain = options.Volume;
             node.AddOutgoingConnection(_outputNode);
-            node.AddOutgoingConnection(_frameOutputNode);
             node.MediaSourceCompleted += OnMediaSourceCompleted;
 
             // 注册节点
@@ -451,7 +415,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
                 PrimaryPlaybackSource = null;
 
             node.RemoveOutgoingConnection(_outputNode);
-            node.RemoveOutgoingConnection(_frameOutputNode);
             node.Dispose();
 
             _audioInputNodes.TryRemove(source, out _);
@@ -465,7 +428,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             {
                 source.Value.MediaSourceCompleted -= OnMediaSourceCompleted;
                 source.Value.RemoveOutgoingConnection(_outputNode);
-                source.Value.RemoveOutgoingConnection(_frameOutputNode);
                 source.Value.Dispose();
             }
             _audioInputNodes.Clear();

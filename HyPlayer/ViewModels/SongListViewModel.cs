@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using HyPlayer.Classes;
-using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Playlist;
@@ -347,12 +346,6 @@ namespace HyPlayer.ViewModels
         private void EnterIntelligencePlay()
         {
             Api.EnterIntelligencePlay().SafeFireAndForget();
-        }
-
-        [RelayCommand]
-        private void DownloadAll()
-        {
-            DownloadManager.AddDownload(Songs.ToList());
         }
 
         [RelayCommand]

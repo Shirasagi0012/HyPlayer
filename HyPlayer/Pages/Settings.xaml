@@ -143,10 +143,6 @@
                                 </controls3:SettingsExpander.Items>
                             </controls3:SettingsExpander>
 
-                            <!--<CheckBox
-                                x:Name="CheckBoxLyricShadow"
-                                Content="开启歌词阴影"
-                                IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.lyricDropshadow, Mode=TwoWay}" />-->
                             <controls3:SettingsExpander
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Stretch"
@@ -309,18 +305,6 @@
                                             SpinButtonPlacementMode="Compact"
                                             Value="{x:Bind hyplayer:XamlHelpers.Setting.lyricRenderWidthRatio, Mode=TwoWay}" />
                                     </controls3:SettingsCard>
-                                    <controls3:SettingsCard
-                                        Description="单位 %"
-                                        Header="歌词渐隐程度"
-                                        Visibility="{x:Bind hyplayer:XamlHelpers.Setting.lyricRenderFade}">
-                                        <Slider
-                                            MinWidth="200"
-                                            HorizontalAlignment="Right"
-                                            Maximum="99"
-                                            Minimum="0"
-                                            Value="{x:Bind hyplayer:XamlHelpers.Setting.lyricFadingRatio, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-
                                     <controls3:SettingsCard Header="歌词行间距">
                                         <controls:NumberBox
                                             MinWidth="100"
@@ -329,22 +313,6 @@
                                             SmallChange="1"
                                             SpinButtonPlacementMode="Compact"
                                             Value="{x:Bind hyplayer:XamlHelpers.Setting.lyricLineSpacing, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="歌词帧率">
-                                        <controls:NumberBox
-                                            MinWidth="100"
-                                            HorizontalAlignment="Right"
-                                            LargeChange="5"
-                                            SmallChange="1"
-                                            SpinButtonPlacementMode="Compact"
-                                            Value="{x:Bind hyplayer:XamlHelpers.Setting.LyricRendererFPS, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="开启时启动热词">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.hotlyricOnStartup, Mode=TwoWay}"
-                                            Toggled="HotLyricOnStartUp_Checked" />
                                     </controls3:SettingsCard>
                                     <controls3:SettingsCard Header="显示作词作曲信息">
                                         <ToggleSwitch
@@ -365,75 +333,6 @@
                                             IsOn="{x:Bind hyplayer:XamlHelpers.Setting.OptimizeLyric, Mode=TwoWay}" />
                                     </controls3:SettingsCard>
                                 </controls3:SettingsExpander.Items>
-                            </controls3:SettingsExpander>
-                            <controls3:SettingsExpander
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
-                                Header="歌词特效"
-                                IsExpanded="True">
-                                <controls3:SettingsExpander.Transitions>
-                                    <TransitionCollection>
-                                        <RepositionThemeTransition />
-                                    </TransitionCollection>
-                                </controls3:SettingsExpander.Transitions>
-                                <controls3:SettingsExpander.HeaderIcon>
-                                    <FontIcon Glyph="&#xE794;" />
-                                </controls3:SettingsExpander.HeaderIcon>
-                                <controls3:SettingsExpander.Items>
-                                    <controls3:SettingsCard Header="焦点歌词增加整体辉光">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.lyricRenderFocusHighlighting, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="音译扫词">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.lyricRenderTransliterationScanning, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="非逐字行扫词">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.lyricRenderSimpleLineScanning, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Description="将会把每一行歌词预渲染, 将会造成大量内存占用" Header="预渲染合成">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.lyricCacheRenderTarget, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="焦点歌词整体放大">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.lyricRenderScaleWhenFocusing, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="模糊非聚焦行">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.lyricRenderBlur, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="非聚焦行逐渐渐隐">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.lyricRenderFade, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-
-                                    <controls3:SettingsCard Description="不同函数有不同的效果" Header="行滚动函数">
-                                        <ComboBox HorizontalAlignment="Right" SelectedIndex="{x:Bind hyplayer:XamlHelpers.Setting.LineRollingCalculator, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
-                                            <ComboBoxItem Content="弹簧函数" />
-                                            <ComboBoxItem Content="三角函数" />
-                                            <ComboBoxItem Content="Lyricify 函数" />
-                                            <ComboBoxItem Content="同步线性函数" />
-                                            <ComboBoxItem Content="CircleEase" />
-                                        </ComboBox>
-                                    </controls3:SettingsCard>
-                                </controls3:SettingsExpander.Items>
-
                             </controls3:SettingsExpander>
                         </StackPanel>
                     </ScrollViewer>
@@ -495,43 +394,6 @@
                             <controls3:SettingsExpander
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Stretch"
-                                Header="渐入渐出"
-                                IsExpanded="True">
-                                <controls3:SettingsExpander.HeaderIcon>
-                                    <FontIcon Glyph="&#xE799;" />
-                                </controls3:SettingsExpander.HeaderIcon>
-                                <controls3:SettingsExpander.Transitions>
-                                    <TransitionCollection>
-                                        <RepositionThemeTransition />
-                                    </TransitionCollection>
-                                </controls3:SettingsExpander.Transitions>
-                                <controls3:SettingsExpander.Items>
-                                    <controls3:SettingsCard Header="启用交叉淡化">
-                                        <ToggleSwitch
-                                            x:Name="FadePause"
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.CrossFade, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="交叉淡化渐入渐出时间 单位: s" Visibility="{x:Bind hyplayer:XamlHelpers.Setting.CrossFade, Mode=OneWay}">
-                                        <Slider
-                                            x:Name="CrossFadeTime"
-                                            Width="256"
-                                            HorizontalAlignment="Right"
-                                            IsEnabled="{x:Bind hyplayer:XamlHelpers.Setting.CrossFade, Mode=OneWay}"
-                                            Maximum="10"
-                                            Minimum="3"
-                                            StepFrequency="1"
-                                            TickFrequency="1"
-                                            ToolTipService.ToolTip="{x:Bind CrossFadeTime.Value, Mode=OneWay}"
-                                            Value="{x:Bind hyplayer:XamlHelpers.Setting.CrossFadeTime, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                </controls3:SettingsExpander.Items>
-                            </controls3:SettingsExpander>
-
-                            <controls3:SettingsExpander
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="随机设置"
                                 HeaderIcon="RepeatAll"
                                 IsExpanded="True">
@@ -546,44 +408,6 @@
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
                                             IsOn="{x:Bind hyplayer:XamlHelpers.Setting.displayShuffledList, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                </controls3:SettingsExpander.Items>
-                            </controls3:SettingsExpander>
-                            <controls3:SettingsExpander
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
-                                Header="输出设置"
-                                IsExpanded="True">
-                                <controls3:SettingsExpander.HeaderIcon>
-                                    <FontIcon Glyph="&#xE7F6;" />
-                                </controls3:SettingsExpander.HeaderIcon>
-                                <controls3:SettingsExpander.Transitions>
-                                    <TransitionCollection>
-                                        <RepositionThemeTransition />
-                                    </TransitionCollection>
-                                </controls3:SettingsExpander.Transitions>
-                                <controls3:SettingsExpander.Items>
-                                    <controls3:SettingsCard Header="选择音频输出设备">
-                                        <Button
-                                            x:Name="BtnChangeAudioRenderDevice"
-                                            HorizontalAlignment="Right"
-                                            Click="BtnChangeAudioRenderDevice_Click"
-                                            Content="选择" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard>
-                                        <controls3:SettingsCard.Header>
-                                            <HyperlinkButton
-                                                x:Name="BtnChangeToDefaultAudioRenderDevice"
-                                                Click="BtnChangeToDefaultAudioRenderDevice_Click"
-                                                Content="恢复默认" />
-
-                                        </controls3:SettingsCard.Header>
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="启用音量平衡">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.EnableAudioGain, Mode=TwoWay}" />
                                     </controls3:SettingsCard>
                                 </controls3:SettingsExpander.Items>
                             </controls3:SettingsExpander>
@@ -610,59 +434,6 @@
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
                                             IsOn="{x:Bind hyplayer:XamlHelpers.Setting.jumpVipSongDownloading, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                </controls3:SettingsExpander.Items>
-                            </controls3:SettingsExpander>
-                            <controls3:SettingsExpander
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
-                                Header="Last.FM设定"
-                                IsExpanded="True">
-                                <controls3:SettingsExpander.Transitions>
-                                    <TransitionCollection>
-                                        <RepositionThemeTransition />
-                                    </TransitionCollection>
-                                </controls3:SettingsExpander.Transitions>
-                                <controls3:SettingsExpander.Items>
-                                    <controls3:SettingsCard Header="上传正在播放至Last.FM">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.UpdateLastFMNowPlaying, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="上传播放记录至Last.FM">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.LastFMScrobble, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard>
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
-                                            <Grid Grid.Row="0" Visibility="{x:Bind hyplayer:XamlHelpers.Setting.LastFMSession, Mode=OneWay, Converter={StaticResource SessionToVisibilityConverter}}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="已登录账号：" />
-                                                <TextBlock Grid.Column="1" Text="{x:Bind hyplayer:XamlHelpers.Setting.LastFMSession, Mode=OneWay, Converter={StaticResource SessionToStringConverter}}" />
-                                            </Grid>
-                                            <Grid Grid.Row="1">
-                                                <Button
-                                                    x:Name="LogoffLastFMAccount"
-                                                    Click="LogoffLastFMAccount_Click"
-                                                    Content="登出LastFM账号"
-                                                    Visibility="{x:Bind hyplayer:XamlHelpers.Setting.LastFMSession, Mode=OneWay, Converter={StaticResource SessionToVisibilityConverter}}" />
-                                                <Button
-                                                    x:Name="LoginLastFMAccount"
-                                                    Click="LoginLastFMAccount_Click"
-                                                    Content="登录LastFM账号"
-                                                    Visibility="{x:Bind hyplayer:XamlHelpers.Setting.LastFMSession, Mode=OneWay, Converter={StaticResource SessionToVisibilityReverseConverter}}" />
-                                            </Grid>
-                                        </Grid>
                                     </controls3:SettingsCard>
                                 </controls3:SettingsExpander.Items>
                             </controls3:SettingsExpander>
@@ -739,62 +510,7 @@
                                         <ComboBox HorizontalAlignment="Right" SelectedIndex="{x:Bind hyplayer:XamlHelpers.Setting.expandedPlayerBackgroundType, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
                                             <ComboBoxItem Content="专辑封面模糊" />
                                             <ComboBoxItem Content="跟随唱片主色调" />
-                                            <ComboBoxItem Content="桌面亚克力 (不推荐)" />
-                                            <ComboBoxItem Content="流光溢彩" />
-                                            <ComboBoxItem Content="流光溢彩 (Isolation)" />
                                         </ComboBox>
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="背景取色设置">
-                                        <ComboBox HorizontalAlignment="Right" SelectedIndex="{x:Bind hyplayer:XamlHelpers.Setting.ColorGeneratorType, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
-                                            <ComboBoxItem Content="KMeans" />
-                                            <ComboBoxItem Content="OctTree" />
-                                            <ComboBoxItem Content="Auto" />
-                                        </ComboBox>
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Description="关闭则为RGB空间，仅在KMeans模式下生效" Header="Impressionist (背景取色) 使用LAB空间">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.ImpressionistLABSpace, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="Impressionist (背景取色) 忽略白色">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.ImpressionistIgnoreWhite, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Description="关闭则随机颜色进行初始化，仅在KMeans模式下生效" Header="Impressionist (背景取色) 使用KMeans++算法初始化颜色">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.ImpressionistUseKMeansPP, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="歌词页面渲染帧率">
-                                        <controls:NumberBox
-                                            Width="64"
-                                            HorizontalAlignment="Right"
-                                            Minimum="24"
-                                            Value="{x:Bind hyplayer:XamlHelpers.Setting.IsolationFPS, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Description="仅在背景设置为Isolation时生效" Header="Isolation渲染倍率">
-                                        <controls:NumberBox
-                                            Width="64"
-                                            HorizontalAlignment="Right"
-                                            Maximum="1.5"
-                                            Minimum="0.1"
-                                            Value="{x:Bind hyplayer:XamlHelpers.Setting.IsolationScale, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="停用歌词界面帧率限制">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.IsolationFullThrottle, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Description="仅在背景设置为Isolation时生效" Header="启用Isolation光带">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.IsolationLightWave, Mode=TwoWay}" />
                                     </controls3:SettingsCard>
                                     <controls3:SettingsCard Description="0 为无边框" Header="唱片边框厚度">
                                         <Slider
@@ -828,24 +544,6 @@
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
                                             IsOn="{x:Bind hyplayer:XamlHelpers.Setting.albumRotate, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="动效适配 BPM">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.animationAdaptBPM, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="轻柔动效" Visibility="{x:Bind hyplayer:XamlHelpers.Setting.animationAdaptBPM, Mode=OneWay}">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.gentleBPMAnimation, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="启用频谱图">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.EnableFFT, Mode=TwoWay}" />
                                     </controls3:SettingsCard>
                                 </controls3:SettingsExpander.Items>
                             </controls3:SettingsExpander>
@@ -974,12 +672,6 @@
                                     </TransitionCollection>
                                 </controls3:SettingsExpander.Transitions>
                                 <controls3:SettingsExpander.Items>
-                                    <controls3:SettingsCard Description="否则为一般模糊" Header="歌词页面使用亚克力背景">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.expandedUseAcrylic, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
                                     <controls3:SettingsCard Description="否则为窗口亚克力" Header="播放条使用封面模糊背景">
                                         <ToggleSwitch
                                             MinWidth="10"
@@ -991,44 +683,6 @@
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
                                             IsOn="{x:Bind hyplayer:XamlHelpers.Setting.expandAnimation, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="播放条背景呼吸动画">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.playbarBackgroundBreath, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Description="与阴影冲突" Header="歌词页面专辑封面呼吸动画">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.expandAlbumBreath, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="表头启用封面主题色">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.listHeaderAcrylicBlur, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="歌单列表项背景模糊">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.itemOfListBackgroundAcrylicBlur, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="启用触摸手势控制 (歌词页面-专辑封面)">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.enableTouchGestureAction, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="触摸手势模式">
-                                        <ComboBox HorizontalAlignment="Right" SelectedIndex="{x:Bind hyplayer:XamlHelpers.Setting.gestureMode, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
-                                            <ComboBoxItem Content="基本手势" />
-                                            <ComboBoxItem Content="平移" />
-                                            <ComboBoxItem Content="搓碟" />
-                                            <ComboBoxItem Content="真·搓碟" />
-                                        </ComboBox>
                                     </controls3:SettingsCard>
                                 </controls3:SettingsExpander.Items>
                             </controls3:SettingsExpander>
@@ -1118,61 +772,6 @@
                             <controls3:SettingsExpander
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Stretch"
-                                Header="名称设置"
-                                HeaderIcon="Rename"
-                                IsExpanded="True">
-                                <controls3:SettingsExpander.Transitions>
-                                    <TransitionCollection>
-                                        <RepositionThemeTransition />
-                                    </TransitionCollection>
-                                </controls3:SettingsExpander.Transitions>
-                                <controls3:SettingsExpander.Items>
-                                    <controls3:SettingsCard Header="下载文件命名">
-                                        <StackPanel
-                                            HorizontalAlignment="Right"
-                                            Orientation="Horizontal"
-                                            Spacing="8">
-                                            <TextBox Width="256" Text="{x:Bind hyplayer:XamlHelpers.Setting.downloadFileName, Mode=TwoWay}" />
-                                            <Button>
-                                                <Button.Flyout>
-                                                    <Flyout>
-                                                        <RichTextBlock>
-                                                            <Paragraph>
-                                                                &#x27A4;<Bold>{$SINGER}</Bold>
-                                                                : 歌手<LineBreak />
-                                                                &#x27A4;<Bold>{$ALBUM}</Bold>
-                                                                : 专辑<LineBreak />
-                                                                &#x27A4;<Bold>{$SONGNAME}</Bold>
-                                                                : 歌曲名<LineBreak />
-                                                                &#x27A4;<Bold>{$INDEX}</Bold>
-                                                                : 序号<LineBreak />
-                                                                &#x27A4;<Bold>{$CDNAME}</Bold>
-                                                                : CD 名称<LineBreak />
-                                                                &#x27A4;<Bold>{$SONGID}</Bold>
-                                                                : 歌曲 ID<LineBreak />
-                                                            </Paragraph>
-                                                        </RichTextBlock>
-                                                    </Flyout>
-                                                </Button.Flyout>
-                                                <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE946;" />
-                                            </Button>
-
-                                        </StackPanel>
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="下载重名解决方法">
-                                        <ComboBox HorizontalAlignment="Right" SelectedIndex="{x:Bind hyplayer:XamlHelpers.Setting.downloadNameOccupySolution, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
-                                            <ComboBoxItem Content="跳过" />
-                                            <ComboBoxItem Content="覆盖" />
-                                            <ComboBoxItem Content="追加 ID" />
-                                            <ComboBoxItem Content="仅更新信息" />
-                                        </ComboBox>
-                                    </controls3:SettingsCard>
-                                </controls3:SettingsExpander.Items>
-                            </controls3:SettingsExpander>
-
-                            <controls3:SettingsExpander
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="下载选项"
                                 HeaderIcon="Download"
                                 IsExpanded="True">
@@ -1199,22 +798,6 @@
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
                                             IsOn="{x:Bind hyplayer:XamlHelpers.Setting.writedownloadFileInfo, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="写网易云音乐信息">
-                                        <ToggleSwitch
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            IsOn="{x:Bind hyplayer:XamlHelpers.Setting.write163Info, Mode=TwoWay}" />
-                                    </controls3:SettingsCard>
-                                    <controls3:SettingsCard Header="最大同时下载任务数">
-                                        <controls:NumberBox
-                                            MinWidth="10"
-                                            HorizontalAlignment="Right"
-                                            LargeChange="5"
-                                            Maximum="100"
-                                            Minimum="1"
-                                            SmallChange="1"
-                                            Value="{x:Bind hyplayer:XamlHelpers.Setting.maxDownloadCount, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                     </controls3:SettingsCard>
                                 </controls3:SettingsExpander.Items>
                             </controls3:SettingsExpander>
@@ -1320,12 +903,6 @@
                                     Margin="0,0,-100,0"
                                     IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.songUrlLazyGet, Mode=TwoWay}" />
                             </controls3:SettingsCard>
-                            <controls3:SettingsCard Description="不要开启!" Header="Xbox上隐藏指针">
-                                <CheckBox
-                                    x:Name="XboxPointerSet"
-                                    Margin="0,0,-100,0"
-                                    IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.xboxHidePointer, Mode=TwoWay}" />
-                            </controls3:SettingsCard>
                             <controls3:SettingsCard Description="开启后可能会频繁出现页面重载现象" Header="频繁内存回收">
                                 <CheckBox
                                     x:Name="ForceMemoryCollect"
@@ -1344,9 +921,6 @@
                             <controls3:SettingsCard Header="本地文件扫描渐进式加载 (Progressive Loading)">
                                 <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.localProgressiveLoad, Mode=TwoWay}" />
                             </controls3:SettingsCard>
-                            <controls3:SettingsCard Header="私人 FM 时使用 私人 DJ">
-                                <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.useAiDj, Mode=TwoWay}" />
-                            </controls3:SettingsCard>
                             <controls3:SettingsCard Header="保持屏幕常亮">
                                 <CheckBox
                                     Margin="0,0,-100,0"
@@ -1354,50 +928,15 @@
                                     IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.displayMaintain, Mode=TwoWay}"
                                     Unchecked="DisplayMaintain_OnUnchecked" />
                             </controls3:SettingsCard>
-                            <controls3:SettingsCard Header="开启 UI 音效">
-                                <CheckBox
-                                    x:Name="ControlSoundCheck"
-                                    Margin="0,0,-100,0"
-                                    Checked="ControlSoundChecked"
-                                    IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.uiSound, Mode=TwoWay}"
-                                    Unchecked="ControlSoundUnChecked" />
-                            </controls3:SettingsCard>
                             <controls3:SettingsCard Header="尝试绕过 CheckToken 接口 (可能被检测)">
                                 <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.EnableCheckTokenApi, Mode=TwoWay}" />
                             </controls3:SettingsCard>
-                            <controls3:SettingsCard Header="启用磁贴">
-                                <CheckBox
-                                    x:Name="DisableTile"
-                                    Margin="0,0,-100,0"
-                                    IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.enableTile, Mode=TwoWay}" />
-                            </controls3:SettingsCard>
-                            <controls3:SettingsCard Description="部分系统下可能导致磁贴不显示" Header="启用磁贴背景">
-                                <CheckBox
-                                    x:Name="TileBackgroundAvailability"
-                                    Margin="0,0,-100,0"
-                                    IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.tileBackgroundAvailability, Mode=TwoWay}" />
-                            </controls3:SettingsCard>
-                            <controls3:SettingsCard Description="Windows 10需打开此项才会显示磁贴" Header="磁贴背景缓存至本地">
-                                <CheckBox
-                                    x:Name="SaveTileBackgroundToLocalFolder"
-                                    Margin="0,0,-100,0"
-                                    IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.saveTileBackgroundToLocalFolder, Mode=TwoWay}" />
-                            </controls3:SettingsCard>
-
                             <controls3:SettingsCard Description="对于部分歌曲的歌词更新率更高, 需重启 HyPlayer" Header="使用高精度歌词计时器">
                                 <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.highPreciseLyricTimer, Mode=TwoWay}" />
                             </controls3:SettingsCard>
                             <controls3:SettingsCard Description="可能会导致设置无法打开等严重问题，若出现异常，可通过个人主页右键头像或在首页关闭&#13;开发者不受理受此功能影响的问题" Header="启用旧版主题（需重启应用）">
 
                                 <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.IsOldThemeEnabled, Mode=TwoWay}" />
-                            </controls3:SettingsCard>
-                            <controls3:SettingsCard Header="歌词控件Debug模式">
-                                <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind hyplayer:XamlHelpers.Setting.LyricRendererDebugMode, Mode=TwoWay}" />
-                            </controls3:SettingsCard>
-                            <controls3:SettingsCard Click="ClearTileCache_Click" IsClickEnabled="True">
-                                <controls3:SettingsCard.Header>
-                                    <TextBlock x:Name="ClearTileCache" Text="清除磁贴背景缓存" />
-                                </controls3:SettingsCard.Header>
                             </controls3:SettingsCard>
                             <controls3:SettingsCard Click="RestartBtn_Click" IsClickEnabled="True">
                                 <controls3:SettingsCard.Header>
@@ -1409,12 +948,6 @@
                                         Visibility="Visible" />
                                 </controls3:SettingsCard.Header>
                             </controls3:SettingsCard>
-                            <controls3:SettingsCard Click="BtnXboxReserve_Click" IsClickEnabled="True">
-                                <controls3:SettingsCard.Header>
-                                    <TextBlock x:Name="BtnXboxReserve" Text="Xbox 进后台模式" />
-                                </controls3:SettingsCard.Header>
-                            </controls3:SettingsCard>
-
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>

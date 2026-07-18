@@ -109,16 +109,6 @@
                         </MenuFlyoutItem.Icon>
                     </MenuFlyoutItem>
                     <MenuFlyoutItem
-                        x:Name="BtnMV"
-                        Click="BtnMV_Click"
-                        Style="{StaticResource MenuFlyoutItemRevealStyle}"
-                        Text="视频"
-                        Visibility="{x:Bind local:XamlHelpers.Setting.notClearMode, Mode=OneWay}">
-                        <MenuFlyoutItem.Icon>
-                            <FontIcon FontFamily="{StaticResource SymbolThemeFontFamily}" Glyph="&#xE173;" />
-                        </MenuFlyoutItem.Icon>
-                    </MenuFlyoutItem>
-                    <MenuFlyoutItem
                         x:Name="FlyoutCollection"
                         Click="FlyoutCollection_Click"
                         Style="{StaticResource MenuFlyoutItemRevealStyle}"

@@ -1,7 +1,6 @@
 #region
 
 using HyPlayer.Classes;
-using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.DjChannel;
@@ -215,45 +214,4 @@ public sealed partial class RadioPage : Page
         await _playlist.AppendRadioListAsync(Radio.Id, asc);
     }
 
-    private async void ButtonDownloadAll_OnClick(object sender, RoutedEventArgs e)
-    {
-        var result = new List<NCSong>();
-        bool? hasMore = true;
-        var page = 0;
-        while (hasMore is true)
-        {
-            var json = await SimpleCacher.GetOrCreateCacheAsync(CacheType.RadioPrograms, Radio.Id + "_" + page + asc,
-                        async () =>
-                        {
-                            var rest = await _api.RequestAsync(NeteaseApis.DjChannelProgramsApi,
-                                new DjChannelProgramsRequest()
-                                {
-                                    RadioId = Radio.Id,
-                                    Limit = 100,
-                                    Offset = page * 100,
-                                    Asc = asc
-                                }, _cancellationToken);
-                            if (rest.IsError)
-                            {
-                                _notification.ShowMessage("加载电台节目错误", rest.Error?.Message ?? "未知错误");
-                                return null;
-                            }
-
-                            return rest.Value;
-                        });
-            hasMore = json?.Data?.More is true;
-            foreach (var jToken in json?.Data?.Programs ?? [])
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                var song = jToken.MapToNCFmItem();
-                song.Order = i++;
-                song.TrackId = i;
-                result.Add(song);
-            }
-
-            page++;
-        }
-
-        DownloadManager.AddDownload(result);
-    }
 }

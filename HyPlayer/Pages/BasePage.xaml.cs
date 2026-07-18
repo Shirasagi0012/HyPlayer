@@ -18,14 +18,12 @@ using HyPlayer.Services.Playback.Messages;
 using HyPlayer.UWP.Chopin;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using Microsoft.UI.Xaml.Controls;
-using QRCoder;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Windows.Security.ExchangeActiveSyncProvisioning;
-using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
@@ -34,7 +32,6 @@ using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Input;
 using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Imaging;
 using Windows.UI.Xaml.Navigation;
 using WinRT;
 using NavigationView = Microsoft.UI.Xaml.Controls.NavigationView;
@@ -60,7 +57,6 @@ public sealed partial class BasePage : Page
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
     private readonly IAuthService _auth = Ioc.Default.GetRequiredService<IAuthService>();
 
-    private string nowqrkey;
     private readonly IPlaybackControlService _playback;
     private readonly PlaybackStateService _state;
     private readonly AudioGraphPlayer _player;
@@ -507,11 +503,6 @@ public sealed partial class BasePage : Page
                     _ = new CreateSonglistDialog().ShowAsync();
                     break;
                 }
-            case "PersonalFM":
-                {
-                    PersonalFM.InitPersonalFM();
-                    break;
-                }
             case "HeartBeat":
                 Api.EnterIntelligencePlay().SafeFireAndForget();
                 break;
@@ -526,113 +517,6 @@ public sealed partial class BasePage : Page
     private void TextBoxPassword_OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == VirtualKey.Enter) ButtonLogin_OnClick(null, null);
-    }
-
-    private void Pivot_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if ((sender?.As<Pivot>()).SelectedIndex == 1)
-            LoadQr(null, null);
-        else
-            InfoBarLoginHint.Title = "登录代表你同意相关条款";
-    }
-
-    private async void LoadQr(object sender, TappedRoutedEventArgs tappedRoutedEventArgs)
-    {
-        try
-        {
-            // 保持与原逻辑一致：不显式声明 Key 的泛型类型，避免在 UI 层引入额外类型依赖
-            var key = await _api.RequestAsync(NeteaseApis.LoginQrCodeUnikeyApi, new LoginQrCodeUnikeyRequest());
-            if (key.IsError)
-            {
-                _notification.ShowMessage("获取UniKey失败", key.Error.Message);
-                return;
-            }
-            await ReFreshQr(key.Value.Unikey);
-            nowqrkey = key.Value.Unikey;
-            while (!_auth.IsLoggedIn && nowqrkey == key.Value.Unikey)
-            {
-                var res = await _api.RequestAsync(NeteaseApis.LoginQrCodeCheckApi,
-                                                           new LoginQrCodeCheckRequest() { Unikey = key.Value.Unikey });
-                if (res.Value.Code == 800)
-                {
-                    key = await _api.RequestAsync(NeteaseApis.LoginQrCodeUnikeyApi, new LoginQrCodeUnikeyRequest());
-                    if (key.IsError)
-                    {
-                        _notification.ShowMessage("获取UniKey失败", key.Error.Message);
-                        return;
-                    }
-                    await ReFreshQr(key.Value.Unikey);
-                }
-                else if (res.Value.Code == 801)
-                {
-                    if (!InfoBarLoginHint.IsOpen)
-                    {
-                        InfoBarLoginHint.IsOpen = true;
-                    }
-
-                    InfoBarLoginHint.Title = "请扫描上方二维码登录";
-                }
-                else if (res.Value.Code == 803)
-                {
-                    if (!InfoBarLoginHint.IsOpen)
-                    {
-                        InfoBarLoginHint.IsOpen = true;
-                    }
-
-                    InfoBarLoginHint.Title = "登录成功";
-                    DialogLogin.PrimaryButtonText = "登录成功";
-                    await SimpleCacher.ClearCacheAsync(CacheType.Login);
-                    await LoginDone();
-                    break;
-                }
-                else if (res.Value.Code == 802)
-                {
-                    if (!InfoBarLoginHint.IsOpen)
-                    {
-                        InfoBarLoginHint.IsOpen = true;
-                    }
-
-                    InfoBarLoginHint.Title = "请在手机上授权登录";
-                }
-                await Task.Delay(2000);
-            }
-
-        }
-        catch (Exception e)
-        {
-            _notification.ShowMessage("加载二维码时发生错误", e.Message);
-        }
-    }
-
-    private async Task ReFreshQr(string key)
-    {
-        var QrUri = new Uri("https://music.163.com/login?codekey=" + key);
-        var img = new BitmapImage();
-
-        var qrGenerator = new QRCodeGenerator();
-        var qrData = qrGenerator.CreateQrCode(QrUri.ToString(), QRCodeGenerator.ECCLevel.M);
-        var qrCode = new BitmapByteQRCode(qrData);
-        var qrImage = qrCode.GetGraphic(20);
-        using (var stream = new InMemoryRandomAccessStream())
-        {
-            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
-            {
-                writer.WriteBytes(qrImage);
-                await writer.StoreAsync();
-            }
-
-
-            await img.SetSourceAsync(stream);
-            QrContainer.Source = img;
-        }
-
-        InfoBarLoginHint.Title = "请扫描上方二维码登录";
-    }
-
-    private void ThirdPartyLogin_Click(object sender, RoutedEventArgs e)
-    {
-        DialogLogin.Hide();
-        BaseFrame.Navigate(typeof(ThirdPartyLogin), (sender?.As<Button>()).Tag.ToString());
     }
 
     private void NavigationViewItem_Tapped(object sender, TappedRoutedEventArgs tappedRoutedEventArgs)

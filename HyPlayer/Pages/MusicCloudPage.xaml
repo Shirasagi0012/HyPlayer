@@ -14,13 +14,6 @@
         </Grid.RowDefinitions>
         <controls:DockPanel LastChildFill="True">
             <Button
-                x:Name="BtnUpload"
-                Margin="0,-5,30,0"
-                HorizontalAlignment="Right"
-                controls:DockPanel.Dock="Right"
-                Click="BtnUpload_Click"
-                Content="上传本地" />
-            <Button
                 x:Name="BtnRefresh"
                 Margin="0,-5,30,0"
                 HorizontalAlignment="Right"

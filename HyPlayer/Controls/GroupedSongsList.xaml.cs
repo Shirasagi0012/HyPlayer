@@ -158,13 +158,8 @@ public sealed partial class GroupedSongsList : UserControl
 
     private void FlyoutItemDownload_Click(object sender, RoutedEventArgs e)
     {
-        ViewModel.DownloadSongs(GetSelectedSongs());
-    }
-
-    private void BtnMV_Click(object sender, RoutedEventArgs e)
-    {
         if (TryGetSelectedSong(out var selectedSong))
-            ViewModel.OpenMv(selectedSong);
+            ViewModel.DownloadSong(selectedSong);
     }
 
     private async void FlyoutCollection_Click(object sender, RoutedEventArgs e)

@@ -12,7 +12,6 @@
 
                 <ResourceDictionary Source="/Resources/Acrylic.xaml" />
                 <ResourceDictionary Source="/Resources/Theme.xaml" />
-                <ResourceDictionary Source="/Resources/UnsupportedFontIcon.xaml" />
                 <ResourceDictionary Source="/Classes/ConvertersDictionary.xaml" />
                 <ResourceDictionary Source="/Resources/ListView.xaml" />
                 <ResourceDictionary Source="/Resources/NavigationView.xaml" />

@@ -129,17 +129,11 @@ public sealed partial class Search : Page
                 case "1002":
                     await LoadUserResult();
                     break;
-                case "1004":
-                    await LoadMVResult();
-                    break;
                 case "1006":
                     await LoadLyricResult();
                     break;
                 case "1009":
                     await LoadRadioResult();
-                    break;
-                case "1014":
-                    await LoadMlogResult();
                     break;
             }
         }
@@ -460,105 +454,6 @@ public sealed partial class Search : Page
     }
 
 
-
-    private async Task LoadMVResult()
-    {
-        var json = await _api.RequestAsync
-        <SearchMVResponse,
-            SearchRequest, SearchResponse, ErrorResultBase, SearchActualRequest>(NeteaseApis.SearchApi,
-            new SearchRequest()
-            {
-                Keyword = searchText,
-                Type = NeteaseResourceType.MV,
-                Limit = 30,
-                Offset = page * 30
-            }, _cancellationToken);
-        var i = 0;
-        if (json.IsError)
-        {
-            _notification.ShowMessage("搜索 MV 时出错", json.Error.Message);
-            return;
-        }
-
-        if (json.Value?.Result?.Count is null or 0)
-        {
-            TBNoRes.Visibility = Visibility.Visible;
-            return;
-        }
-
-        foreach (var item in json.Value.Result?.Items ?? [])
-        {
-            SearchResultContainer.ListItems.Add(
-                new SimpleListItem
-                {
-                    Title = item.Name,
-                    LineOne = item.ArtistName,
-                    LineTwo = item.Description,
-                    LineThree = string.Join(" / ", item.TransNames),
-                    ResourceId = "ml" + item.Id,
-                    CoverLink = item.Cover.ToString(),
-                    Order = i++
-                });
-            if (json.Value.Result?.Count >= (page + 1) * 30)
-                HasNextPage = true;
-            else
-                HasNextPage = false;
-            if (page > 0)
-                HasPreviousPage = true;
-            else
-                HasPreviousPage = false;
-        }
-    }
-
-    private async Task LoadMlogResult()
-    {
-        var json = await _api.RequestAsync
-        <SearchVideoResponse,
-            SearchRequest, SearchResponse, ErrorResultBase, SearchActualRequest>(NeteaseApis.SearchApi,
-            new SearchRequest()
-            {
-                Keyword = searchText,
-                Type = NeteaseResourceType.Video,
-                Limit = 30,
-                Offset = page * 30
-            }, _cancellationToken);
-        var i = 0;
-        if (json.IsError)
-        {
-            _notification.ShowMessage("搜索 Mlog 时出错", json.Error.Message);
-            return;
-        }
-
-        if (json.Value?.Result?.Count is null or 0)
-        {
-            TBNoRes.Visibility = Visibility.Visible;
-            return;
-        }
-
-        foreach (var item in json.Value.Result?.Items ?? [])
-        {
-            _cancellationToken.ThrowIfCancellationRequested();
-            SearchResultContainer.ListItems.Add(
-                new SimpleListItem
-                {
-                    Title = item.Title,
-                    LineOne = string.Join(" / ", item.Artists?.Select(t => t.UserName) ?? []),
-                    LineTwo = null,
-                    LineThree = null,
-                    ResourceId = "ml" + item.Id,
-                    CoverLink = item.CoverUrl,
-                    Order = i++
-                });
-            if (json.Value.Result?.Count >= (page + 1) * 30)
-                HasNextPage = true;
-            else
-                HasNextPage = false;
-            if (page > 0)
-                HasPreviousPage = true;
-            else
-                HasPreviousPage = false;
-        }
-    }
 
     private async Task LoadLyricResult()
     {

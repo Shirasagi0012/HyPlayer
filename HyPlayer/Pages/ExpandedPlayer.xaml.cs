@@ -20,7 +20,6 @@ using HyPlayer.LyricRenderer.Abstraction.Render;
 using HyPlayer.LyricRenderer.LyricLineRenderers;
 using HyPlayer.LyricRenderer.RollingCalculators;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
-using HyPlayer.UWP.Chopin.Utils;
 using HyPlayer.ViewModels;
 using Impressionist.Abstractions;
 using Impressionist.Implementations;
@@ -107,8 +106,6 @@ public sealed partial class ExpandedPlayer : Page
     private float _randomValue = -1;
     private float _lyricRenderXOffset;
     private float _lyricRenderYOffset;
-    private readonly Color _darkSpectrumColor = Color.FromArgb(32, 0, 0, 0);
-    private readonly Color _lightSpectrumColor = Color.FromArgb(32, 255, 255, 255);
     public List<SongLyric> _lyricList = [];
     private readonly LyricRenderView _lyricBox = new();
     private Setting _settings => ViewModel.Settings;
@@ -152,21 +149,12 @@ public sealed partial class ExpandedPlayer : Page
         _lyricBox.Context.LyricWidthRatio = _settings.lyricRenderWidthRatio / 100f;
         _lyricBox.Context.LyricPaddingTopRatio = _settings.lyricPaddingTopRatio / 100f;
         _lyricBox.Context.CurrentLyricTime = 0;
-        _lyricBox.Context.Debug = _settings.LyricRendererDebugMode;
-        _lyricBox.Context.Effects.Blur = _settings.lyricRenderBlur;
-        _lyricBox.Context.Effects.CacheRenderTarget = _settings.lyricCacheRenderTarget;
-        _lyricBox.Context.LineRollingEaseCalculator = _settings.LineRollingCalculator switch
-        {
-            RollingCalculator.SinRollingCalculator => new SinRollingCalculator(),
-            RollingCalculator.LyricifyRollingCalculator => new LyricifyRollingCalculator(),
-            RollingCalculator.SyncRollingCalculator => new SyncRollingCalculator(),
-            RollingCalculator.CircleEaseRollingCalculator => new CircleEaseRollingCalculator(),
-            _ => new ElasticEaseRollingCalculator()
-        };
-        _lyricBox.Context.Effects.ScaleWhenFocusing = _settings.lyricRenderScaleWhenFocusing;
-        _lyricBox.Context.Effects.FocusHighlighting = _settings.lyricRenderFocusHighlighting;
-        _lyricBox.Context.Effects.TransliterationScanning = _settings.lyricRenderTransliterationScanning;
-        _lyricBox.Context.Effects.SimpleLineScanning = _settings.lyricRenderSimpleLineScanning;
+        _lyricBox.Context.Effects.Blur = false;
+        _lyricBox.Context.Effects.CacheRenderTarget = false;
+        _lyricBox.Context.Effects.ScaleWhenFocusing = false;
+        _lyricBox.Context.Effects.FocusHighlighting = false;
+        _lyricBox.Context.Effects.TransliterationScanning = true;
+        _lyricBox.Context.Effects.SimpleLineScanning = false;
         _lyricBox.Context.PreferTypography.Font = _settings.lyricFontFamily;
         _lyricBox.Context.LineSpacing = _settings.lyricLineSpacing;
     }
@@ -990,11 +978,6 @@ public sealed partial class ExpandedPlayer : Page
         NowPlaybackSpeed = "x1";
     }
 
-    private void BtnCopyLyricClicked(object sender, RoutedEventArgs e)
-    {
-        _ = new LyricShareDialog { Lyrics = _state.LyricInfo.Lyrics }.ShowAsync();
-    }
-
     private async void BtnToggleTinyModeClick(object sender, RoutedEventArgs e)
     {
         if (expandedPlayerWindow is null) //判断窗口状态
@@ -1030,16 +1013,6 @@ public sealed partial class ExpandedPlayer : Page
     {
         BtnToggleTinyMode.IsChecked = false;
         expandedPlayerWindow?.Closed -= ExpandedPlayerClosed;
-    }
-
-    private void SetABStartPointButton_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.ABStartPoint = _player.PrimaryAudioInputNode.Position;
-    }
-
-    private void SetABEndPointButton_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.ABEndPoint = _player.PrimaryAudioInputNode.Position;
     }
 
     private void Page_Loaded(object sender, RoutedEventArgs e)
@@ -1455,10 +1428,6 @@ public sealed partial class ExpandedPlayer : Page
         {
             session.DrawImage(_shaderEffect);
         }
-        if (_settings.EnableFFT)
-        {
-            DrawAudioFFTGraph(sender, session);
-        }
         if(_windowMode == ExpandedWindowMode.CoverOnly) return;
         using var lyricCommand = new CanvasCommandList(session);
         using var lyricSession = lyricCommand.CreateDrawingSession();
@@ -1466,28 +1435,6 @@ public sealed partial class ExpandedPlayer : Page
         session.DrawImage(lyricCommand, _lyricRenderXOffset, _lyricRenderYOffset);
     }
 
-
-    private void DrawAudioFFTGraph(Microsoft.Graphics.Canvas.UI.Xaml.ICanvasAnimatedControl sender, CanvasDrawingSession session)
-    {
-        var fftTrans = _player.FFTProcessor;
-        float width = (float)sender.Size.Width;
-        float height = (float)sender.Size.Height / 2;
-        float remainHeight = (float)sender.Size.Height - height;
-        float barWidth = width / FFTProcessor.DisplayBandCount;
-        float scaleFactor = height / 80.0f; // 根据分贝值调整高度缩放
-        var spectrumColor = _uiState.BrushManagement.IsBright ? _darkSpectrumColor : _lightSpectrumColor;
-        for (int i = 0; i < FFTProcessor.DisplayBandCount; i++)
-        {
-            float barHeight = Math.Clamp(fftTrans.DisplayData[i] * scaleFactor, 0, height - 1);
-            // 使用渐变色会更好看，这里为了性能演示用纯色
-            session.FillRectangle(
-                i * barWidth,
-                remainHeight + height - barHeight,
-                barWidth, // -1 留出间隔
-                barHeight,
-                spectrumColor);
-        }
-    }
 
     private void LeftPanel_Tapped(object sender, TappedRoutedEventArgs e)
     {

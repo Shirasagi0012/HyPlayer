@@ -84,9 +84,5 @@ namespace HyPlayer.Classes
         /// </summary>
         public const string Lyric = "lr";
 
-        /// <summary>
-        /// 私人 FM
-        /// </summary>
-        public const string PersonalFm = "fm";
     }
 }

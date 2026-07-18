@@ -56,7 +56,6 @@ public partial class PlayBarViewModel : ObservableRecipient
         ActiveStrategyId = _state.ActiveStrategyId;
         LyricIndex = _state.LyricIndex;
         LyricInfo = _state.LyricInfo;
-        IsInFm = _state.IsInFm;
         QualityTag = _state.QualityTag;
 
         // Activate messenger registrations
@@ -88,9 +87,6 @@ public partial class PlayBarViewModel : ObservableRecipient
 
     [ObservableProperty]
     public partial HyLyricInfo LyricInfo { get; set; } = new();
-
-    [ObservableProperty]
-    public partial bool IsInFm { get; set; }
 
     [ObservableProperty]
     public partial string QualityTag { get; set; } = string.Empty;
@@ -138,19 +134,11 @@ public partial class PlayBarViewModel : ObservableRecipient
     }
 
     [RelayCommand]
-    private async Task MovePreviousAsync()
-    {
-        if (_state.IsInFm)
-            PersonalFM.ExitFm();
-        else
-            await _playlist.MovePreviousAsync();
-    }
+    private async Task MovePreviousAsync() => await _playlist.MovePreviousAsync();
 
     [RelayCommand]
     private void ChangePlayMode()
     {
-        if (_state.IsInFm) return;
-
         var nextStrategy = ActiveStrategyId switch
         {
             "seq" => "shn",
@@ -217,7 +205,6 @@ public partial class PlayBarViewModel : ObservableRecipient
                 vm.NowPlayingItem = m.Item;
                 vm.Duration = TimeSpan.FromMilliseconds(m.Item?.LengthInMilliseconds ?? 0);
                 vm.QualityTag = vm._state.QualityTag;
-                vm.IsInFm = vm._state.IsInFm;
                 vm.ActiveStrategyId = vm._state.ActiveStrategyId;
             });
         });
@@ -379,7 +366,6 @@ public partial class PlayBarViewModel : ObservableRecipient
         ActiveStrategyId = _state.ActiveStrategyId;
         LyricIndex = _state.LyricIndex;
         LyricInfo = _state.LyricInfo;
-        IsInFm = _state.IsInFm;
         QualityTag = _state.QualityTag;
     }
 

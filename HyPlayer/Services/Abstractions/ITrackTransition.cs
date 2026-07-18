@@ -37,14 +37,7 @@ public class TrackTransitionContext
 
 /// <summary>
 /// 曲目过渡策略，决定"怎么从当前曲目过渡到下一曲目"
-/// <para>
-/// 每种过渡用三字母 Id 标识：
-/// <list type="bullet">
-///   <item><c>dir</c> — 直接切歌，无过渡效果</item>
-///   <item><c>xfd</c> — 交叉淡入淡出（Cross-Fade）</item>
-///   <item><c>gap</c> — 无缝衔接（Gapless，预留）</item>
-/// </list>
-/// </para>
+/// 当前仅使用 <c>dir</c> 直接切歌策略。
 /// </summary>
 public interface ITrackTransition
 {

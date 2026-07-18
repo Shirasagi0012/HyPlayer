@@ -108,10 +108,9 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         {
             await _player.InitializePlayer(new AudioGraphAudioSetting
             {
-                DefaultDeviceId = _setting.AudioRenderDevice,
+                DefaultDeviceId = string.Empty,
                 OutputVolume = _setting.Volume / 100d,
-                AutoFallback = true,
-                EnableFFTProcessing = _setting.EnableFFT
+                AutoFallback = true
             });
         }
 
@@ -250,12 +249,11 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
             var playbackSource = new AudioGraphPlaybackSource(mediaSource);
             item.PlayItem.AudioGraphPlaybackSource = playbackSource;
 
-            var targetVolume = _setting.EnableAudioGain ? (item.Volume ?? 1d) : 1d;
             var options = new PlaybackOptions
             {
                 SetAsPrimarySource = setAsPrimary,
                 AutoPlay = autoPlay,
-                Volume = targetVolume
+                Volume = 1d
             };
 
             await _player.ConnectPlaybackSourceAsync(playbackSource, options);
@@ -264,14 +262,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         {
             // 加载被取消，静默忽略
         }
-    }
-
-    /// <inheritdoc />
-    public void CheckABTimeRemaining(TimeSpan position)
-    {
-        if (position >= _setting.ABEndPoint && _setting.ABEndPoint != TimeSpan.Zero &&
-            _setting.ABEndPoint > _setting.ABStartPoint)
-            _taskRunner.Forget(SeekAsync(_setting.ABStartPoint), "seek to AB repeat start");
     }
 
     #endregion
@@ -314,10 +304,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         if (item is null) return;
 
         WeakReferenceMessenger.Default.Send(new TrackEndedMessage(item!));
-        if (!_state.IsInFm)
-        {
-            _taskRunner.Forget(HandleTrackEndedSafeAsync(), "handle track ended");
-        }
+        _taskRunner.Forget(HandleTrackEndedSafeAsync(), "handle track ended");
     }
 
     /// <summary>
@@ -355,11 +342,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     {
         try
         {
-            if (_state.NowPlayingItem is not null)
-            {
-                await _playbackNotification.ScrobbleAsync(_state.NowPlayingItem);
-            }
-
             var playlistService = GetPlaylistService();
             if (playlistService is not null)
                 await playlistService.OnTrackEndedAsync();

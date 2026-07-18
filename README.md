@@ -100,7 +100,6 @@ CheckNetIsolation LoopbackExempt -a -n="48848aaaaaaccd.hyplayer_fkcggvf9kbkw0"
 * Windows Community Toolkit [CommunityToolkit/WindowsCommunityToolkit](https://github.com/CommunityToolkit/WindowsCommunityToolkit) (MIT Licence)
 * TagLibSharp [mono/taglib-sharp](https://github.com/mono/taglib-sharp) (LGPL)
 * LyricParser [HyPlayer/LrcParser](https://github.com/HyPlayer/LyricParser) (MIT License)
-* LiteFM [Storyteller-Studios/LiteFM](https://github.com/Storyteller-Studios/LiteFM) ([MIT Licence](https://github.com/Storyteller-Studios/LiteFM/blob/main/LICENSE))
 * Impressionist [Storyteller-Studios/Impressionist](https://github.com/Storyteller-Studios/Impressionist) ([MIT License](https://github.com/Storyteller-Studios/Impressionist/blob/master/LICENSE))
 * StoryTeller-Studios Isolation [StoryTeller-Studios/Isolation](https://github.com/Storyteller-Studios/Isolation) ([MIT License](https://github.com/Storyteller-Studios/Isolation/blob/main/LICENSE))
 * ALRC [kengwang/ALRC](https://github.com/kengwang/ALRC) (Creative Commons Zero v1.0 Universal)

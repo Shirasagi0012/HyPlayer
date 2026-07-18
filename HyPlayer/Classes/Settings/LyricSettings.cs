@@ -105,27 +105,6 @@ namespace HyPlayer.Classes.Settings
         }
 
         /// <summary>
-        /// Whether lyric drop shadow is enabled.
-        /// </summary>
-        public bool lyricDropshadow
-        {
-            get => GetSettings(nameof(lyricDropshadow), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(lyricDropshadow)] = value;
-        }
-
-        /// <summary>
-        /// Whether lyric render target caching is enabled.
-        /// </summary>
-        public bool lyricCacheRenderTarget
-        {
-            get => GetSettings(nameof(lyricCacheRenderTarget), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricCacheRenderTarget)] = value;
-            }
-        }
-
-        /// <summary>
         /// Lyric scale size.
         /// </summary>
         public int lyricScaleSize
@@ -198,30 +177,6 @@ namespace HyPlayer.Classes.Settings
         }
 
         /// <summary>
-        /// Lyric fading ratio.
-        /// </summary>
-        public int lyricFadingRatio
-        {
-            get => GetSettings(nameof(lyricFadingRatio), 5);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricFadingRatio)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether hot lyric starts on startup.
-        /// </summary>
-        public bool hotlyricOnStartup
-        {
-            get => GetSettings(nameof(hotlyricOnStartup), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(hotlyricOnStartup)] = value;
-            }
-        }
-
-        /// <summary>
         /// Whether AMLL TTML database is enabled.
         /// </summary>
         public bool enableAmllTtmlDb
@@ -246,18 +201,6 @@ namespace HyPlayer.Classes.Settings
         }
 
         /// <summary>
-        /// Whether lyric render focus highlighting is enabled.
-        /// </summary>
-        public bool lyricRenderFocusHighlighting
-        {
-            get => GetSettings(nameof(lyricRenderFocusHighlighting), true);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricRenderFocusHighlighting)] = value;
-            }
-        }
-
-        /// <summary>
         /// Lyric render width ratio.
         /// </summary>
         public int lyricRenderWidthRatio
@@ -266,102 +209,6 @@ namespace HyPlayer.Classes.Settings
             set
             {
                 ApplicationData.Current.LocalSettings.Values[nameof(lyricRenderWidthRatio)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether lyric render transliteration scanning is enabled.
-        /// </summary>
-        public bool lyricRenderTransliterationScanning
-        {
-            get => GetSettings(nameof(lyricRenderTransliterationScanning), true);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricRenderTransliterationScanning)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether lyric render simple line scanning is enabled.
-        /// </summary>
-        public bool lyricRenderSimpleLineScanning
-        {
-            get => GetSettings(nameof(lyricRenderSimpleLineScanning), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricRenderSimpleLineScanning)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether lyric render scale when focusing is enabled.
-        /// </summary>
-        public bool lyricRenderScaleWhenFocusing
-        {
-            get => GetSettings(nameof(lyricRenderScaleWhenFocusing), true);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricRenderScaleWhenFocusing)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether lyric render blur is enabled.
-        /// </summary>
-        public bool lyricRenderBlur
-        {
-            get => GetSettings(nameof(lyricRenderBlur), true);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricRenderBlur)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether lyric render fade is enabled.
-        /// </summary>
-        public bool lyricRenderFade
-        {
-            get => GetSettings(nameof(lyricRenderFade), true);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricRenderFade)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Line rolling calculator type.
-        /// </summary>
-        public RollingCalculator LineRollingCalculator
-        {
-            get => GetSettings(nameof(LineRollingCalculator), RollingCalculator.ElasticEaseRollingCalculator);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(LineRollingCalculator)] = (int)value;
-            }
-        }
-
-        /// <summary>
-        /// Whether lyric renderer debug mode is enabled.
-        /// </summary>
-        public bool LyricRendererDebugMode
-        {
-            get => GetSettings(nameof(LyricRendererDebugMode), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(LyricRendererDebugMode)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Lyric renderer FPS.
-        /// </summary>
-        public int LyricRendererFPS
-        {
-            get => GetSettings(nameof(LyricRendererFPS), 60);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(LyricRendererFPS)] = value;
             }
         }
 

@@ -23,13 +23,6 @@
                 x:Name="OpenDownloadFolder"
                 Click="OpenDownloadFolder_Click"
                 Content="打开下载目标文件夹" />
-            <Button Click="PauseAllBtn_Click" Content="暂停全部" />
-            <Button Click="Resume_All" Content="继续全部" />
-            <Button
-                Click="Button_CleanAll_Click"
-                Content="删除全部"
-                Foreground="OrangeRed" />
-
         </StackPanel>
         <ListView Grid.Row="1" ItemsSource="{x:Bind hyPlayControl:DownloadManager.DownloadLists}">
             <ListView.Resources>
@@ -57,8 +50,6 @@
                                 <!--  Progress  -->
                                 <ColumnDefinition Width="*" />
 
-                                <!--  Action Button  -->
-                                <ColumnDefinition Width="160" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
                                 <RowDefinition />
@@ -100,30 +91,11 @@
                                 Grid.Row="1"
                                 Grid.Column="2"
                                 ShowError="{x:Bind HasError, Mode=OneWay}"
-                                ShowPaused="{x:Bind HasPaused, Mode=OneWay}"
                                 Value="{x:Bind Progress, Mode=OneWay}" />
                             <TextBlock
                                 Grid.Row="2"
                                 Grid.Column="2"
                                 Text="{x:Bind Message, Mode=OneWay}" />
-                            <Grid
-                                Grid.Row="0"
-                                Grid.RowSpan="3"
-                                Grid.Column="3">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition />
-                                    <ColumnDefinition />
-                                </Grid.ColumnDefinitions>
-                                <Button
-                                    Grid.Column="0"
-                                    Click="PauseBtn_Click"
-                                    Content="{x:Bind HasPaused, Mode=OneWay, Converter={StaticResource PausedToStringConverter}}" />
-                                <Button
-                                    Grid.Column="1"
-                                    Click="RemoveBtn_Click"
-                                    Content="删除"
-                                    Foreground="OrangeRed" />
-                            </Grid>
                         </Grid>
                     </Border>
                 </DataTemplate>

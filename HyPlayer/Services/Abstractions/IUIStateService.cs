@@ -21,7 +21,6 @@ public interface IUIStateService
     object? BarPlayBar { get; set; }
     object? PageBase { get; set; }
     object? GlobalTip { get; set; }
-    object? XboxGameBarWidget { get; set; }
     KawazuConverter? KawazuConv { get; set; }
 
     // UI state

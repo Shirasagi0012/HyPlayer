@@ -1,16 +1,9 @@
-using CommunityToolkit.Mvvm.DependencyInjection;
-using CommunityToolkit.Mvvm.Messaging;
-using HyPlayer.Services.Abstractions;
-using HyPlayer.Services.Playback;
-using HyPlayer.Services.Playback.Messages;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
-using System;
 using Windows.Storage;
 
 namespace HyPlayer.Classes.Settings
 {
     /// <summary>
-    /// Settings related to audio playback, caching, and audio device configuration.
+    /// Settings related to basic audio playback and caching.
     /// </summary>
     public partial class PlaybackSettings : SettingsBase
     {
@@ -42,143 +35,6 @@ namespace HyPlayer.Classes.Settings
             set
             {
                 ApplicationData.Current.LocalSettings.Values[nameof(audioRate)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether crossfade between tracks is enabled.
-        /// </summary>
-        public bool CrossFade
-        {
-            get => GetSettings(nameof(CrossFade), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values["CrossFade"] = value;
-                Ioc.Default.GetService<IPlaylistService>()?.SetTransition(value ? "xfd" : "dir");
-            }
-        }
-
-        /// <summary>
-        /// Duration of crossfade in seconds.
-        /// </summary>
-        public double CrossFadeTime
-        {
-            get => GetSettings(nameof(CrossFadeTime), 3d);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(CrossFadeTime)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether per-track audio gain normalization is enabled.
-        /// </summary>
-        public bool EnableAudioGain
-        {
-            get => GetSettings(nameof(EnableAudioGain), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(EnableAudioGain)] = value;
-                var player = Ioc.Default.GetService<AudioGraphPlayer>();
-                var _state = Ioc.Default.GetService<PlaybackStateService>();
-                if (player?.PrimaryPlaybackSource != null)
-                {
-                    if (value)
-                    {
-                        player.SetPlaybackSourceOutputVolume(_state?.NowPlayingItem?.Volume ?? 1, player.PrimaryPlaybackSource);
-                    }
-                    else player.SetPlaybackSourceOutputVolume(1, player.PrimaryPlaybackSource);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Whether A-B repeat mode is active.
-        /// </summary>
-        public bool ABRepeatStatus
-        {
-            get => _abRepeatStatus;
-            set
-            {
-                _abRepeatStatus = value;
-                if (value)
-                {
-                    WeakReferenceMessenger.Default.Register<PlaybackSettings, PositionTickMessage>(this, (_, m) =>
-                    {
-                        var _control = Ioc.Default.GetRequiredService<IPlaybackControlService>();
-                        _control.CheckABTimeRemaining(m.Position);
-                    });
-                }
-                else
-                {
-                    WeakReferenceMessenger.Default.Unregister<PositionTickMessage>(this);
-                }
-            }
-        }
-
-        private static bool _abRepeatStatus = false;
-
-        /// <summary>
-        /// A-B repeat start point.
-        /// </summary>
-        public TimeSpan ABStartPoint
-        {
-            get => _abStartPoint;
-            set
-            {
-                _abStartPoint = value;
-            }
-        }
-
-        public string ABStartPointFriendlyValue
-        {
-            get
-            {
-                if (_abStartPoint.Hours == 0)
-                {
-                    if (_abStartPoint.Minutes < 10)
-                        return _abStartPoint.ToString(@"m\:ss") ?? string.Empty;
-                    else
-                        return _abStartPoint.ToString(@"mm\:ss") ?? string.Empty;
-                }
-                else
-                {
-                    return _abStartPoint.ToString(@"hh\:mm\:ss") ?? string.Empty;
-                }
-            }
-        }
-
-        private TimeSpan _abStartPoint = TimeSpan.Zero;
-
-        /// <summary>
-        /// A-B repeat end point.
-        /// </summary>
-        public TimeSpan ABEndPoint
-        {
-            get => _abEndPoint;
-            set
-            {
-                _abEndPoint = value;
-            }
-        }
-
-        private TimeSpan _abEndPoint = TimeSpan.Zero;
-
-        public string ABEndPointFriendlyValue
-        {
-            get
-            {
-                if (_abEndPoint.Hours == 0)
-                {
-                    if (_abEndPoint.Minutes < 10)
-                        return _abStartPoint.ToString(@"m\:ss") ?? string.Empty;
-                    else
-                        return _abStartPoint.ToString(@"mm\:ss") ?? string.Empty;
-                }
-                else
-                {
-                    return _abStartPoint.ToString(@"hh\:mm\:ss") ?? string.Empty;
-                }
             }
         }
 
@@ -217,34 +73,7 @@ namespace HyPlayer.Classes.Settings
         }
 
         /// <summary>
-        /// Audio render device identifier.
-        /// </summary>
-        public string AudioRenderDevice
-        {
-            get => GetSettings("AudioRenderDeviceID", "");
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values["AudioRenderDeviceID"] = value;
-                _ = Ioc.Default.GetRequiredService<IPlaybackControlService>().InitializeAsync();
-            }
-        }
-
-        /// <summary>
-        /// Whether FFT audio processing is enabled.
-        /// </summary>
-        public bool EnableFFT
-        {
-            get => GetSettings(nameof(EnableFFT), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(EnableFFT)] = value;
-                var player = Ioc.Default.GetService<AudioGraphPlayer>();
-                player?.EnableFFTProcessing = value;
-            }
-        }
-
-        /// <summary>
-        /// Current playback strategy identifier (seq/sgl/shn/pfm/ltg).
+        /// Current playback strategy identifier (seq/sgl/shn).
         /// </summary>
         public string ActiveStrategyId
         {
@@ -254,10 +83,5 @@ namespace HyPlayer.Classes.Settings
                 ApplicationData.Current.LocalSettings.Values[nameof(ActiveStrategyId)] = value;
             }
         }
-
-        // TODO(settings-applier): PlaybackSettings still applies several playback side effects directly
-        // (CrossFade, EnableAudioGain, ABRepeatStatus, AudioRenderDevice, EnableFFT).
-        // Keep the current behavior for compatibility; migrate these setters behind a dedicated
-        // PlaybackSettingsApplier in a separate high-risk pass so import/reset settings can be made side-effect safe.
     }
 }

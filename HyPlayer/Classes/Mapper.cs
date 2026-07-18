@@ -54,17 +54,6 @@ public static class Mapper
         };
     }
 
-    public static NCMlog MapToNcMlog(this ArtistVideoResponse.ArtistVideoResponseData.ArtistVideoResponseDataRecord.ArtistVideoResponseResource.ArtistVideoResponseBaseData mlog)
-    {
-        return new NCMlog
-        {
-            Cover = mlog.CoverUrl,
-            Id = mlog.Id,
-            Title = mlog.Title,
-            Duration = (int)mlog.Duration,
-        };
-    }
-
     public static Comment MapToComment(this CommentDto comment)
     {
         return new Comment

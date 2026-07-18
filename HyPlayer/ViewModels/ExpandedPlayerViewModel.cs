@@ -69,9 +69,6 @@ namespace HyPlayer.ViewModels
         public partial int LyricIndex { get; set; }
 
         [ObservableProperty]
-        public partial bool IsInFm { get; set; }
-
-        [ObservableProperty]
         public partial string QualityTag { get; set; } = string.Empty;
 
         [ObservableProperty]
@@ -207,7 +204,6 @@ namespace HyPlayer.ViewModels
             ActiveStrategyId = _state.ActiveStrategyId;
             LyricInfo = _state.LyricInfo;
             LyricIndex = _state.LyricIndex;
-            IsInFm = _state.IsInFm;
             QualityTag = _state.QualityTag;
             PlaylistItems = _playlist.Items;
 

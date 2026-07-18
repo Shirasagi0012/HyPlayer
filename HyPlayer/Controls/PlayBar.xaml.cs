@@ -7,7 +7,6 @@ using HyPlayer.Classes;
 using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
-using HyPlayer.NeteaseApi.ApiContracts.PersonalFM;
 using HyPlayer.Pages;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
@@ -195,14 +194,6 @@ DoubleAnimation verticalAnimation;
 
     private void RefreshPlayModeDisplay()
     {
-        if (_state.IsInFm)
-        {
-            IconPrevious.Glyph = "\uE7E8";
-            IconPlayType.Glyph = "\uE107";
-            FlyoutPlayRollType.Text = "我不喜欢";
-            return;
-        }
-
         IconPrevious.Glyph = "\uF8AC";
         switch (ViewModel.ActiveStrategyId)
         {
@@ -391,22 +382,9 @@ DoubleAnimation verticalAnimation;
 
     private void BtnPlayRollType_OnClick(object sender, RoutedEventArgs e)
     {
-        if (!_state.IsInFm)
-        {
-            ViewModel.ChangePlayModeCommand.Execute(null);
-            // Update UI icons based on new play mode
-            RefreshPlayModeDisplay();
-            RefreshSongList();
-        }
-        else
-        {
-            _taskRunner.Forget(_api.RequestAsync(NeteaseApis.PersonalFmTrashApi,
-                new FmTrashRequest
-                {
-                    Id = ViewModel.NowPlayingItem.Id
-                }), "trash personal FM item");
-            PersonalFM.LoadNextFMStatic();
-        }
+        ViewModel.ChangePlayModeCommand.Execute(null);
+        RefreshPlayModeDisplay();
+        RefreshSongList();
         ViewModel.SyncFromState();
     }
 
@@ -499,47 +477,6 @@ DoubleAnimation verticalAnimation;
         DataTransferManager.ShowShareUI();
     }
 
-    private async void ToggleButton_Click(object sender, RoutedEventArgs e)
-    {
-        // 当前未打开歌词
-        Bindings.Update();
-        var uri = new Uri($"hot-lyric:///?from={Package.Current.Id.FamilyName}");
-        if (await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri,
-                "306200B4771A6.217957860C1A5_mb3g82vhcggpy") != LaunchQuerySupportStatus.Available)
-        {
-            var dlg = new ContentDialog
-            {
-                Title = "关于桌面歌词",
-                Content =
-                    "目前 HyPlayer 已经适配「热词」，我们推荐使用「热词」来获得真正的桌面歌词体验，可以前往 Microsoft 商店安装 「热词」",
-                CloseButtonText = "否",
-                PrimaryButtonText = "安装 「热词」"
-            };
-
-            var res = await dlg.ShowAsync(ContentDialogPlacement.Popup);
-            if (res == ContentDialogResult.Primary)
-            {
-                await Launcher.LaunchUriAsync(new Uri("ms-windows-store://pdp?productId=9MXFFHVQVBV9"));
-                return;
-            }
-
-            return;
-        }
-
-        try
-        {
-            await Launcher.LaunchUriAsync(uri, new LauncherOptions
-            {
-                FallbackUri = new Uri("ms-windows-store://pdp?productId=9MXFFHVQVBV9")
-            });
-            Bindings.Update();
-        }
-        catch
-        {
-
-        }
-    }
-
     private void BtnPlayStateChange_KeyUp(object sender, KeyRoutedEventArgs e)
     {
         //BtnPlayStateChange_OnClick(sender, e);
@@ -626,30 +563,10 @@ DoubleAnimation verticalAnimation;
         else
             PlayBarBackgroundAni.Children.RemoveAt(2);
 
-        if (AnalyticsInfo.VersionInfo.DeviceFamily == "Windows.Xbox")
-            ButtonDesktopLyrics.Visibility = Visibility.Collapsed;
         _uiState.Logs.Add("Now PlaySource is " + ViewModel.PlaySourceId);
 
         if (_uiState.IsExpanded)
             (_uiState.BarPlayBar as PlayBar).ShowExpandedPlayer();
-        if (!_setting.playbarBackgroundAcrylic)
-            if (_setting.hotlyricOnStartup)
-                try
-                {
-                    var uri = new Uri($"hot-lyric:///?from={Package.Current.Id.FamilyName}");
-                    if (await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri,
-                            "306200B4771A6.217957860C1A5_mb3g82vhcggpy") ==
-                        LaunchQuerySupportStatus.Available)
-                    {
-                        await Launcher.LaunchUriAsync(uri);
-                        Bindings.Update();
-                        return;
-                    }
-                }
-                catch
-                {
-                }
-
         if (_setting.playbarBackgroundElay)
         {
             PointerEntered += (o, args) =>
@@ -744,21 +661,6 @@ DoubleAnimation verticalAnimation;
         {
             // ignored
         }
-    }
-
-    private void SetABStartPointButton_Click(object sender, RoutedEventArgs e)
-    {
-        _setting.ABStartPoint = _player.PrimaryAudioInputNode.Position;
-    }
-
-    private void SetABEndPointButton_Click(object sender, RoutedEventArgs e)
-    {
-        _setting.ABEndPoint = _player.PrimaryAudioInputNode.Position;
-    }
-
-    private void ABRepeatStateButton_Click(object sender, RoutedEventArgs e)
-    {
-        _setting.ABRepeatStatus = !_setting.ABRepeatStatus;
     }
 
     private void SliderProgress_ManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)

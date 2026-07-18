@@ -37,13 +37,6 @@
         Black = 2,
         FollowCover = 3
     }
-    public enum OccupySolution : int
-    {
-        Skip = 0,
-        ReWrite = 1,
-        AppendID = 2,
-        UpdateInfo = 3
-    }
     public enum LyricAlignment : int
     {
         Left = 0,
@@ -68,13 +61,5 @@
         Auto = 0,
         Light = 1,
         Dark = 2
-    }
-    public enum RollingCalculator : int
-    {
-        ElasticEaseRollingCalculator = 0,
-        SinRollingCalculator = 1,
-        LyricifyRollingCalculator = 2,
-        SyncRollingCalculator = 3,
-        CircleEaseRollingCalculator = 4
     }
 }

@@ -125,14 +125,6 @@
                         </muxc:NavigationViewItem.Icon>
                     </muxc:NavigationViewItem>
                     <muxc:NavigationViewItem
-                        Content="私人FM"
-                        SelectsOnInvoked="False"
-                        Tag="PersonalFM">
-                        <muxc:NavigationViewItem.Icon>
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xF12E;" />
-                        </muxc:NavigationViewItem.Icon>
-                    </muxc:NavigationViewItem>
-                    <muxc:NavigationViewItem
                         Content="心动模式"
                         SelectsOnInvoked="False"
                         Tag="HeartBeat">
@@ -363,7 +355,7 @@
                         <RowDefinition />
                         <RowDefinition />
                     </Grid.RowDefinitions>
-                    <Pivot SelectionChanged="Pivot_SelectionChanged">
+                    <Pivot>
                         <PivotItem Header="密码登录">
                             <Grid>
                                 <StackPanel Orientation="Vertical" Spacing="12">
@@ -385,89 +377,7 @@
                                 </StackPanel>
                             </Grid>
                         </PivotItem>
-                        <PivotItem Header="扫码登录" Tapped="LoadQr">
-                            <Grid>
-                                <Image
-                                    x:Name="QrContainer"
-                                    Height="160"
-                                    HorizontalAlignment="Left"
-                                    Tapped="LoadQr" />
-                                <StackPanel
-                                    Margin="0,12,0,0"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Top"
-                                    Spacing="8">
-                                    <Button Tapped="LoadQr">
-                                        <StackPanel Orientation="Horizontal" Spacing="14">
-                                            <FontIcon FontSize="14" Glyph="&#xE149;" />
-                                            <TextBlock Text="刷新" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button
-                                        x:Name="BtnScaleQrCode"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Bottom"
-                                        Content="查看大图">
-                                        <Button.Flyout>
-                                            <Flyout Placement="Left">
-                                                <Image
-                                                    x:Name="QrContainer2"
-                                                    Height="320"
-                                                    Margin="0,12,0,0"
-                                                    HorizontalAlignment="Center"
-                                                    Source="{x:Bind QrContainer.Source, Mode=OneWay}" />
-                                            </Flyout>
-                                        </Button.Flyout>
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
-                        </PivotItem>
                     </Pivot>
-
-                    <StackPanel
-                        Grid.Row="2"
-                        Width="400"
-                        Margin="3,12,0,0"
-                        HorizontalAlignment="Stretch"
-                        Orientation="Horizontal">
-                        <Button
-                            x:Name="QQLogin"
-                            Height="32"
-                            Padding="2"
-                            Background="Transparent"
-                            BorderBrush="Transparent"
-                            Click="ThirdPartyLogin_Click"
-                            Tag="QQ"
-                            ToolTipService.ToolTip="使用QQ登录">
-                            <BitmapIcon Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" UriSource="/Assets/ThirdPartyIcons/QQ.png" />
-                        </Button>
-                        <Button
-                            x:Name="WXLogin"
-                            Height="32"
-                            Padding="4"
-                            Background="Transparent"
-                            BorderBrush="Transparent"
-                            Click="ThirdPartyLogin_Click"
-                            Tag="WX"
-                            ToolTipService.ToolTip="使用微信登录">
-                            <BitmapIcon Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" UriSource="/Assets/ThirdPartyIcons/WX.png" />
-                        </Button>
-                        <Button
-                            x:Name="WBLogin"
-                            Height="32"
-                            Padding="5"
-                            Background="Transparent"
-                            BorderBrush="Transparent"
-                            Click="ThirdPartyLogin_Click"
-                            CornerRadius="5"
-                            Tag="WB"
-                            ToolTipService.ToolTip="使用微博登录">
-                            <Button.Content>
-                                <BitmapIcon Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}" UriSource="/Assets/ThirdPartyIcons/SinaWB.png" />
-                            </Button.Content>
-                        </Button>
-
-                    </StackPanel>
                     <HyperlinkButton
                         Grid.Row="2"
                         HorizontalAlignment="Right"
@@ -505,7 +415,7 @@
                     <HyperlinkButton controls:DockPanel.Dock="Right" Click="BtnCurrentDeviceIdClick">立即生成</HyperlinkButton>
                     <TextBlock>使用当前设备信息尝试伪造 (最新缓解)</TextBlock>
                 </controls:DockPanel>
-                <TextBlock>请在缓解后后使用扫码登录</TextBlock>
+                <TextBlock>请在缓解后使用密码登录</TextBlock>
             </StackPanel>
         </ContentDialog>
     </Grid>

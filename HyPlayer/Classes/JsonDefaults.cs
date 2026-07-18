@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using HyPlayer.NeteaseApi.Extensions.JsonSerializer;
 using HyPlayer.NeteaseApi.ApiContracts;
-using LiteFM;
 
 namespace HyPlayer.Classes;
 
@@ -15,6 +14,6 @@ public static class JsonDefaults
     {
         Converters = { new NumberToStringConverter(), new JsonBooleanConverter(), new JsonObjectStringConverter() },
         WriteIndented = true,
-        TypeInfoResolver = JsonTypeInfoResolver.Combine(JsonDefaultContext.Default, NeteaseApiContractJsonContext.Default, LastFMJsonDefaultContext.Default)
+        TypeInfoResolver = JsonTypeInfoResolver.Combine(JsonDefaultContext.Default, NeteaseApiContractJsonContext.Default)
     };
 }

@@ -104,17 +104,9 @@ public partial class GroupedSongsListViewModel(
         navigation.Navigate(typeof(Comments), "sg" + selectedSong.SongId);
     }
 
-    public void DownloadSongs(IEnumerable<NCSong> selectedSongs)
+    public void DownloadSong(NCSong song)
     {
-        foreach (var ncsong in selectedSongs)
-        {
-            DownloadManager.AddDownload(ncsong);
-        }
-    }
-
-    public void OpenMv(NCSong selectedSong)
-    {
-        navigation.Navigate(typeof(MVPage), selectedSong);
+        DownloadManager.AddDownload(song);
     }
 
     public async Task CollectAsync(NCSong selectedSong)

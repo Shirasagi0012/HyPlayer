@@ -2,7 +2,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HyPlayer.Classes;
-using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Album;
@@ -160,15 +159,6 @@ namespace HyPlayer.ViewModels
             {
                 _notification.ShowMessage(ex.Message, (ex.InnerException ?? new Exception()).Message);
             }
-        }
-
-        [RelayCommand]
-        private void DownloadAll()
-        {
-            var songs = new List<NCSong>();
-            foreach (var discSongs in (IEnumerable<DiscSongs>)AlbumSongsViewSource.Source) songs.AddRange(discSongs);
-
-            DownloadManager.AddDownload(songs);
         }
 
         [RelayCommand]

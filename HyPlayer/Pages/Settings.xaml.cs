@@ -5,7 +5,6 @@ using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
 using Kawazu;
-using LiteFM;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI.Xaml.Media;
 using System;
@@ -17,7 +16,6 @@ using System.Threading.Tasks;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Core;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Devices.Enumeration;
 using Windows.Foundation;
 using Windows.Networking.BackgroundTransfer;
 using Windows.Security.ExchangeActiveSyncProvisioning;
@@ -102,7 +100,6 @@ public sealed partial class Settings : Page
         VersionCode.Text += " Debug";
 #endif
         //ToggleButtonDaylight.IsChecked = Application.Current.RequestedTheme == ApplicationTheme.Dark;
-        BtnXboxReserve.Visibility = true ? Visibility.Visible : Visibility.Collapsed;
         FontBox.ItemsSource = GetAllFonts();
     }
 
@@ -257,22 +254,6 @@ public sealed partial class Settings : Page
     }
 
 
-    private void ControlSoundChecked(object sender, RoutedEventArgs e)
-    {
-        if (isbyprogram) return;
-        _setting.uiSound = true;
-        ElementSoundPlayer.State = ElementSoundPlayerState.On;
-        ElementSoundPlayer.SpatialAudioMode = ElementSpatialAudioMode.On;
-    }
-
-    private void ControlSoundUnChecked(object sender, RoutedEventArgs e)
-    {
-        if (isbyprogram) return;
-        _setting.uiSound = false;
-        ElementSoundPlayer.State = ElementSoundPlayerState.Off;
-        ElementSoundPlayer.SpatialAudioMode = ElementSpatialAudioMode.Off;
-    }
-
     private void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
         _ = HistoryManagement.ClearHistory();
@@ -325,64 +306,6 @@ public sealed partial class Settings : Page
         await CoreApplication.RequestRestartAsync("ChangeThemeRestart");
     }
 
-    private void BtnXboxReserve_Click(object sender, RoutedEventArgs e)
-    {
-        _navigation.CollectGarbage();
-    }
-
-    private async void HotLyricOnStartUp_Checked(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var uri = new Uri($"hot-lyric:///?from={Package.Current.Id.FamilyName}");
-            if (await Launcher.QueryUriSupportAsync(uri, LaunchQuerySupportType.Uri) !=
-                LaunchQuerySupportStatus.Available)
-            {
-                var dlg = new ContentDialog
-                {
-                    Title = "当前未安装 「热词」",
-                    Content = "是否前往商店安装 「热词」",
-                    CloseButtonText = "否",
-                    PrimaryButtonText = "安装「热词」"
-                };
-
-                var res = await dlg.ShowAsync(ContentDialogPlacement.Popup);
-                if (res == ContentDialogResult.Primary)
-                {
-                    await Launcher.LaunchUriAsync(new Uri("ms-windows-store://pdp?productId=9MXFFHVQVBV9"));
-                    return;
-                }
-
-                _setting.hotlyricOnStartup = false;
-            }
-            else
-            {
-                await Launcher.LaunchUriAsync(uri);
-            }
-        }
-        catch
-        {
-        }
-    }
-
-    private async void BtnChangeAudioRenderDevice_Click(object sender, RoutedEventArgs e)
-    {
-        var devicePicker = new DevicePicker();
-        devicePicker.Filter.SupportedDeviceClasses.Add(DeviceClass.AudioRender);
-        var ge = BtnChangeAudioRenderDevice.TransformToVisual(null);
-        var point = ge.TransformPoint(new Point());
-        var rect = new Rect(point,
-            new Point(point.X + BtnChangeAudioRenderDevice.ActualWidth,
-                point.Y + BtnChangeAudioRenderDevice.ActualHeight));
-        var device = await devicePicker.PickSingleDeviceAsync(rect);
-        if (device != null) _setting.AudioRenderDevice = device.Id;
-    }
-
-    private void BtnChangeToDefaultAudioRenderDevice_Click(object sender, RoutedEventArgs e)
-    {
-        _setting.AudioRenderDevice = "";
-    }
-
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
     {
         await UpdateManager.PopupVersionCheck();
@@ -406,13 +329,6 @@ public sealed partial class Settings : Page
     {
         _ = UpdateManager.GetUserCanaryChannelAvailability(canaryEmail.Text);
     }
-
-    private async void ClearTileCache_Click(object sender, RoutedEventArgs e)
-    {
-        var storageFolder = await ApplicationData.Current.TemporaryFolder.TryGetItemAsync("LocalTileBackground");
-        if (storageFolder != null) await storageFolder.DeleteAsync();
-    }
-
 
     private void ResetPureLyricIdleColor(object sender, RoutedEventArgs e)
     {
@@ -496,13 +412,4 @@ public sealed partial class Settings : Page
         }
     }
 
-    private void LogoffLastFMAccount_Click(object sender, RoutedEventArgs e)
-    {
-        _setting.LastFMSession = null;
-    }
-
-    private void LoginLastFMAccount_Click(object sender, RoutedEventArgs e)
-    {
-        _ = Launcher.LaunchUriAsync(new Uri($"https://www.last.fm/api/auth?api_key={Ioc.Default.GetRequiredService<LastFMClient>().Options.ApiKey}&cb=hyplayer://link.last.fm"));
-    }
 }

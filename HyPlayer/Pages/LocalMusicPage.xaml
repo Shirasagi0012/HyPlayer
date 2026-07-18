@@ -71,16 +71,6 @@
                                                     Style="{StaticResource BodyTextBlockStyle}"
                                                     Text="{x:Bind ArtistString}" />
                                             </StackPanel>
-                                            <Button
-                                                x:Name="UploadCloud"
-                                                HorizontalAlignment="Right"
-                                                Click="UploadCloud_Click"
-                                                Tag="{x:Bind Url}"
-                                                ToolTipService.ToolTip="上传到云盘">
-                                                <Button.Content>
-                                                    <SymbolIcon Symbol="Upload" />
-                                                </Button.Content>
-                                            </Button>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

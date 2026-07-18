@@ -19,10 +19,7 @@ using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using HyPlayer.ViewModels;
 using Kawazu;
-using LiteFM;
-using LiteFM.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Gaming.XboxGameBar;
 using System;
 using System.Linq;
 using System.Net.Http;
@@ -57,11 +54,6 @@ public sealed partial class App : Application
         InitializeServices();
         InitializeCommonServices();
         HistoryManagement.InitializeHistoryTrack();
-        if (Ioc.Default.GetRequiredService<Setting>().xboxHidePointer)
-        {
-            RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
-            FocusVisualKind = FocusVisualKind.Reveal;
-        }
         Suspending += OnSuspending;
         MemoryManager.AppMemoryUsageIncreased += MemoryManagerOnAppMemoryUsageIncreased;
         MemoryManager.AppMemoryUsageLimitChanging += MemoryManagerOnAppMemoryUsageLimitChanging;
@@ -101,7 +93,6 @@ public sealed partial class App : Application
     private void MemoryManagerOnAppMemoryUsageLimitChanging(object sender, AppMemoryUsageLimitChangingEventArgs e)
     {
         if (!Ioc.Default.GetRequiredService<Setting>().forceMemoryGarbage) return;
-        // Xbox 求你行行好,别杀我~ QAQ
         if (!Ioc.Default.GetRequiredService<IUIStateService>().IsInBackground) return;
         // 内存占用达到某个值
         Ioc.Default.GetRequiredService<INavigationService>().CollectGarbage();
@@ -116,7 +107,6 @@ public sealed partial class App : Application
         var client = new HttpClient(handler);
         serviceCollection.AddSingleton(client);
         serviceCollection.AddSingleton(new NeteaseCloudMusicApiHandler(client));
-        serviceCollection.AddSingleton(new LastFMClient(new LastFMOptions() { ApiKey = LastFMConstants.APIKEY, ApiSecret = LastFMConstants.SECRET }, client));
         serviceCollection.AddSingleton(setting);
         serviceCollection.AddSingleton<AudioGraphPlayer>();
         serviceCollection.AddSingleton<IPlayer>(sp => sp.GetRequiredService<AudioGraphPlayer>());
@@ -135,13 +125,9 @@ public sealed partial class App : Application
         serviceCollection.AddSingleton<IPlayStrategy, SequentialStrategy>();       // seq — 列表循环
         serviceCollection.AddSingleton<IPlayStrategy, SingleRepeatStrategy>();     // sgl — 单曲循环
         serviceCollection.AddSingleton<IPlayStrategy, ShuffleNoRepeatStrategy>();  // shn — 随机不重复
-        serviceCollection.AddSingleton<IPlayStrategy, PersonalFmStrategy>();       // pfm — 私人 FM
-        serviceCollection.AddSingleton<IPlayStrategy, ListenTogetherStrategy>();   // ltg — 一起听
 
         // ── 播放核心：曲目过渡策略 ──
         serviceCollection.AddSingleton<ITrackTransition, DirectTransition>();      // dir — 直接切歌
-        serviceCollection.AddSingleton<ITrackTransition, CrossFadeTransition>();   // xfd — 交叉淡入淡出
-        serviceCollection.AddSingleton<ITrackTransition, GaplessTransition>();     // gap — 无缝衔接
 
         // ── 播放核心：服务 ──
         serviceCollection.AddSingleton<IBackgroundTaskRunner, BackgroundTaskRunner>();
@@ -229,53 +215,6 @@ public sealed partial class App : Application
 
     protected override void OnActivated(IActivatedEventArgs args)
     {
-        XboxGameBarWidgetActivatedEventArgs widgetArgs = null;
-        if (args.Kind == ActivationKind.Protocol)
-        {
-            var protocolArgs = args?.As<IProtocolActivatedEventArgs>();
-            string scheme = protocolArgs.Uri.Scheme;
-            if (scheme.Equals("ms-gamebarwidget"))
-            {
-                widgetArgs = args.As<XboxGameBarWidgetActivatedEventArgs>();
-            }
-        }
-        if (widgetArgs != null)
-        {
-            if (widgetArgs.IsLaunchActivation)
-            {
-                var widgetFrame = new Frame();
-                rootFrame = widgetFrame;
-                widgetFrame.NavigationFailed += OnNavigationFailed;
-                Window.Current.Content = widgetFrame;
-                // Create Game Bar widget object which bootstraps the connection with Game Bar
-
-
-                if (widgetArgs.AppExtensionId == "SettingWidget")
-                {
-                    var settingsWidget = new XboxGameBarWidget(
-                        widgetArgs,
-                        Window.Current.CoreWindow,
-                        widgetFrame);
-                    widgetFrame.Navigate(typeof(WidgetSettingsPage), settingsWidget);
-                }
-                else
-                {
-                    Ioc.Default.GetRequiredService<IUIStateService>().XboxGameBarWidget = new XboxGameBarWidget(
-                        widgetArgs,
-                        Window.Current.CoreWindow,
-                        widgetFrame);
-                    widgetFrame.Navigate(typeof(WidgetPage), (Ioc.Default.GetRequiredService<IUIStateService>().XboxGameBarWidget as XboxGameBarWidget));
-
-                }
-                OnLaunchedOrActivatedAsync(args);
-                Window.Current.Activate();
-            }
-            else
-            {
-                // You can perform whatever behavior you need based on the URI payload.
-            }
-        }
-
         base.OnActivated(args);
         if (args.Kind == ActivationKind.ToastNotification)
         {
@@ -294,14 +233,6 @@ public sealed partial class App : Application
             (Ioc.Default.GetRequiredService<IUIStateService>().BarPlayBar as PlayBar).ShowExpandedPlayer();
             var a = Ioc.Default.GetRequiredService<Setting>().expandAnimation;
             Ioc.Default.GetRequiredService<Setting>().expandAnimation = animation;
-        }
-        if (args.Kind == ActivationKind.Protocol)
-        {
-            var launchUri = (args?.As<IProtocolActivatedEventArgs>())?.Uri;
-            if (launchUri?.Host == "link.last.fm")
-                Ioc.Default.GetRequiredService<IBackgroundTaskRunner>().Forget(
-                    LastFMManager.TryLoginLastfmAccountFromBrowser(launchUri.Query.Replace("?token=", string.Empty)),
-                    "complete Last.FM browser login");
         }
     }
 
@@ -439,7 +370,6 @@ public sealed partial class App : Application
             ? neteaseItems.IndexOf(currentItem)
             : -1;
         await HistoryManagement.SetcurPlayingListHistory([.. neteaseItems.Select(t => t.Id)], currentIndex);
-        (Ioc.Default.GetRequiredService<IUIStateService>().XboxGameBarWidget as XboxGameBarWidget)?.Close();
         deferral.Complete();
     }
 }

@@ -1,7 +1,6 @@
 #region
 
 using HyPlayer.Classes;
-using HyPlayer.HyPlayControl;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Cloud;
@@ -15,7 +14,6 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage.Pickers;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Navigation;
@@ -161,34 +159,6 @@ public sealed partial class MusicCloudPage : Page
         _loadResultTask = LoadMusicCloudItem();
     }
 
-    private void ButtonDownloadAll_OnClick(object sender, RoutedEventArgs e)
-    {
-        DownloadManager.AddDownload(Items.ToList());
-    }
-
-    private async void BtnUpload_Click(object sender, RoutedEventArgs e)
-    {
-        var fop = new FileOpenPicker();
-        fop.FileTypeFilter.Add(".flac");
-        fop.FileTypeFilter.Add(".mp3");
-        fop.FileTypeFilter.Add(".ncm");
-        fop.FileTypeFilter.Add(".ape");
-        fop.FileTypeFilter.Add(".m4a");
-        fop.FileTypeFilter.Add(".wav");
-
-
-        var files =
-            await fop.PickMultipleFilesAsync();
-        if (files == null) return;
-        _notification.ShowMessage("请稍等", "正在上传 " + files.Count + " 个音乐文件");
-        for (var i = 0; i < files.Count; i++)
-        {
-            _notification.ShowMessage("正在上传共 " + files.Count + " 个音乐文件", "正在上传 第" + i + " 个音乐文件");
-            await CloudUpload.UploadMusic(files[i]);
-        }
-
-        _notification.ShowMessage("上传完成", "请重新加载云盘页面");
-    }
     private async void BtnRefresh_OnClick(object sender, RoutedEventArgs e)
     {
         await SimpleCacher.ResetCacheAsync(CacheType.Login, "userCloud_", true);

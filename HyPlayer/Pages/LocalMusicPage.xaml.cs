@@ -183,12 +183,6 @@ public sealed partial class LocalMusicPage : Page, INotifyPropertyChanged
             await _playlist.MoveToAsync(selectedItem);
     }
 
-    private async void UploadCloud_Click(object sender, RoutedEventArgs e)
-    {
-        var sf = await StorageFile.GetFileFromPathAsync((sender?.As<Button>()).Tag as string);
-        await CloudUpload.UploadMusic(sf);
-    }
-
     private void Add_Local(object sender, RoutedEventArgs e)
     {
         _taskRunner.Forget(_playlist.PickLocalFileAsync, "pick local music from local music page");

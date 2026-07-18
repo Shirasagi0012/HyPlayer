@@ -314,20 +314,6 @@
                                             Text="每日推荐" />
                                     </StackPanel>
                                 </Button>
-                                <Button
-                                    Width="125"
-                                    Height="60"
-                                    Padding="16"
-                                    Command="{x:Bind ViewModel.PersonalFmClickedCommand, Mode=OneWay}"
-                                    CornerRadius="6">
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <FontIcon FontSize="22" Glyph="&#xEFA9;" />
-                                        <TextBlock
-                                            x:Uid="HomePage_Btn_PersonalFm"
-                                            FontSize="14"
-                                            Text="私人电台" />
-                                    </StackPanel>
-                                </Button>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>

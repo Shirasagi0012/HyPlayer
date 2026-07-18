@@ -6,7 +6,6 @@ using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
 using HyPlayer.UWP.Chopin;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
-using LiteFM.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -21,7 +20,7 @@ namespace HyPlayer
     public partial class Setting : INotifyPropertyChanged
     {
         /// <summary>
-        /// Playback-related settings (volume, crossfade, audio device, etc.).
+        /// Playback-related settings.
         /// </summary>
         public PlaybackSettings Playback { get; } = new PlaybackSettings();
 
@@ -40,11 +39,6 @@ namespace HyPlayer
         /// </summary>
         public LyricSettings Lyric { get; } = new LyricSettings();
 
-        /// <summary>
-        /// Last.FM integration settings.
-        /// </summary>
-        public LastFMSettings LastFM { get; } = new LastFMSettings();
-
         // ===================================================================
         // Pass-through delegates — preserves the original public API.
         // All existing consumers continue to work without changes.
@@ -54,18 +48,8 @@ namespace HyPlayer
 
         public int Volume { get => Playback.Volume; set { Playback.Volume = value; OnPropertyChanged(); } }
         public string audioRate { get => Playback.audioRate; set { Playback.audioRate = value; OnPropertyChanged(); } }
-        public bool CrossFade { get => Playback.CrossFade; set { Playback.CrossFade = value; OnPropertyChanged(); } }
-        public double CrossFadeTime { get => Playback.CrossFadeTime; set { Playback.CrossFadeTime = value; OnPropertyChanged(); } }
-        public bool EnableAudioGain { get => Playback.EnableAudioGain; set { Playback.EnableAudioGain = value; OnPropertyChanged(); } }
-        public bool ABRepeatStatus { get => Playback.ABRepeatStatus; set { Playback.ABRepeatStatus = value; OnPropertyChanged(); } }
-        public TimeSpan ABStartPoint { get => Playback.ABStartPoint; set { Playback.ABStartPoint = value; OnPropertyChanged(); } }
-        public string ABStartPointFriendlyValue => Playback.ABStartPointFriendlyValue;
-        public TimeSpan ABEndPoint { get => Playback.ABEndPoint; set { Playback.ABEndPoint = value; OnPropertyChanged(); } }
-        public string ABEndPointFriendlyValue => Playback.ABEndPointFriendlyValue;
         public bool enableCache { get => Playback.enableCache; set { Playback.enableCache = value; OnPropertyChanged(); } }
         public string cacheDir { get => Playback.cacheDir; set { Playback.cacheDir = value; OnPropertyChanged(); } }
-        public string AudioRenderDevice { get => Playback.AudioRenderDevice; set { Playback.AudioRenderDevice = value; OnPropertyChanged(); } }
-        public bool EnableFFT { get => Playback.EnableFFT; set { Playback.EnableFFT = value; OnPropertyChanged(); } }
         public string ActiveStrategyId { get => Playback.ActiveStrategyId; set { Playback.ActiveStrategyId = value; OnPropertyChanged(); } }
 
         // --- UISettings delegates ---
@@ -77,7 +61,7 @@ namespace HyPlayer
         public LyricAlignment lyricAlignment { get => UI.lyricAlignment; set { UI.lyricAlignment = value; OnPropertyChanged(); } }
         public int lyricSize { get => UI.lyricSize; set { UI.lyricSize = value; OnPropertyChanged(); } }
         public LyricColor lyricColor { get => UI.lyricColor; set { UI.lyricColor = value; OnPropertyChanged(); } }
-        public ColorGeneratorType ColorGeneratorType { get => UI.ColorGeneratorType; set { UI.ColorGeneratorType = value; OnPropertyChanged(); } }
+        public ColorGeneratorType ColorGeneratorType => HyPlayer.Classes.ColorGeneratorType.Auto;
         public bool IsOldThemeEnabled { get => UI.IsOldThemeEnabled; set { UI.IsOldThemeEnabled = value; OnPropertyChanged(); } }
         public BackgroundType expandedPlayerBackgroundType { get => UI.expandedPlayerBackgroundType; set { UI.expandedPlayerBackgroundType = value; OnPropertyChanged(); } }
         public bool CustomAcrylic { get => UI.CustomAcrylic; set { UI.CustomAcrylic = value; OnPropertyChanged(); } }
@@ -88,12 +72,12 @@ namespace HyPlayer
         public bool albumRotate { get => UI.albumRotate; set { UI.albumRotate = value; OnPropertyChanged(); } }
         public bool albumRound { get => UI.albumRound; set { UI.albumRound = value; OnPropertyChanged(); } }
         public int albumBorderLength { get => UI.albumBorderLength; set { UI.albumBorderLength = value; OnPropertyChanged(); } }
-        public bool expandedUseAcrylic { get => UI.expandedUseAcrylic; set { UI.expandedUseAcrylic = value; OnPropertyChanged(); } }
-        public bool playbarBackgroundBreath { get => UI.playbarBackgroundBreath; set { UI.playbarBackgroundBreath = value; OnPropertyChanged(); } }
+        public bool expandedUseAcrylic => false;
+        public bool playbarBackgroundBreath => false;
         public bool playbarBackgroundAcrylic { get => UI.playbarBackgroundAcrylic; set { UI.playbarBackgroundAcrylic = value; OnPropertyChanged(); } }
-        public bool expandAlbumBreath { get => UI.expandAlbumBreath; set { UI.expandAlbumBreath = value; OnPropertyChanged(); } }
-        public bool listHeaderAcrylicBlur { get => UI.listHeaderAcrylicBlur; set { UI.listHeaderAcrylicBlur = value; OnPropertyChanged(); } }
-        public bool itemOfListBackgroundAcrylicBlur { get => UI.itemOfListBackgroundAcrylicBlur; set { UI.itemOfListBackgroundAcrylicBlur = value; OnPropertyChanged(); } }
+        public bool expandAlbumBreath => false;
+        public bool listHeaderAcrylicBlur => false;
+        public bool itemOfListBackgroundAcrylicBlur => false;
         public bool playbarButtonsTransparent { get => UI.playbarButtonsTransparent; set { UI.playbarButtonsTransparent = value; OnPropertyChanged(); } }
         public bool playbarBackgroundElay { get => UI.playbarBackgroundElay; set { UI.playbarBackgroundElay = value; OnPropertyChanged(); } }
         public bool playButtonAccentColor { get => UI.playButtonAccentColor; set { UI.playButtonAccentColor = value; OnPropertyChanged(); } }
@@ -105,18 +89,13 @@ namespace HyPlayer
         public bool AutoHidePlaybar { get => UI.AutoHidePlaybar; set { UI.AutoHidePlaybar = value; OnPropertyChanged(); } }
         public int AutoHidePlaybarTime { get => UI.AutoHidePlaybarTime; set { UI.AutoHidePlaybarTime = value; OnPropertyChanged(); } }
         public bool playBarMargin { get => UI.playBarMargin; set { UI.playBarMargin = value; OnPropertyChanged(); } }
-        public bool uiSound { get => UI.uiSound; set { UI.uiSound = value; OnPropertyChanged(); } }
         public bool displayShuffledList { get => UI.displayShuffledList; set { UI.displayShuffledList = value; OnPropertyChanged(); } }
         public bool displayMaintain { get => UI.displayMaintain; set { UI.displayMaintain = value; OnPropertyChanged(); } }
-        public bool xboxHidePointer { get => UI.xboxHidePointer; set { UI.xboxHidePointer = value; OnPropertyChanged(); } }
-        public bool enableTouchGestureAction { get => UI.enableTouchGestureAction; set { UI.enableTouchGestureAction = value; OnPropertyChanged(); } }
-        public GestureMode gestureMode { get => UI.gestureMode; set { UI.gestureMode = value; OnPropertyChanged(); } }
-        public bool animationAdaptBPM { get => UI.animationAdaptBPM; set { UI.animationAdaptBPM = value; OnPropertyChanged(); } }
-        public bool gentleBPMAnimation { get => UI.gentleBPMAnimation; set { UI.gentleBPMAnimation = value; OnPropertyChanged(); } }
+        public bool enableTouchGestureAction => false;
+        public GestureMode gestureMode => GestureMode.Basic;
+        public bool animationAdaptBPM => false;
+        public bool gentleBPMAnimation => false;
         public bool DisablePopUp { get => UI.DisablePopUp; set { UI.DisablePopUp = value; OnPropertyChanged(); } }
-        public bool enableTile { get => UI.enableTile; set { UI.enableTile = value; OnPropertyChanged(); } }
-        public bool tileBackgroundAvailability { get => UI.tileBackgroundAvailability; set { UI.tileBackgroundAvailability = value; OnPropertyChanged(); } }
-        public bool saveTileBackgroundToLocalFolder { get => UI.saveTileBackgroundToLocalFolder; set { UI.saveTileBackgroundToLocalFolder = value; OnPropertyChanged(); } }
         public bool canaryChannelAvailability { get => UI.canaryChannelAvailability; set { UI.canaryChannelAvailability = value; OnPropertyChanged(); } }
         public bool localProgressiveLoad { get => UI.localProgressiveLoad; set { UI.localProgressiveLoad = value; OnPropertyChanged(); } }
         public UpdateSource UpdateSource { get => UI.UpdateSource; set { UI.UpdateSource = value; OnPropertyChanged(); } }
@@ -145,47 +124,27 @@ namespace HyPlayer
         public bool downloadTranslation { get => Lyric.downloadTranslation; set { Lyric.downloadTranslation = value; OnPropertyChanged(); } }
         public bool MigrateLyrics { get => Lyric.MigrateLyrics; set { Lyric.MigrateLyrics = value; OnPropertyChanged(); } }
         public bool OptimizeLyric { get => Lyric.OptimizeLyric; set { Lyric.OptimizeLyric = value; OnPropertyChanged(); } }
-        public bool lyricDropshadow { get => Lyric.lyricDropshadow; set { Lyric.lyricDropshadow = value; OnPropertyChanged(); } }
-        public bool lyricCacheRenderTarget { get => Lyric.lyricCacheRenderTarget; set { Lyric.lyricCacheRenderTarget = value; OnPropertyChanged(); } }
         public int lyricScaleSize { get => Lyric.lyricScaleSize; set { Lyric.lyricScaleSize = value; OnPropertyChanged(); } }
         public string lyricFontFamily { get => Lyric.lyricFontFamily; set { Lyric.lyricFontFamily = value; OnPropertyChanged(); } }
         public int lyricLineSpacing { get => Lyric.lyricLineSpacing; set { Lyric.lyricLineSpacing = value; OnPropertyChanged(); } }
         public int translationSize { get => Lyric.translationSize; set { Lyric.translationSize = value; OnPropertyChanged(); } }
         public int romajiSize { get => Lyric.romajiSize; set { Lyric.romajiSize = value; OnPropertyChanged(); } }
         public int lyricPaddingTopRatio { get => Lyric.lyricPaddingTopRatio; set { Lyric.lyricPaddingTopRatio = value; OnPropertyChanged(); } }
-        public int lyricFadingRatio { get => Lyric.lyricFadingRatio; set { Lyric.lyricFadingRatio = value; OnPropertyChanged(); } }
-        public bool hotlyricOnStartup { get => Lyric.hotlyricOnStartup; set { Lyric.hotlyricOnStartup = value; OnPropertyChanged(); } }
         public bool enableAmllTtmlDb { get => Lyric.enableAmllTtmlDb; set { Lyric.enableAmllTtmlDb = value; OnPropertyChanged(); } }
         public string amllTtmlMirrorUrl { get => Lyric.amllTtmlMirrorUrl; set { Lyric.amllTtmlMirrorUrl = value; OnPropertyChanged(); } }
-        public bool lyricRenderFocusHighlighting { get => Lyric.lyricRenderFocusHighlighting; set { Lyric.lyricRenderFocusHighlighting = value; OnPropertyChanged(); } }
         public int lyricRenderWidthRatio { get => Lyric.lyricRenderWidthRatio; set { Lyric.lyricRenderWidthRatio = value; OnPropertyChanged(); } }
-        public bool lyricRenderTransliterationScanning { get => Lyric.lyricRenderTransliterationScanning; set { Lyric.lyricRenderTransliterationScanning = value; OnPropertyChanged(); } }
-        public bool lyricRenderSimpleLineScanning { get => Lyric.lyricRenderSimpleLineScanning; set { Lyric.lyricRenderSimpleLineScanning = value; OnPropertyChanged(); } }
-        public bool lyricRenderScaleWhenFocusing { get => Lyric.lyricRenderScaleWhenFocusing; set { Lyric.lyricRenderScaleWhenFocusing = value; OnPropertyChanged(); } }
-        public bool lyricRenderBlur { get => Lyric.lyricRenderBlur; set { Lyric.lyricRenderBlur = value; OnPropertyChanged(); } }
-        public bool lyricRenderFade { get => Lyric.lyricRenderFade; set { Lyric.lyricRenderFade = value; OnPropertyChanged(); } }
-        public RollingCalculator LineRollingCalculator { get => Lyric.LineRollingCalculator; set { Lyric.LineRollingCalculator = value; OnPropertyChanged(); } }
-        public bool LyricRendererDebugMode { get => Lyric.LyricRendererDebugMode; set { Lyric.LyricRendererDebugMode = value; OnPropertyChanged(); } }
-        public int LyricRendererFPS { get => Lyric.LyricRendererFPS; set { Lyric.LyricRendererFPS = value; OnPropertyChanged(); } }
 #nullable enable
         public Color? pureLyricIdleColor { get => Lyric.pureLyricIdleColor; set { Lyric.pureLyricIdleColor = value; OnPropertyChanged(); } }
         public Color? pureLyricFocusingColor { get => Lyric.pureLyricFocusingColor; set { Lyric.pureLyricFocusingColor = value; OnPropertyChanged(); } }
         public Color? karaokLyricFocusingColor { get => Lyric.karaokLyricFocusingColor; set { Lyric.karaokLyricFocusingColor = value; OnPropertyChanged(); } }
 #nullable restore
-        public bool IsolationFullThrottle { get => Lyric.IsolationFullThrottle; set { Lyric.IsolationFullThrottle = value; OnPropertyChanged(); } }
-        public double IsolationFPS { get => Lyric.IsolationFPS; set { Lyric.IsolationFPS = value; OnPropertyChanged(); } }
-        public float IsolationScale { get => Lyric.IsolationScale; set { Lyric.IsolationScale = value; OnPropertyChanged(); } }
-        public bool IsolationLightWave { get => Lyric.IsolationLightWave; set { Lyric.IsolationLightWave = value; OnPropertyChanged(); } }
-        public bool ImpressionistLABSpace { get => Lyric.ImpressionistLABSpace; set { Lyric.ImpressionistLABSpace = value; OnPropertyChanged(); } }
-        public bool ImpressionistIgnoreWhite { get => Lyric.ImpressionistIgnoreWhite; set { Lyric.ImpressionistIgnoreWhite = value; OnPropertyChanged(); } }
-        public bool ImpressionistUseKMeansPP { get => Lyric.ImpressionistUseKMeansPP; set { Lyric.ImpressionistUseKMeansPP = value; OnPropertyChanged(); } }
-
-        // --- LastFMSettings delegates ---
-
-        public LastFMSession LastFMSession { get => LastFM.LastFMSession; set { LastFM.LastFMSession = value; OnPropertyChanged(); } }
-        public bool UpdateLastFMNowPlaying { get => LastFM.UpdateLastFMNowPlaying; set { LastFM.UpdateLastFMNowPlaying = value; OnPropertyChanged(); } }
-        public bool LastFMScrobble { get => LastFM.LastFMScrobble; set { LastFM.LastFMScrobble = value; OnPropertyChanged(); } }
-        public bool useAiDj { get => LastFM.useAiDj; set { LastFM.useAiDj = value; OnPropertyChanged(); } }
+        public bool IsolationFullThrottle => false;
+        public double IsolationFPS => 60d;
+        public float IsolationScale => 1f;
+        public bool IsolationLightWave => false;
+        public bool ImpressionistLABSpace => true;
+        public bool ImpressionistIgnoreWhite => true;
+        public bool ImpressionistUseKMeansPP => true;
 
         // ===================================================================
         // Properties that remain directly on Setting (not grouped)
@@ -199,22 +158,6 @@ namespace HyPlayer
                 ApplicationData.Current.LocalSettings.Values[nameof(writedownloadFileInfo)] = value;
                 OnPropertyChanged();
             }
-        }
-
-        public bool write163Info
-        {
-            get => GetSettings(nameof(write163Info), true);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(write163Info)] = value;
-                OnPropertyChanged();
-            }
-        }
-
-        public OccupySolution downloadNameOccupySolution
-        {
-            get => GetSettings(nameof(downloadNameOccupySolution), OccupySolution.Skip);
-            set { ApplicationData.Current.LocalSettings.Values[nameof(downloadNameOccupySolution)] = (int)value; OnPropertyChanged(); }
         }
 
         public string downloadDir
@@ -235,16 +178,6 @@ namespace HyPlayer
             set
             {
                 ApplicationData.Current.LocalSettings.Values[nameof(downloadDir)] = value;
-                OnPropertyChanged();
-            }
-        }
-
-        public string downloadFileName
-        {
-            get => GetSettings(nameof(downloadFileName), "{$SINGER} - {$SONGNAME}");
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(downloadFileName)] = value;
                 OnPropertyChanged();
             }
         }
@@ -275,16 +208,6 @@ namespace HyPlayer
             set
             {
                 ApplicationData.Current.LocalSettings.Values[nameof(searchingDir)] = value;
-                OnPropertyChanged();
-            }
-        }
-
-        public int maxDownloadCount
-        {
-            get => GetSettings(nameof(maxDownloadCount), 1);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(maxDownloadCount)] = value;
                 OnPropertyChanged();
             }
         }

@@ -116,10 +116,15 @@ namespace HyPlayer.Classes.Settings
         /// </summary>
         public BackgroundType expandedPlayerBackgroundType
         {
-            get => GetSettings(nameof(expandedPlayerBackgroundType), BackgroundType.CoverBlur);
+            get
+            {
+                var value = GetSettings(nameof(expandedPlayerBackgroundType), BackgroundType.CoverBlur);
+                return value == BackgroundType.CoverTheme ? value : BackgroundType.CoverBlur;
+            }
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(expandedPlayerBackgroundType)] = (int)value;
+                ApplicationData.Current.LocalSettings.Values[nameof(expandedPlayerBackgroundType)] =
+                    (int)(value == BackgroundType.CoverTheme ? value : BackgroundType.CoverBlur);
             }
         }
 
@@ -430,18 +435,6 @@ namespace HyPlayer.Classes.Settings
         }
 
         /// <summary>
-        /// Whether UI sounds are enabled.
-        /// </summary>
-        public bool uiSound
-        {
-            get => GetSettings(nameof(uiSound), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(uiSound)] = value;
-            }
-        }
-
-        /// <summary>
         /// Whether to display shuffled list.
         /// </summary>
         public bool displayShuffledList
@@ -463,15 +456,6 @@ namespace HyPlayer.Classes.Settings
             {
                 ApplicationData.Current.LocalSettings.Values[nameof(displayMaintain)] = value;
             }
-        }
-
-        /// <summary>
-        /// Whether to hide pointer on Xbox.
-        /// </summary>
-        public bool xboxHidePointer
-        {
-            get => GetSettings(nameof(xboxHidePointer), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(xboxHidePointer)] = value;
         }
 
         /// <summary>
@@ -523,47 +507,6 @@ namespace HyPlayer.Classes.Settings
         {
             get => GetSettings(nameof(DisablePopUp), false);
             set => ApplicationData.Current.LocalSettings.Values[nameof(DisablePopUp)] = value;
-        }
-
-        /// <summary>
-        /// Whether tile is enabled.
-        /// </summary>
-        public bool enableTile
-        {
-            get => GetSettings(nameof(enableTile), System.Environment.OSVersion.Version.Build < 22000);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(enableTile)] = value;
-                if (!value)
-                {
-                    tileBackgroundAvailability = false;
-                    saveTileBackgroundToLocalFolder = false;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Whether tile background is available.
-        /// </summary>
-        public bool tileBackgroundAvailability
-        {
-            get => GetSettings(nameof(tileBackgroundAvailability), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(tileBackgroundAvailability)] = value;
-            }
-        }
-
-        /// <summary>
-        /// Whether to save tile background to local folder.
-        /// </summary>
-        public bool saveTileBackgroundToLocalFolder
-        {
-            get => GetSettings(nameof(saveTileBackgroundToLocalFolder), false);
-            set
-            {
-                ApplicationData.Current.LocalSettings.Values[nameof(saveTileBackgroundToLocalFolder)] = value;
-            }
         }
 
         /// <summary>

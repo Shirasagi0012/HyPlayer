@@ -38,7 +38,6 @@ public class UIStateService : IUIStateService
     public object? BarPlayBar { get; set; }
     public object? PageBase { get; set; }
     public object? GlobalTip { get; set; }
-    public object? XboxGameBarWidget { get; set; }
     public KawazuConverter? KawazuConv { get; set; }
 
     public bool IsExpanded
@@ -79,7 +78,6 @@ public class UIStateService : IUIStateService
         if (ReferenceEquals(BarPlayBar, owner)) BarPlayBar = null;
         if (ReferenceEquals(PageBase, owner)) PageBase = null;
         if (ReferenceEquals(GlobalTip, owner)) GlobalTip = null;
-        if (ReferenceEquals(XboxGameBarWidget, owner)) XboxGameBarWidget = null;
     }
 
     public void RollTeachingTip(bool passiveRoll = true)

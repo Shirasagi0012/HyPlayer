@@ -333,14 +333,8 @@ public sealed partial class SongsList : UserControl
 
     private void FlyoutItemDownload_Click(object sender, RoutedEventArgs e)
     {
-        foreach (NCSong ncsong in SongContainer.SelectedItems.Cast<NCSong>())
-            DownloadManager.AddDownload(ncsong);
-    }
-
-    private void BtnMV_Click(object sender, RoutedEventArgs e)
-    {
-        if (SongContainer.SelectedItems.Count == 0) return;
-        _navigation.Navigate(typeof(MVPage), (SongContainer.SelectedItem as NCSong));
+        if (SongContainer.SelectedItem is NCSong song)
+            DownloadManager.AddDownload(song);
     }
 
     private async void FlyoutCollection_Click(object sender, RoutedEventArgs e)

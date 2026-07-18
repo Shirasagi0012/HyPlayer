@@ -72,7 +72,6 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
         Queueing,
         Downloading,
         Finished,
-        Paused,
         Error
     }
 
@@ -83,12 +82,6 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
     {
         get => _hasError;
         set => SetField(ref _hasError, value);
-    }
-
-    public bool HasPaused
-    {
-        get => _hasPaused;
-        set => SetField(ref _hasPaused, value);
     }
 
     public string Message
@@ -104,48 +97,11 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
     private string _fileName;
     private string _message;
     private bool _hasError;
-    private bool _hasPaused;
 
     public ulong TotalSize
     {
         get => _totalSize;
         set => SetField(ref _totalSize, value);
-    }
-
-    public void Pause()
-    {
-        if (_downloadOperation is { Progress.Status: BackgroundTransferStatus.Running })
-            _downloadOperation?.Pause();
-        Status = DownloadStatus.Paused;
-        _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
-        {
-            Message = "暂停中";
-            HasPaused = true;
-            HasError = false;
-        });
-    }
-
-    public void Resume()
-    {
-        _downloadOperation?.Resume();
-        Status = DownloadStatus.Downloading;
-        _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
-        {
-            Message = "下载中";
-            HasPaused = false;
-        });
-    }
-
-    public void Remove()
-    {
-        if (_downloadOperation is { Progress.Status: BackgroundTransferStatus.Running })
-            _downloadOperation?.Pause();
-        Status = DownloadStatus.Finished;
-        _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
-        {
-            Message = "已移除";
-            HasPaused = false;
-        });
     }
 
     private void Wc_DownloadFileCompleted()
@@ -171,8 +127,6 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
             using var file = TagLibHelper.Create(streamAbstraction, ResultFile.FileType);
             try
             {
-                if (Ioc.Default.GetRequiredService<Setting>().write163Info && PlayItem is not null)
-                    The163KeyHelper.TrySetMusicInfo(file.Tag, PlayItem);
                 //写相关信息
                 file.Tag.Album = ncsong.Album.Name;
                 file.Tag.Performers = [.. ncsong.Artist.Select(t => t.Name)];
@@ -222,7 +176,6 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
                 {
                     HasError = true;
-                    HasPaused = true;
                     Progress = 100;
                     Message = "写入音乐信息时出现错误" + ex.Message;
                 });
@@ -271,7 +224,6 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 {
                     Message = "下载歌词错误: " + lyricResult.Error.Message;
                     HasError = true;
-                    HasPaused = true;
                     Progress = 100;
                 });
                 Ioc.Default.GetRequiredService<INotificationService>().ShowMessage("下载歌词错误: " + lyricResult.Error.Message);
@@ -316,65 +268,21 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
 
     public async Task StartDownload()
     {
-        if (_downloadOperation != null) { Resume(); return; }
+        if (_downloadOperation != null) return;
         Status = DownloadStatus.Downloading;
         _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
         {
             HasError = false;
-            HasPaused = false;
             Message = "正在预加载";
         });
         try
         {
-            FileName = Ioc.Default.GetRequiredService<Setting>().downloadFileName
-                .Replace("{$SINGER}", string.Join(';', ncsong.Artist.Select(t => t.Name)).EscapeForPath())
-                .Replace("{$SONGNAME}", ncsong.SongName.EscapeForPath())
-                .Replace("{$ALBUM}", ncsong.Album.Name.EscapeForPath())
-                .Replace("{$INDEX}",
-                    (ncsong.GetType() == typeof(NCAlbumSong) ? ncsong.Order : ncsong.Order + 1).ToString().EscapeForPath())
-                .Replace("{$CDNAME}", ncsong.CDName?.EscapeForPath())
-                .Replace("{$SONGID}", ncsong.SongId?.EscapeForPath());
+            FileName = $"{ncsong.SongName} - {string.Join(';', ncsong.Artist.Select(t => t.Name))}".EscapeForPath();
             var folderName = Ioc.Default.GetRequiredService<Setting>().downloadDir;
             var nowFolder = await StorageFolder.GetFolderFromPathAsync(folderName);
-            var ses = FileName.Replace('\\', '/').Split('/');
-            for (var index = 0; index < ses.Length - 1; index++)
-            {
-                var s = ses[index];
-                folderName += "/" + s;
-                nowFolder = await nowFolder.CreateFolderAsync(s, CreationCollisionOption.OpenIfExists);
-            }
-
-            if (await nowFolder.FileExistsAsync(Path.GetFileName(FileName + ".mp3")) ||
-                await nowFolder.FileExistsAsync(Path.GetFileName(FileName + ".flac")))
-                switch (Ioc.Default.GetRequiredService<Setting>().downloadNameOccupySolution)
-                {
-                    case OccupySolution.Skip:
-                        Status = DownloadStatus.Paused;
-                        _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() => { Message = "歌曲已存在, 跳过"; });
-                        return;
-                    case OccupySolution.ReWrite:
-                        await (await nowFolder.GetFileAsync(Path.GetFileName(FileName))).DeleteAsync();
-                        break;
-                    case OccupySolution.AppendID:
-                        FileName = Path.GetFileNameWithoutExtension(FileName) + ncsong.SongId;
-                        break;
-                    case OccupySolution.UpdateInfo:
-                        if (await nowFolder.FileExistsAsync(Path.GetFileName(FileName + ".mp3")))
-                        {
-                            ResultFile = await nowFolder.GetFileAsync(Path.GetFileName(FileName + ".mp3"));
-                        }
-                        if (await nowFolder.FileExistsAsync(Path.GetFileName(FileName + ".flac")))
-                        {
-                            ResultFile = await nowFolder.GetFileAsync(Path.GetFileName(FileName + ".flac"));
-                        }
-                        FullPath = ResultFile.Path;
-                        Wc_DownloadFileCompleted();
-                        return;
-                }
             _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
             {
                 HasError = false;
-                HasPaused = false;
                 Message = "正在获取下载链接";
             });
             var urlRequest = new SongUrlRequest() { Id = ncsong.SongId, Level = Ioc.Default.GetRequiredService<Setting>().downloadAudioRate };
@@ -387,7 +295,6 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 {
                     Message = "获取下载链接错误";
                     HasError = true;
-                    HasPaused = true;
                     Progress = 100;
                 });
                 return;
@@ -395,10 +302,9 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
 
             if (urlResult.Value.SongUrls[0].FreeTrialInfo is not null && Ioc.Default.GetRequiredService<Setting>().jumpVipSongDownloading)
             {
-                Status = DownloadStatus.Paused;
+                Status = DownloadStatus.Finished;
                 _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
                 {
-                    HasPaused = true;
                     Progress = 100;
                     Message = "VIP 试听歌曲, 跳过";
                 });
@@ -428,7 +334,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
 
             _downloadOperation = DownloadManager.Downloader.CreateDownload(
                 new Uri(urlResult.Value.SongUrls[0].Url),
-                await nowFolder.CreateFileAsync(Path.GetFileName(FileName))
+                await nowFolder.CreateFileAsync(Path.GetFileName(FileName), CreationCollisionOption.GenerateUniqueName)
             );
             FullPath = _downloadOperation.ResultFile.Path;
             //_downloadOperation.IsRandomAccessRequired = true;
@@ -515,17 +421,14 @@ internal static class DownloadManager
             StopTimer();
             return;
         }
-        var maxDownloadCount = Ioc.Default.GetRequiredService<Setting>().maxDownloadCount;
         for (var i = 0; i < DownloadLists.Count; i++)
         {
             switch (DownloadLists[i].Status)
             {
                 case DownloadObject.DownloadStatus.Downloading:
-                    if (--maxDownloadCount <= 0) return;
-                    continue;
+                    return;
                 case DownloadObject.DownloadStatus.Queueing:
                     _ = DownloadLists[i].StartDownload();
-                    --maxDownloadCount;
                     return;
                 case DownloadObject.DownloadStatus.Finished:
                     var i1 = i;
@@ -536,20 +439,13 @@ internal static class DownloadManager
                             StopTimer();
                     });
                     break;
-                case DownloadObject.DownloadStatus.Paused:
                 case DownloadObject.DownloadStatus.Error:
+                    DownloadLists[i].Status = DownloadObject.DownloadStatus.Finished;
                     break;
             }
         }
     }
 
-    public static void AddDownload(List<NCSong> songs)
-    {
-        if (!CheckDownloadAbilityAndToast()) return;
-        EnsureTimerStarted();
-
-        songs.ForEach(t => { DownloadLists.Add(new DownloadObject(t)); });
-    }
 }
 
 public partial class UwpStorageFileAbstraction : File.IFileAbstraction, IDisposable

@@ -188,10 +188,6 @@
                                             Icon="Add"
                                             Text="添加" />
                                         <MenuFlyoutItem
-                                            Command="{x:Bind ViewModel.DownloadAllCommand}"
-                                            Icon="Download"
-                                            Text="下载" />
-                                        <MenuFlyoutItem
                                             Click="BtnShare_Clicked"
                                             Icon="Share"
                                             Text="分享" />

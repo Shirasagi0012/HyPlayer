@@ -13,7 +13,7 @@ using Windows.Storage.Streams;
 namespace HyPlayer.Services.Playback;
 
 /// <summary>
-/// 播放通知服务 — 负责 SMTC 显示更新、磁贴刷新、封面下载和 Last.FM Scrobble。
+/// 播放通知服务 — 负责 SMTC 显示更新和封面下载。
 /// </summary>
 public sealed class PlaybackNotificationService : IPlaybackNotificationService
 {
@@ -21,20 +21,17 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
     private readonly Setting _setting;
     private readonly HttpClient _http;
     private readonly IPlayer _player;
-    private readonly IBackgroundTaskRunner _taskRunner;
 
     public PlaybackNotificationService(
         PlaybackStateService state,
         Setting setting,
         HttpClient http,
-        IPlayer player,
-        IBackgroundTaskRunner taskRunner)
+        IPlayer player)
     {
         _state = state;
         _setting = setting;
         _http = http;
         _player = player;
-        _taskRunner = taskRunner;
     }
 
     /// <inheritdoc />
@@ -51,12 +48,6 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
             await RefreshCoverAsync(item);
             UpdateSmtcThumbnail();
             WeakReferenceMessenger.Default.Send(new CoverChangedMessage(item));
-        }
-
-        // 2. Last.FM now-playing
-        if (_setting.UpdateLastFMNowPlaying)
-        {
-            _taskRunner.Forget(LastFMManager.UpdateNowPlaying(item), "update Last.FM now playing");
         }
     }
 
@@ -100,13 +91,6 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
         }
     }
 
-
-    /// <inheritdoc />
-    public async Task ScrobbleAsync(HyPlayItem item)
-    {
-        if (item == null) return;
-        await LastFMManager.Scrobble(item);
-    }
 
     private void UpdateSmtcDisplayInfo(HyPlayItem item)
     {

@@ -77,7 +77,7 @@ public sealed partial class PlaylistService : IPlaylistService, IDisposable
         _activeStrategy = _strategies.GetValueOrDefault(strategyId)
                           ?? _strategies.GetValueOrDefault("seq")
                           ?? _strategies.Values.First();
-        var transitionId = _setting.CrossFade ? "xfd" : "dir";
+        const string transitionId = "dir";
         _activeTransition = _transitions.GetValueOrDefault(transitionId)
                             ?? _transitions.GetValueOrDefault("dir")
                             ?? _transitions.Values.First();
@@ -121,9 +121,6 @@ public sealed partial class PlaylistService : IPlaylistService, IDisposable
 
     /// <inheritdoc />
     public string ActiveTransitionId => _activeTransition.Id;
-
-    /// <inheritdoc />
-    public bool IsInFm => _state.IsInFm;
 
     /// <inheritdoc />
     public string PlaySourceId { get; set; } = string.Empty;

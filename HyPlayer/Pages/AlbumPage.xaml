@@ -83,7 +83,6 @@
                                 </StackPanel>
                             </Button>
                             <Button Command="{x:Bind ViewModel.AddAllToPlaylistCommand}" Content="添加全部" />
-                            <Button Command="{x:Bind ViewModel.DownloadAllCommand}" Content="下载全部" />
                             <ToggleButton
                                 x:Name="BtnSub"
                                 Command="{x:Bind ViewModel.SubscribeCommand}"

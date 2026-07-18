@@ -4,12 +4,13 @@ using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Song;
 using HyPlayer.Services.Abstractions;
+using HyPlayer.Services.AppData;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Windows.Storage;
 
 namespace HyPlayer
 {
@@ -19,44 +20,45 @@ namespace HyPlayer
     {
         private const string CurPlayingListHistoryKey = "curPlayingListHistory";
         private const string SongPlayHistoryFileName = "songPlayHistory";
+        private static ISettingsStore Settings => AppData.Current.LocalSettings;
+        private static string SongPlayHistoryPath =>
+            AppData.Current.GetPath(AppDataArea.Cache, SongPlayHistoryFileName);
 
         public static void InitializeHistoryTrack()
         {
             var list = new List<string>();
-            if (ApplicationData.Current.LocalSettings.Values["songHistory"] == null)
-                ApplicationData.Current.LocalSettings.Values["songHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
-            if (ApplicationData.Current.LocalSettings.Values["songHistory"].ToString().StartsWith("[{"))
-                ApplicationData.Current.LocalSettings.Values["songHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
-            if (ApplicationData.Current.LocalSettings.Values["searchHistory"] == null)
-                ApplicationData.Current.LocalSettings.Values["searchHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
-            if (ApplicationData.Current.LocalSettings.Values["songlistHistory"] == null)
-                ApplicationData.Current.LocalSettings.Values["songlistHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
-            if (ApplicationData.Current.LocalSettings.Values[CurPlayingListHistoryKey] == null)
-                ApplicationData.Current.LocalSettings.Values[CurPlayingListHistoryKey] =
-                    JsonSerializer.Serialize(new CurPlayingListHistoryState(list, -1), JsonDefaults.Options);
-            if (ApplicationData.Current.LocalSettings.Values[CurPlayingListHistoryKey].ToString().StartsWith("[{"))
-                ApplicationData.Current.LocalSettings.Values[CurPlayingListHistoryKey] =
-                    JsonSerializer.Serialize(new CurPlayingListHistoryState(list, -1), JsonDefaults.Options);
-            if (ApplicationData.Current.LocalSettings.Values["songlistHistory"].ToString().StartsWith("[{"))
-                ApplicationData.Current.LocalSettings.Values["songlistHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
+            var emptyList = JsonSerializer.Serialize(list, JsonDefaults.Options);
+            EnsureListSetting("songHistory", emptyList);
+            EnsureListSetting("searchHistory", emptyList);
+            EnsureListSetting("songlistHistory", emptyList);
+
+            var emptyPlayingList = JsonSerializer.Serialize(
+                new CurPlayingListHistoryState(list, -1),
+                JsonDefaults.Options);
+            if (!Settings.TryGet<string>(CurPlayingListHistoryKey, out var playingList) ||
+                playingList.StartsWith("[{", StringComparison.Ordinal))
+            {
+                Settings.Set(CurPlayingListHistoryKey, emptyPlayingList);
+            }
         }
 
         public static void AddNCSongHistory(string songid)
         {
-            var list = JsonSerializer.Deserialize<List<string>>(ApplicationData.Current.LocalSettings.Values["songHistory"]?.ToString() ?? "[]", JsonDefaults.Options);
+            var list = JsonSerializer.Deserialize<List<string>>(Settings.Get("songHistory", "[]"), JsonDefaults.Options) ?? [];
 
             list.Remove(songid);
             list.Insert(0, songid);
             if (list.Count >= 100)
                 list.RemoveRange(100, list.Count - 100);
-            ApplicationData.Current.LocalSettings.Values["songHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
+            Settings.Set("songHistory", JsonSerializer.Serialize(list, JsonDefaults.Options));
         }
 
         public static void AddSearchHistory(string Text)
         {
             var list = new List<string>();
-            list = JsonSerializer.Deserialize<List<string>>(ApplicationData.Current.LocalSettings
-                .Values["searchHistory"].ToString(), JsonDefaults.Options);
+            list = JsonSerializer.Deserialize<List<string>>(
+                Settings.Get("searchHistory", "[]"),
+                JsonDefaults.Options) ?? [];
             if (!list.Contains(Text))
             {
                 list.Insert(0, Text);
@@ -67,19 +69,20 @@ namespace HyPlayer
                 list.Insert(0, Text);
             }
 
-            ApplicationData.Current.LocalSettings.Values["searchHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
+            Settings.Set("searchHistory", JsonSerializer.Serialize(list, JsonDefaults.Options));
         }
 
         public static void AddSonglistHistory(string playListid)
         {
-            var list = JsonSerializer.Deserialize<List<string>>
-                (ApplicationData.Current.LocalSettings.Values["songlistHistory"].ToString(), JsonDefaults.Options);
+            var list = JsonSerializer.Deserialize<List<string>>(
+                Settings.Get("songlistHistory", "[]"),
+                JsonDefaults.Options) ?? [];
 
             list.Remove(playListid);
             list.Insert(0, playListid);
             if (list.Count >= 100)
                 list.RemoveRange(100, list.Count - 100);
-            ApplicationData.Current.LocalSettings.Values["songlistHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
+            Settings.Set("songlistHistory", JsonSerializer.Serialize(list, JsonDefaults.Options));
         }
 
         public static async Task SetcurPlayingListHistory(List<string> songids, int currentIndex)
@@ -91,9 +94,9 @@ namespace HyPlayer
             if (Ioc.Default.GetRequiredService<Setting>().advancedMusicHistoryStorage)
                 try
                 {
-                    var file = await ApplicationData.Current.LocalCacheFolder.CreateFileAsync(SongPlayHistoryFileName,
-                        CreationCollisionOption.OpenIfExists);
-                    await FileIO.WriteTextAsync(file, JsonSerializer.Serialize(state, JsonDefaults.Options));
+                    await File.WriteAllTextAsync(
+                        SongPlayHistoryPath,
+                        JsonSerializer.Serialize(state, JsonDefaults.Options));
                 }
                 catch
                 {
@@ -101,27 +104,32 @@ namespace HyPlayer
                 }
             else
                 //低级音乐存储
-                ApplicationData.Current.LocalSettings.Values[CurPlayingListHistoryKey] =
-                    JsonSerializer.Serialize(state, JsonDefaults.Options);
+                Settings.Set(CurPlayingListHistoryKey, JsonSerializer.Serialize(state, JsonDefaults.Options));
         }
 
-        public static async Task ClearHistory()
+        public static Task ClearHistory()
         {
             var list = new List<string>();
-            ApplicationData.Current.LocalSettings.Values["songlistHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
-            ApplicationData.Current.LocalSettings.Values["songHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
-            ApplicationData.Current.LocalSettings.Values["searchHistory"] = JsonSerializer.Serialize(list, JsonDefaults.Options);
-            ApplicationData.Current.LocalSettings.Values[CurPlayingListHistoryKey] = JsonSerializer.Serialize(new CurPlayingListHistoryState(list, -1), JsonDefaults.Options);
-            await (await ApplicationData.Current.LocalCacheFolder.CreateFileAsync(SongPlayHistoryFileName,
-                CreationCollisionOption.OpenIfExists)).DeleteAsync();
+            Settings.Set("songlistHistory", JsonSerializer.Serialize(list, JsonDefaults.Options));
+            Settings.Set("songHistory", JsonSerializer.Serialize(list, JsonDefaults.Options));
+            Settings.Set("searchHistory", JsonSerializer.Serialize(list, JsonDefaults.Options));
+            Settings.Set(
+                CurPlayingListHistoryKey,
+                JsonSerializer.Serialize(new CurPlayingListHistoryState(list, -1), JsonDefaults.Options));
+
+            if (File.Exists(SongPlayHistoryPath))
+                File.Delete(SongPlayHistoryPath);
+
+            return Task.CompletedTask;
         }
 
         public static async Task<List<NCSong>> GetNCSongHistory()
         {
             try
             {
-                var songIds = JsonSerializer.Deserialize<List<string>>(ApplicationData.Current.LocalSettings
-                    .Values["songHistory"].ToString(), JsonDefaults.Options);
+                var songIds = JsonSerializer.Deserialize<List<string>>(
+                    Settings.Get("songHistory", "[]"),
+                    JsonDefaults.Options) ?? [];
                 var result = await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().RequestAsync(NeteaseApis.SongDetailApi,
                     new SongDetailRequest()
                     {
@@ -142,8 +150,9 @@ namespace HyPlayer
 
         public static List<string> GetSearchHistory()
         {
-            return JsonSerializer.Deserialize<List<string>>(ApplicationData.Current.LocalSettings
-                .Values["searchHistory"].ToString(), JsonDefaults.Options);
+            return JsonSerializer.Deserialize<List<string>>(
+                Settings.Get("searchHistory", "[]"),
+                JsonDefaults.Options) ?? [];
         }
 
         public static async Task<List<NCSong>> GetcurPlayingListHistory()
@@ -192,13 +201,13 @@ namespace HyPlayer
             string text;
             if (Ioc.Default.GetRequiredService<Setting>().advancedMusicHistoryStorage)
             {
-                text = await FileIO.ReadTextAsync(
-                    await ApplicationData.Current.LocalCacheFolder.CreateFileAsync(SongPlayHistoryFileName,
-                        CreationCollisionOption.OpenIfExists));
+                text = File.Exists(SongPlayHistoryPath)
+                    ? await File.ReadAllTextAsync(SongPlayHistoryPath)
+                    : string.Empty;
             }
             else
             {
-                text = ApplicationData.Current.LocalSettings.Values[CurPlayingListHistoryKey]?.ToString() ?? "[]";
+                text = Settings.Get(CurPlayingListHistoryKey, "[]");
             }
 
             return ParseCurPlayingListHistoryState(text);
@@ -224,6 +233,15 @@ namespace HyPlayer
             {
                 var oldList = text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).ToList();
                 return new CurPlayingListHistoryState(oldList, 0);
+            }
+        }
+
+        private static void EnsureListSetting(string key, string emptyList)
+        {
+            if (!Settings.TryGet<string>(key, out var value) ||
+                value.StartsWith("[{", StringComparison.Ordinal))
+            {
+                Settings.Set(key, emptyList);
             }
         }
     }

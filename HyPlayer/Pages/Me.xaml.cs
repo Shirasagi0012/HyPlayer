@@ -9,8 +9,8 @@ using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
+using HyPlayer.Services.AppData;
 using HyPlayer.ViewModels;
-using Windows.Storage;
 
 namespace HyPlayer.Pages;
 
@@ -60,8 +60,8 @@ public sealed partial class Me : UserControl
         {
             _auth.IsLoggedIn = false;
             _auth.CurrentUser = new NCUser();
-            if (ApplicationData.Current.LocalSettings.Containers.TryGetValue("Cookies", out var container))
-                container.Values.Clear();
+            if (AppData.Current.LocalSettings.TryGetContainer("Cookies", out var container))
+                container.Clear();
 
             _api.Option.Cookies.Clear();
             Setting.SaveCookies();

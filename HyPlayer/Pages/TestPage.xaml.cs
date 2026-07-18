@@ -7,16 +7,17 @@ using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
+using HyPlayer.Services.AppData;
 using HyPlayer.Services.Playback;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Windows.Security.ExchangeActiveSyncProvisioning;
-using Windows.Storage;
-using Windows.System;
 
 
 // https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
@@ -157,10 +158,11 @@ public sealed partial class TestPage : UserControl
             IsLowCache = _setting.forceMemoryGarbage,
             ErrorMessageList = [.. Ioc.Default.GetRequiredService<IUIStateService>().ErrorMessageList.TakeLast(15)]
         }, JsonDefaults.Options);
-        var file = await ApplicationData.Current.LocalCacheFolder.CreateFileAsync("dump-" +
-            DateTime.Now.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid() + ".txt");
-        await FileIO.WriteTextAsync(file, info);
-        _ = Launcher.LaunchFileAsync(file);
+        var filePath = AppData.Current.GetPath(
+            AppDataArea.Cache,
+            "dump-" + DateTime.Now.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid() + ".txt");
+        await File.WriteAllTextAsync(filePath, info);
+        Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true });
     }
 
     private void DisablePopUpButton_Click(object? sender, RoutedEventArgs e)

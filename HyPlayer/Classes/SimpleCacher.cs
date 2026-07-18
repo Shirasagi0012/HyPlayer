@@ -5,19 +5,19 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 
 namespace HyPlayer.Classes;
 
 public static class SimpleCacher
 {
-    private static StorageFolder? cacheFolder;
+    private static string? cacheFolder;
 
 
-    public static async Task InitializeAsync()
+    public static Task InitializeAsync()
     {
-        cacheFolder ??= await StorageFolder.GetFolderFromPathAsync(Ioc.Default.GetRequiredService<Setting>()!.cacheDir);
-        // cacheFolder = await ApplicationData.Current.LocalCacheFolder.CreateFolderAsync("cache", CreationCollisionOption.OpenIfExists);
+        cacheFolder ??= Path.GetFullPath(Ioc.Default.GetRequiredService<Setting>()!.cacheDir);
+        Directory.CreateDirectory(cacheFolder);
+        return Task.CompletedTask;
     }
 
     public static async Task<T?> GetOrCreateCacheAsync<T>(CacheType cacheType, string id, Func<Task<T?>> creator, TimeSpan? expiration = null, bool forceRefresh = false, bool forceUseCache = false, CancellationToken cancellationToken = default) where T : class
@@ -34,23 +34,23 @@ public static class SimpleCacher
         var type = cacheType.ToString();
 
         // create new type dir
-        var dir = await cacheFolder!.CreateFolderAsync(type, CreationCollisionOption.OpenIfExists);
+        var dir = Path.Combine(cacheFolder!, type);
+        Directory.CreateDirectory(dir);
         cancellationToken.ThrowIfCancellationRequested();
     restart:
         var fileName = $"{id}.cache";
+        var filePath = Path.Combine(dir, fileName);
         bool hasCache = false;
-        if (await dir.TryGetItemAsync(fileName) is StorageFile cacheFile && !forceRefresh)
+        if (File.Exists(filePath) && !forceRefresh)
         {
             hasCache = true;
             // Check for expiration
-            var properties = await cacheFile.GetBasicPropertiesAsync();
             cancellationToken.ThrowIfCancellationRequested();
-            if (forceUseCache || !expiration.HasValue || DateTimeOffset.Now - properties.DateModified < expiration.Value)
+            if (forceUseCache || !expiration.HasValue ||
+                DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(filePath) < expiration.Value)
             {
                 // Cache is still valid, read from it
-                using var stream = await cacheFile.OpenStreamForReadAsync();
-                using var reader = new StreamReader(stream);
-                var content = await reader.ReadToEndAsync();
+                var content = await File.ReadAllTextAsync(filePath, cancellationToken);
                 if (content.Length == 0)
                 {
                     return default;
@@ -94,8 +94,7 @@ public static class SimpleCacher
         {
             cancellationToken.ThrowIfCancellationRequested();
             var json = JsonSerializer.Serialize(data, JsonDefaults.Options);
-            var file = await dir.CreateFileAsync(fileName, CreationCollisionOption.OpenIfExists);
-            await FileIO.WriteTextAsync(file, json);
+            await File.WriteAllTextAsync(filePath, json, cancellationToken);
         }
         catch
         {
@@ -108,55 +107,68 @@ public static class SimpleCacher
         return data;
     }
 
-    public static async Task ResetCacheAsync(CacheType type, string id, bool isPrefix = false)
+    public static Task ResetCacheAsync(CacheType type, string id, bool isPrefix = false)
     {
         if (cacheFolder == null)
         {
             throw new InvalidOperationException("Cache folder is not initialized. Call InitializeAsync first.");
         }
 
-        var dir = await cacheFolder.CreateFolderAsync(type.ToString()!, CreationCollisionOption.OpenIfExists);
-        var files = await dir.GetFilesAsync();
-        foreach (var file in files)
+        var dir = Path.Combine(cacheFolder, type.ToString());
+        if (!Directory.Exists(dir))
+            return Task.CompletedTask;
+
+        foreach (var filePath in Directory.EnumerateFiles(dir))
         {
-            if (isPrefix && file.Name.StartsWith(id))
+            var fileName = Path.GetFileName(filePath);
+            if (isPrefix && fileName.StartsWith(id, StringComparison.Ordinal))
             {
-                await file.DeleteAsync();
+                File.Delete(filePath);
             }
-            else if (!isPrefix && file.Name == $"{id}.cache")
+            else if (!isPrefix && fileName == $"{id}.cache")
             {
-                await file.DeleteAsync();
+                File.Delete(filePath);
             }
         }
+
+        return Task.CompletedTask;
     }
 
-    public static async Task ClearCacheAsync(CacheType type)
+    public static Task ClearCacheAsync(CacheType type)
     {
         if (cacheFolder == null)
         {
             throw new InvalidOperationException("Cache folder is not initialized. Call InitializeAsync first.");
         }
 
-        var dir = await cacheFolder.CreateFolderAsync(type.ToString()!, CreationCollisionOption.OpenIfExists);
-        var files = await dir.GetFilesAsync();
-        foreach (var file in files)
+        var dir = Path.Combine(cacheFolder, type.ToString());
+        if (!Directory.Exists(dir))
+            return Task.CompletedTask;
+
+        foreach (var filePath in Directory.EnumerateFiles(dir))
         {
-            await file.DeleteAsync();
+            File.Delete(filePath);
         }
+
+        return Task.CompletedTask;
     }
 
-    public static async Task ClearAllCacheAsync()
+    public static Task ClearAllCacheAsync()
     {
         if (cacheFolder == null)
         {
             throw new InvalidOperationException("Cache folder is not initialized. Call InitializeAsync first.");
         }
 
-        var files = await cacheFolder.GetFoldersAsync();
-        foreach (var file in files)
+        if (!Directory.Exists(cacheFolder))
+            return Task.CompletedTask;
+
+        foreach (var directoryPath in Directory.EnumerateDirectories(cacheFolder))
         {
-            await file.DeleteAsync();
+            Directory.Delete(directoryPath, recursive: true);
         }
+
+        return Task.CompletedTask;
     }
 }
 

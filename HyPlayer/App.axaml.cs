@@ -8,6 +8,7 @@ using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services;
 using HyPlayer.Services.Abstractions;
+using HyPlayer.Services.AppData;
 using HyPlayer.Services.Messages;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.MediaProviders;
@@ -19,11 +20,12 @@ using HyPlayer.UWP.Chopin.Abstractions.Models;
 using HyPlayer.ViewModels;
 using Kawazu;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Toolkit.Uwp.UI;
 using System;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
-using Windows.Storage;
 
 namespace HyPlayer;
 
@@ -86,6 +88,7 @@ public sealed partial class App : Application
 
     private static void InitializeServices(ServiceCollection serviceCollection)
     {
+        serviceCollection.AddSingleton(AppData.Current);
         var setting = new Setting();
         var handler = NeteaseCloudMusicApiHandler.HttpClientHandler;
         handler.UseProxy = setting.EnableProxy;
@@ -159,9 +162,12 @@ public sealed partial class App : Application
         try
         {
             await SimpleCacher.InitializeAsync();
-            var sf = await ApplicationData.Current.LocalFolder.TryGetItemAsync("Romaji");
-            if (sf != null)
-                Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv = new KawazuConverter(sf.Path);
+            await ImageCache.Instance.InitializeAsync(
+                AppData.Current.GetRootPath(AppDataArea.Cache),
+                "ImageCache");
+            var romajiPath = AppData.Current.GetPath(AppDataArea.Local, "Romaji");
+            if (Directory.Exists(romajiPath))
+                Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv = new KawazuConverter(romajiPath);
         }
         catch
         {

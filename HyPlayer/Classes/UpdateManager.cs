@@ -6,7 +6,6 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
-using Windows.ApplicationModel;
 using Windows.Services.Store;
 
 namespace HyPlayer.Classes;
@@ -146,8 +145,7 @@ public static class UpdateManager
         return Task.Run(async () =>
         {
             var remoteResult = await GetRemoteVersion((UpdateSource)Ioc.Default.GetRequiredService<Setting>().UpdateSource);
-            var localVersion = new Version(Package.Current.Id.Version.Major, Package.Current.Id.Version.Minor,
-                Package.Current.Id.Version.Build, Package.Current.Id.Version.Revision);
+            var localVersion = typeof(UpdateManager).Assembly.GetName().Version ?? new Version();
             var title = "发现新版本";
             if (remoteResult.Version == null || remoteResult.Version <= localVersion)
             {

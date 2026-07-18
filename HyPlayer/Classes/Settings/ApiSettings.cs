@@ -1,8 +1,6 @@
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using System.Text.Json;
-using Windows.Storage;
-
 using CommunityToolkit.Mvvm.DependencyInjection;
 namespace HyPlayer.Classes.Settings
 {
@@ -19,7 +17,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(EnableProxy), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(EnableProxy)] = value;
+                Settings.Set(nameof(EnableProxy), value);
             }
         }
 
@@ -29,7 +27,7 @@ namespace HyPlayer.Classes.Settings
         public AdditionalParameters ApiAdditionalParameters
         {
             get => JsonSerializer.Deserialize<AdditionalParameters>(GetSettings(nameof(ApiAdditionalParameters), "{}"), JsonDefaults.Options) ?? new AdditionalParameters();
-            set => ApplicationData.Current.LocalSettings.Values[nameof(ApiAdditionalParameters)] = JsonSerializer.Serialize(value, JsonDefaults.Options);
+            set => Settings.Set(nameof(ApiAdditionalParameters), JsonSerializer.Serialize(value, JsonDefaults.Options));
         }
 
         /// <summary>
@@ -40,7 +38,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(UseHttp), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(UseHttp)] = value;
+                Settings.Set(nameof(UseHttp), value);
             }
         }
 
@@ -52,7 +50,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(UseHttpWhenGettingSongs), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(UseHttpWhenGettingSongs)] = value;
+                Settings.Set(nameof(UseHttpWhenGettingSongs), value);
             }
         }
 
@@ -64,7 +62,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(EnableCheckTokenApi), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(EnableCheckTokenApi)] = value;
+                Settings.Set(nameof(EnableCheckTokenApi), value);
                 Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>()?.Option.FakeCheckToken = value;
             }
         }
@@ -77,7 +75,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(enableApiCache), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(enableApiCache)] = value;
+                Settings.Set(nameof(enableApiCache), value);
             }
         }
 
@@ -89,7 +87,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(songUrlLazyGet), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(songUrlLazyGet)] = value;
+                Settings.Set(nameof(songUrlLazyGet), value);
             }
         }
 
@@ -101,7 +99,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(greedlyLoadPlayContainerItems), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(greedlyLoadPlayContainerItems)] = value;
+                Settings.Set(nameof(greedlyLoadPlayContainerItems), value);
             }
         }
 
@@ -113,7 +111,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(AutoAddGreedilyLoadedSongsToPlayList), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(AutoAddGreedilyLoadedSongsToPlayList)] = value;
+                Settings.Set(nameof(AutoAddGreedilyLoadedSongsToPlayList), value);
             }
         }
 
@@ -125,7 +123,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(jumpVipSongPlaying), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(jumpVipSongPlaying)] = value;
+                Settings.Set(nameof(jumpVipSongPlaying), value);
             }
         }
 
@@ -137,7 +135,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(jumpVipSongDownloading), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(jumpVipSongDownloading)] = value;
+                Settings.Set(nameof(jumpVipSongDownloading), value);
             }
         }
     }

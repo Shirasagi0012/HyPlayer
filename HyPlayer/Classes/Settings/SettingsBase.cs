@@ -1,7 +1,5 @@
-using System;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using Windows.Storage;
+using HyPlayer.Services.Abstractions;
+using HyPlayer.Services.AppData;
 
 namespace HyPlayer.Classes.Settings
 {
@@ -10,22 +8,11 @@ namespace HyPlayer.Classes.Settings
     /// </summary>
     public abstract class SettingsBase
     {
+        protected static ISettingsStore Settings => AppData.Current.LocalSettings;
+
         public static T GetSettings<T>(string propertyName, T defaultValue)
         {
-            try
-            {
-                var success = ApplicationData.Current.LocalSettings.Values.TryGetValue(propertyName, out object value);
-                if (success)
-                {
-                    return (T)value;
-                }
-
-                return defaultValue;
-            }
-            catch
-            {
-                return defaultValue;
-            }
+            return Settings.Get(propertyName, defaultValue);
         }
     }
 }

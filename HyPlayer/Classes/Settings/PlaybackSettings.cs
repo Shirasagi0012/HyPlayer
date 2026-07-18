@@ -1,4 +1,5 @@
-using Windows.Storage;
+using HyPlayer.Services.Abstractions;
+using HyPlayer.Services.AppData;
 
 namespace HyPlayer.Classes.Settings
 {
@@ -23,7 +24,7 @@ namespace HyPlayer.Classes.Settings
                     return 50;
                 }
             }
-            set => ApplicationData.Current.LocalSettings.Values[nameof(Volume)] = value;
+            set => Settings.Set(nameof(Volume), value);
         }
 
         /// <summary>
@@ -34,7 +35,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(audioRate), "exhigh");
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(audioRate)] = value;
+                Settings.Set(nameof(audioRate), value);
             }
         }
 
@@ -46,7 +47,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(enableCache), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(enableCache)] = value;
+                Settings.Set(nameof(enableCache), value);
             }
         }
 
@@ -59,16 +60,16 @@ namespace HyPlayer.Classes.Settings
             {
                 try
                 {
-                    return GetSettings(nameof(cacheDir), ApplicationData.Current.LocalCacheFolder.Path);
+                    return GetSettings(nameof(cacheDir), AppData.Current.GetRootPath(AppDataArea.Cache));
                 }
                 catch
                 {
-                    return ApplicationData.Current.LocalCacheFolder.Path;
+                    return AppData.Current.GetRootPath(AppDataArea.Cache);
                 }
             }
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(cacheDir)] = value;
+                Settings.Set(nameof(cacheDir), value);
             }
         }
 
@@ -80,7 +81,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(ActiveStrategyId), "seq");
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(ActiveStrategyId)] = value;
+                Settings.Set(nameof(ActiveStrategyId), value);
             }
         }
     }

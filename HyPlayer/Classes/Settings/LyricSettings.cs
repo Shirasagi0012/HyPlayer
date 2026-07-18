@@ -2,7 +2,6 @@ using Avalonia.Media;
 using HyPlayer.Classes;
 using HyPlayer.UWP.Chopin;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
-using Windows.Storage;
 
 namespace HyPlayer.Classes.Settings
 {
@@ -19,7 +18,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(LyricRomajiSource), RomajiSource.None);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(LyricRomajiSource)] = (int)value;
+                Settings.Set(nameof(LyricRomajiSource), (int)value);
             }
         }
 
@@ -29,7 +28,7 @@ namespace HyPlayer.Classes.Settings
         public bool highPreciseLyricTimer
         {
             get => GetSettings(nameof(highPreciseLyricTimer), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(highPreciseLyricTimer)] = value;
+            set => Settings.Set(nameof(highPreciseLyricTimer), value);
         }
 
         /// <summary>
@@ -40,7 +39,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(karaokLyric), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(karaokLyric)] = value;
+                Settings.Set(nameof(karaokLyric), value);
             }
         }
 
@@ -52,7 +51,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(showComposerInLyric), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(showComposerInLyric)] = value;
+                Settings.Set(nameof(showComposerInLyric), value);
             }
         }
 
@@ -64,7 +63,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(downloadLyric), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(downloadLyric)] = value;
+                Settings.Set(nameof(downloadLyric), value);
             }
         }
 
@@ -76,7 +75,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(downloadTranslation), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(downloadTranslation)] = value;
+                Settings.Set(nameof(downloadTranslation), value);
             }
         }
 
@@ -88,7 +87,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(MigrateLyrics), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(MigrateLyrics)] = value;
+                Settings.Set(nameof(MigrateLyrics), value);
             }
         }
 
@@ -100,7 +99,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(OptimizeLyric), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(OptimizeLyric)] = value;
+                Settings.Set(nameof(OptimizeLyric), value);
             }
         }
 
@@ -112,7 +111,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(lyricScaleSize), 3);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricScaleSize)] = value;
+                Settings.Set(nameof(lyricScaleSize), value);
             }
         }
 
@@ -124,7 +123,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(lyricFontFamily), "Microsoft YaHei UI");
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricFontFamily)] = value;
+                Settings.Set(nameof(lyricFontFamily), value);
             }
         }
 
@@ -136,7 +135,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(lyricLineSpacing), 0);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricLineSpacing)] = value;
+                Settings.Set(nameof(lyricLineSpacing), value);
             }
         }
 
@@ -148,7 +147,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(translationSize), 0);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(translationSize)] = value;
+                Settings.Set(nameof(translationSize), value);
             }
         }
 
@@ -160,7 +159,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(romajiSize), 15);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(romajiSize)] = value;
+                Settings.Set(nameof(romajiSize), value);
             }
         }
 
@@ -172,7 +171,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(lyricPaddingTopRatio), 30);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricPaddingTopRatio)] = value;
+                Settings.Set(nameof(lyricPaddingTopRatio), value);
             }
         }
 
@@ -184,7 +183,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(enableAmllTtmlDb), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(enableAmllTtmlDb)] = value;
+                Settings.Set(nameof(enableAmllTtmlDb), value);
             }
         }
 
@@ -196,7 +195,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(amllTtmlMirrorUrl), "https://gcore.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/ncm-lyrics/[NCM_ID].ttml");
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(amllTtmlMirrorUrl)] = value;
+                Settings.Set(nameof(amllTtmlMirrorUrl), value);
             }
         }
 
@@ -208,7 +207,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(lyricRenderWidthRatio), 80);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricRenderWidthRatio)] = value;
+                Settings.Set(nameof(lyricRenderWidthRatio), value);
             }
         }
 
@@ -226,9 +225,9 @@ namespace HyPlayer.Classes.Settings
             set
             {
                 if (value.HasValue)
-                    ApplicationData.Current.LocalSettings.Values[nameof(pureLyricIdleColor)] = new[]
-                        { value.Value.A, value.Value.R, value.Value.G, value.Value.B };
-                else ApplicationData.Current.LocalSettings.Values[nameof(pureLyricIdleColor)] = null;
+                    Settings.Set(nameof(pureLyricIdleColor), new[]
+                        { value.Value.A, value.Value.R, value.Value.G, value.Value.B });
+                else Settings.Remove(nameof(pureLyricIdleColor));
             }
         }
 
@@ -245,9 +244,9 @@ namespace HyPlayer.Classes.Settings
             set
             {
                 if (value.HasValue)
-                    ApplicationData.Current.LocalSettings.Values[nameof(pureLyricFocusingColor)] = new[]
-                        { value.Value.A, value.Value.R, value.Value.G, value.Value.B };
-                else ApplicationData.Current.LocalSettings.Values[nameof(pureLyricFocusingColor)] = null;
+                    Settings.Set(nameof(pureLyricFocusingColor), new[]
+                        { value.Value.A, value.Value.R, value.Value.G, value.Value.B });
+                else Settings.Remove(nameof(pureLyricFocusingColor));
             }
         }
 
@@ -264,9 +263,9 @@ namespace HyPlayer.Classes.Settings
             set
             {
                 if (value.HasValue)
-                    ApplicationData.Current.LocalSettings.Values[nameof(karaokLyricFocusingColor)] = new[]
-                        { value.Value.A, value.Value.R, value.Value.G, value.Value.B };
-                else ApplicationData.Current.LocalSettings.Values[nameof(karaokLyricFocusingColor)] = null;
+                    Settings.Set(nameof(karaokLyricFocusingColor), new[]
+                        { value.Value.A, value.Value.R, value.Value.G, value.Value.B });
+                else Settings.Remove(nameof(karaokLyricFocusingColor));
             }
         }
 #nullable restore
@@ -279,7 +278,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(IsolationFullThrottle), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(IsolationFullThrottle)] = value;
+                Settings.Set(nameof(IsolationFullThrottle), value);
             }
         }
 
@@ -291,7 +290,7 @@ namespace HyPlayer.Classes.Settings
             get => System.Math.Max(GetSettings(nameof(IsolationFPS), 60d), 60d);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(IsolationFPS)] = value;
+                Settings.Set(nameof(IsolationFPS), value);
             }
         }
 
@@ -303,7 +302,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(IsolationScale), 1f);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(IsolationScale)] = value;
+                Settings.Set(nameof(IsolationScale), value);
             }
         }
 
@@ -315,7 +314,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(IsolationLightWave), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(IsolationLightWave)] = value;
+                Settings.Set(nameof(IsolationLightWave), value);
             }
         }
 
@@ -327,7 +326,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(ImpressionistLABSpace), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(ImpressionistLABSpace)] = value;
+                Settings.Set(nameof(ImpressionistLABSpace), value);
             }
         }
 
@@ -339,7 +338,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(ImpressionistIgnoreWhite), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(ImpressionistIgnoreWhite)] = value;
+                Settings.Set(nameof(ImpressionistIgnoreWhite), value);
             }
         }
 
@@ -351,7 +350,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(ImpressionistUseKMeansPP), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(ImpressionistUseKMeansPP)] = value;
+                Settings.Set(nameof(ImpressionistUseKMeansPP), value);
             }
         }
     }

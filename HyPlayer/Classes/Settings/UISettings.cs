@@ -1,5 +1,4 @@
 using HyPlayer.Classes;
-using Windows.Storage;
 using Windows.UI.ViewManagement;
 
 using HyPlayer.Services.Abstractions;
@@ -19,7 +18,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(themeRequest), ThemeRequest.Auto);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(themeRequest)] = (int)value;
+                Settings.Set(nameof(themeRequest), (int)value);
             }
         }
 
@@ -31,7 +30,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(expandAnimation), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(expandAnimation)] = value ? "true" : "false";
+                Settings.Set(nameof(expandAnimation), value ? "true" : "false");
             }
         }
 
@@ -41,7 +40,7 @@ namespace HyPlayer.Classes.Settings
         public bool forceMemoryGarbage
         {
             get => GetSettings(nameof(forceMemoryGarbage), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(forceMemoryGarbage)] = value;
+            set => Settings.Set(nameof(forceMemoryGarbage), value);
         }
 
         /// <summary>
@@ -50,7 +49,7 @@ namespace HyPlayer.Classes.Settings
         public bool noImage
         {
             get => GetSettings(nameof(noImage), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(noImage)] = value;
+            set => Settings.Set(nameof(noImage), value);
         }
 
         /// <summary>
@@ -61,7 +60,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(lyricAlignment), LyricAlignment.Left);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricAlignment)] = (int)value;
+                Settings.Set(nameof(lyricAlignment), (int)value);
             }
         }
 
@@ -73,7 +72,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(lyricSize), 0);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricSize)] = value;
+                Settings.Set(nameof(lyricSize), value);
             }
         }
 
@@ -83,7 +82,7 @@ namespace HyPlayer.Classes.Settings
         public LyricColor lyricColor
         {
             get => GetSettings(nameof(lyricColor), LyricColor.Auto);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(lyricColor)] = (int)value;
+            set => Settings.Set(nameof(lyricColor), (int)value);
         }
 
         /// <summary>
@@ -94,7 +93,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(ColorGeneratorType), ColorGeneratorType.Auto);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(ColorGeneratorType)] = (int)value;
+                Settings.Set(nameof(ColorGeneratorType), (int)value);
             }
         }
 
@@ -106,7 +105,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(IsOldThemeEnabled), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(IsOldThemeEnabled)] = value;
+                Settings.Set(nameof(IsOldThemeEnabled), value);
             }
         }
 
@@ -122,8 +121,7 @@ namespace HyPlayer.Classes.Settings
             }
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(expandedPlayerBackgroundType)] =
-                    (int)(value == BackgroundType.CoverTheme ? value : BackgroundType.CoverBlur);
+                Settings.Set(nameof(expandedPlayerBackgroundType), (int)(value == BackgroundType.CoverTheme ? value : BackgroundType.CoverBlur));
             }
         }
 
@@ -135,7 +133,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(CustomAcrylic), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(CustomAcrylic)] = value;
+                Settings.Set(nameof(CustomAcrylic), value);
             }
         }
 
@@ -162,7 +160,7 @@ namespace HyPlayer.Classes.Settings
                     return 3d;
                 }
             }
-            set => ApplicationData.Current.LocalSettings.Values[nameof(CustomTintOpacity)] = value;
+            set => Settings.Set(nameof(CustomTintOpacity), value);
         }
 
         /// <summary>
@@ -188,7 +186,7 @@ namespace HyPlayer.Classes.Settings
                     return 3d;
                 }
             }
-            set => ApplicationData.Current.LocalSettings.Values[nameof(CustomTintLuminosityOpacity)] = value;
+            set => Settings.Set(nameof(CustomTintLuminosityOpacity), value);
         }
 
         /// <summary>
@@ -199,7 +197,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(acrylicBackgroundStatus), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(acrylicBackgroundStatus)] = value;
+                Settings.Set(nameof(acrylicBackgroundStatus), value);
             }
         }
 
@@ -216,7 +214,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(albumRotate), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(albumRotate)] = value;
+                Settings.Set(nameof(albumRotate), value);
                 if (value) albumRound = true;
             }
         }
@@ -229,7 +227,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(albumRound), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(albumRound)] = value;
+                Settings.Set(nameof(albumRound), value);
                 if (!value) albumRotate = false;
             }
         }
@@ -240,7 +238,7 @@ namespace HyPlayer.Classes.Settings
         public int albumBorderLength
         {
             get => GetSettings(nameof(albumBorderLength), 0);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(albumBorderLength)] = value;
+            set => Settings.Set(nameof(albumBorderLength), value);
         }
 
         /// <summary>
@@ -249,7 +247,7 @@ namespace HyPlayer.Classes.Settings
         public bool expandedUseAcrylic
         {
             get => GetSettings(nameof(expandedUseAcrylic), true);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(expandedUseAcrylic)] = value;
+            set => Settings.Set(nameof(expandedUseAcrylic), value);
         }
 
         /// <summary>
@@ -258,7 +256,7 @@ namespace HyPlayer.Classes.Settings
         public bool playbarBackgroundBreath
         {
             get => GetSettings(nameof(playbarBackgroundBreath), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(playbarBackgroundBreath)] = value;
+            set => Settings.Set(nameof(playbarBackgroundBreath), value);
         }
 
         /// <summary>
@@ -269,7 +267,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(playbarBackgroundAcrylic), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(playbarBackgroundAcrylic)] = value;
+                Settings.Set(nameof(playbarBackgroundAcrylic), value);
             }
         }
 
@@ -279,7 +277,7 @@ namespace HyPlayer.Classes.Settings
         public bool expandAlbumBreath
         {
             get => GetSettings(nameof(expandAlbumBreath), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(expandAlbumBreath)] = value;
+            set => Settings.Set(nameof(expandAlbumBreath), value);
         }
 
         /// <summary>
@@ -288,7 +286,7 @@ namespace HyPlayer.Classes.Settings
         public bool listHeaderAcrylicBlur
         {
             get => GetSettings(nameof(listHeaderAcrylicBlur), true);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(listHeaderAcrylicBlur)] = value;
+            set => Settings.Set(nameof(listHeaderAcrylicBlur), value);
         }
 
         /// <summary>
@@ -297,7 +295,7 @@ namespace HyPlayer.Classes.Settings
         public bool itemOfListBackgroundAcrylicBlur
         {
             get => GetSettings(nameof(itemOfListBackgroundAcrylicBlur), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(itemOfListBackgroundAcrylicBlur)] = value;
+            set => Settings.Set(nameof(itemOfListBackgroundAcrylicBlur), value);
         }
 
         /// <summary>
@@ -308,7 +306,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(playbarButtonsTransparent), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(playbarButtonsTransparent)] = value;
+                Settings.Set(nameof(playbarButtonsTransparent), value);
             }
         }
 
@@ -320,7 +318,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(playbarBackgroundElay), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(playbarBackgroundElay)] = value;
+                Settings.Set(nameof(playbarBackgroundElay), value);
             }
         }
 
@@ -332,7 +330,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(playButtonAccentColor), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(playButtonAccentColor)] = value;
+                Settings.Set(nameof(playButtonAccentColor), value);
             }
         }
 
@@ -344,7 +342,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(expandedPlayerFullCover), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(expandedPlayerFullCover)] = value;
+                Settings.Set(nameof(expandedPlayerFullCover), value);
             }
         }
 
@@ -356,7 +354,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(expandedCoverShadowDepth), 4);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(expandedCoverShadowDepth)] = value;
+                Settings.Set(nameof(expandedCoverShadowDepth), value);
             }
         }
 
@@ -368,7 +366,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings("enableTitleBarImmerse", true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values["enableTitleBarImmerse"] = value;
+                Settings.Set("enableTitleBarImmerse", value);
             }
         }
 
@@ -380,7 +378,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(CompactPlayerPageBlurStatus), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(CompactPlayerPageBlurStatus)] = value;
+                Settings.Set(nameof(CompactPlayerPageBlurStatus), value);
             }
         }
 
@@ -392,7 +390,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(notClearMode), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(notClearMode)] = value;
+                Settings.Set(nameof(notClearMode), value);
             }
         }
 
@@ -404,7 +402,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(AutoHidePlaybar), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(AutoHidePlaybar)] = value;
+                Settings.Set(nameof(AutoHidePlaybar), value);
             }
         }
 
@@ -416,7 +414,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(AutoHidePlaybarTime), 3);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(AutoHidePlaybarTime)] = value;
+                Settings.Set(nameof(AutoHidePlaybarTime), value);
                 Ioc.Default.GetRequiredService<IUIStateService>().PlaybarSecondCounter = 0;
             }
         }
@@ -429,7 +427,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(playBarMargin), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(playBarMargin)] = value;
+                Settings.Set(nameof(playBarMargin), value);
             }
         }
 
@@ -441,7 +439,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(displayShuffledList), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(displayShuffledList)] = value;
+                Settings.Set(nameof(displayShuffledList), value);
             }
         }
 
@@ -453,7 +451,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(displayMaintain), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(displayMaintain)] = value;
+                Settings.Set(nameof(displayMaintain), value);
             }
         }
 
@@ -463,7 +461,7 @@ namespace HyPlayer.Classes.Settings
         public bool enableTouchGestureAction
         {
             get => GetSettings(nameof(enableTouchGestureAction), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(enableTouchGestureAction)] = value;
+            set => Settings.Set(nameof(enableTouchGestureAction), value);
         }
 
         /// <summary>
@@ -472,7 +470,7 @@ namespace HyPlayer.Classes.Settings
         public GestureMode gestureMode
         {
             get => GetSettings(nameof(gestureMode), GestureMode.Basic);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(gestureMode)] = (int)value;
+            set => Settings.Set(nameof(gestureMode), (int)value);
         }
 
         /// <summary>
@@ -483,7 +481,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(animationAdaptBPM), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(animationAdaptBPM)] = value;
+                Settings.Set(nameof(animationAdaptBPM), value);
             }
         }
 
@@ -495,7 +493,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(gentleBPMAnimation), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(gentleBPMAnimation)] = value;
+                Settings.Set(nameof(gentleBPMAnimation), value);
             }
         }
 
@@ -505,7 +503,7 @@ namespace HyPlayer.Classes.Settings
         public bool DisablePopUp
         {
             get => GetSettings(nameof(DisablePopUp), false);
-            set => ApplicationData.Current.LocalSettings.Values[nameof(DisablePopUp)] = value;
+            set => Settings.Set(nameof(DisablePopUp), value);
         }
 
         /// <summary>
@@ -516,7 +514,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(canaryChannelAvailability), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(canaryChannelAvailability)] = value;
+                Settings.Set(nameof(canaryChannelAvailability), value);
             }
         }
 
@@ -528,7 +526,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(localProgressiveLoad), false);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(localProgressiveLoad)] = value;
+                Settings.Set(nameof(localProgressiveLoad), value);
             }
         }
 
@@ -540,7 +538,7 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(UpdateSource), UpdateSource.Release);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(UpdateSource)] = (int)value;
+                Settings.Set(nameof(UpdateSource), (int)value);
             }
         }
     }

@@ -13,6 +13,7 @@ using FluentAvalonia.UI.Navigation;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
+using HyPlayer.Services.AppData;
 using Kawazu;
 using System;
 using System.Collections.Generic;
@@ -20,11 +21,10 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Networking.BackgroundTransfer;
 using Windows.Security.ExchangeActiveSyncProvisioning;
-using Windows.Storage;
 using Windows.Storage.AccessCache;
 using Windows.Storage.Pickers;
 
@@ -43,6 +43,7 @@ public sealed partial class Settings : UserControl
     private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
+    private readonly HttpClient _httpClient = Ioc.Default.GetRequiredService<HttpClient>();
 
     private bool isbyprogram;
     private int _elapse = 10;
@@ -87,9 +88,7 @@ public sealed partial class Settings : UserControl
                     (t as ComboBoxItem)?.Tag?.ToString() == _setting.downloadAudioRate));
         }
 
-        TextBoxXREALIP.Text = ApplicationData.Current.LocalSettings.Values["xRealIp"] != null
-            ? ApplicationData.Current.LocalSettings.Values["xRealIp"].ToString()
-            : "";
+        TextBoxXREALIP.Text = AppData.Current.LocalSettings.Get("xRealIp", "");
         var version = typeof(Settings).Assembly.GetName().Version ?? new Version();
         VersionCode.Text =
             $"Version {version.Major}.{version.Minor}.{version.Build}.{version.Revision}  (#{BuildInfo.CommitSha[..7]}@{BuildInfo.BuildBranchId})";
@@ -119,30 +118,54 @@ public sealed partial class Settings : UserControl
     private async Task GetRomaji()
     {
         RomajiStatus.Content = "正在下载资源文件 请稍等";
+        var archivePath = AppData.Current.GetPath(AppDataArea.Cache, "RomajiData.zip");
         try
         {
-            var undeletedRomajiFile = await ApplicationData.Current.LocalCacheFolder.TryGetItemAsync("RomajiData.zip");
-            if (undeletedRomajiFile != null) await undeletedRomajiFile.DeleteAsync();
+            if (File.Exists(archivePath))
+                File.Delete(archivePath);
         }
         catch
         {
             // ignored
         }
 
-        var sf = await ApplicationData.Current.LocalCacheFolder.CreateFileAsync("RomajiData.zip");
-        var downloader = new BackgroundDownloader();
-        var dl = downloader.CreateDownload(new Uri("https://api.kengwang.com.cn/hyplayer/getromaji.php"),
-            sf);
-        _ = HandleDownloadAsync(dl);
+        await HandleDownloadAsync(archivePath);
     }
 
-    private async Task HandleDownloadAsync(DownloadOperation dl)
+    private async Task HandleDownloadAsync(string archivePath)
     {
-        var process = new Progress<DownloadOperation>(ProgressCallback);
         try
         {
-            await dl.StartAsync().AsTask(process);
-            if (dl.Progress.TotalBytesToReceive > 5000) _ = OnRomajiDownloadDone(dl);
+            using var response = await _httpClient.GetAsync(
+                "https://api.kengwang.com.cn/hyplayer/getromaji.php",
+                HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+
+            var totalBytes = response.Content.Headers.ContentLength;
+            await using var source = await response.Content.ReadAsStreamAsync();
+            await using var destination = new FileStream(
+                archivePath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                useAsync: true);
+
+            var buffer = new byte[81920];
+            long receivedBytes = 0;
+            int bytesRead;
+            while ((bytesRead = await source.ReadAsync(buffer)) > 0)
+            {
+                await destination.WriteAsync(buffer.AsMemory(0, bytesRead));
+                receivedBytes += bytesRead;
+                if (totalBytes is > 0)
+                    RomajiStatus.Content = $"正在下载资源文件 ({receivedBytes * 100 / totalBytes.Value:D}%)";
+            }
+
+            if (receivedBytes <= 5000)
+                throw new InvalidDataException("下载的罗马字资源文件无效。");
+
+            await OnRomajiDownloadDone(archivePath);
         }
         catch (Exception e)
         {
@@ -150,34 +173,23 @@ public sealed partial class Settings : UserControl
         }
     }
 
-    private void ProgressCallback(DownloadOperation obj)
-    {
-        if (obj.Progress.TotalBytesToReceive == 0)
-        {
-            RomajiStatus.Content = "下载错误 " + obj.CurrentWebErrorStatus;
-            return;
-        }
-
-        RomajiStatus.Content = $"正在下载资源文件 ({obj.Progress.BytesReceived * 100 / obj.Progress.TotalBytesToReceive:D}%)";
-    }
-
-    private async Task OnRomajiDownloadDone(DownloadOperation obj)
+    private async Task OnRomajiDownloadDone(string archivePath)
     {
         try
         {
             //下载完成
             //unzip
             RomajiStatus.Content = "正在解压,请稍等......";
-            var path =
-                (await ApplicationData.Current.LocalFolder.CreateFolderAsync("Romaji",
-                    CreationCollisionOption.OpenIfExists)).Path;
-            //Read the file stream
-            var a = await obj.ResultFile.OpenStreamForReadAsync();
+            var path = AppData.Current.GetPath(AppDataArea.Local, "Romaji");
+            Directory.CreateDirectory(path);
 
             //unzip
-            var archive = new ZipArchive(a);
-            archive.ExtractToDirectory(path);
-            _ = obj.ResultFile.DeleteAsync();
+            await using (var archiveStream = File.OpenRead(archivePath))
+            using (var archive = new ZipArchive(archiveStream))
+            {
+                archive.ExtractToDirectory(path, overwriteFiles: true);
+            }
+            File.Delete(archivePath);
 
             Ioc.Default.GetRequiredService<IUIStateService>().KawazuConv = new KawazuConverter(path);
         }
@@ -200,9 +212,13 @@ public sealed partial class Settings : UserControl
 
     private void ButtonXREALIPSave_OnClick(object? sender, RoutedEventArgs e)
     {
-        ApplicationData.Current.LocalSettings.Values["xRealIp"] =
-            TextBoxXREALIP.Text == "" ? null : TextBoxXREALIP.Text;
-        _api?.Option.XRealIP = (string)ApplicationData.Current.LocalSettings.Values["xRealIp"];
+        var value = TextBoxXREALIP.Text ?? "";
+        if (string.IsNullOrEmpty(value))
+            AppData.Current.LocalSettings.Remove("xRealIp");
+        else
+            AppData.Current.LocalSettings.Set("xRealIp", value);
+
+        _api.Option.XRealIP = value;
     }
 
     private async void ButtonDownloadSelect_OnClick(object? sender, RoutedEventArgs e)
@@ -281,7 +297,7 @@ public sealed partial class Settings : UserControl
     private void StackPanel_DoubleTapped(object? sender, TappedEventArgs e)
     {
         _elapse -= 2;
-        if (_elapse <= 0) ApplicationData.Current.RoamingSettings.Values["CanDownload"] = true;
+        if (_elapse <= 0) AppData.Current.LocalSettings.Set("CanDownload", true);
     }
 
     private void DeviceInfo_RightTapped(object? sender, TappedEventArgs e)
@@ -407,14 +423,15 @@ public sealed partial class Settings : UserControl
     private async void BtnClearCache_Click(object? sender, RoutedEventArgs e)
     {
         await SimpleCacher.ClearAllCacheAsync();
-        var folder = await StorageFolder.GetFolderFromPathAsync(_setting!.cacheDir);
-        var files = await folder.GetFilesAsync();
-        foreach (var file in files)
+        if (!Directory.Exists(_setting.cacheDir))
+            return;
+
+        foreach (var filePath in Directory.EnumerateFiles(_setting.cacheDir))
         {
-            if (file.FileType == ".flac" || file.FileType == ".mp3")
-            {
-                await file.DeleteAsync();
-            }
+            var extension = Path.GetExtension(filePath);
+            if (extension.Equals(".flac", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+                File.Delete(filePath);
         }
     }
 

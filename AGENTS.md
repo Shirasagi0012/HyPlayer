@@ -1,34 +1,105 @@
 # AGENTS.md
 
+## Mission
+
+- This repository is being conservatively ported from UWP to Avalonia and
+  FluentAvalonia. It is a migration, not a rewrite or redesign.
+- `../HyPlayer-UWP-reference/` is the read-only source of truth for existing UI,
+  behavior, and functionality.
+- The active migration stage and its acceptance criteria are defined by the
+  workspace `../AGENTS.md` and the referenced stage document. Read both before
+  starting work and do not advance stages without explicit user direction.
+
+## Repository Boundaries
+
+- Modify the existing `HyPlayer/` application and source files in place.
+- Do not modify `../HyPlayer-UWP-reference/` or `../FluentAvalonia/` unless the
+  user explicitly changes their role.
+- Keep submodules initialized. The solution references `HyPlayer.Frieren`,
+  `HyPlayer.NeteaseProvider`, `HyPlayer.UWP.Chopin`, `Impressionist`, `Kawazu`,
+  and `Microsoft.Gaming.XboxGameBar.Projection` until their removal or
+  replacement is authorized by the current stage.
+- Use the repository `nuget.config`; it clears inherited package sources and
+  declares the feeds required by this repository.
+
+## Conservative Migration Rules
+
+- Prefer the smallest necessary edit to existing files.
+- Preserve paths, type names, namespaces, public members, and project structure
+  unless Avalonia or an approved platform boundary requires a change.
+- Use `git mv` when converting `.xaml` files to `.axaml`.
+- Do not create replacement pages, controls, ViewModels, or parallel UI trees
+  for types that already exist.
+- New files are allowed only for Avalonia startup code, platform abstractions
+  and implementations, compatibility helpers, tests, and verification tooling.
+- Preserve the existing control hierarchy, layout, `x:Name` values, bindings,
+  resource keys, event handlers, and visual states wherever possible.
+- Preserve ViewModel properties, commands, state, messages, and existing
+  code-behind behavior. This codebase is not strictly MVVM; do not redesign it
+  merely to enforce a cleaner pattern.
+
+## Prohibited Shortcuts
+
+- Do not remove controls, bindings, events, resources, or behavior merely to
+  make the project compile.
+- Do not replace functionality with mock data, placeholder pages, empty
+  methods, silent no-ops, swallowed exceptions, or unconditional success.
+- Do not perform unrelated refactoring, renaming, formatting, architecture
+  cleanup, or dependency upgrades.
+- Do not permanently exclude difficult files from compilation.
+- Do not reintroduce features removed by Stage 0 or implement Stage 3 features
+  during an earlier stage.
+- A deferred feature may be simplified or isolated only as permitted by the
+  active stage; it must never be silently reported as complete.
+
+## API Migration Boundaries
+
+- During Stage 1, all UWP/WinUI UI APIs must be replaced, but compatible WinRT
+  system-service implementations may remain temporarily as described by that
+  stage.
+- Do not add new WinRT dependencies.
+- Platform-specific types must not become new public contracts of shared
+  ViewModels, messages, models, or services.
+- When an API has no direct equivalent, prefer a small explicit platform
+  boundary. Record a clear `PORT-TODO` for approved deferred work instead of
+  hiding missing behavior.
+
+## Existing Architecture To Preserve
+
+- App composition starts in `HyPlayer/App.xaml.cs`; its service graph includes
+  playback services, media providers, strategies, transitions, notification
+  handlers, and ViewModels.
+- Playback state is centralized in
+  `Services/Playback/PlaybackStateService.cs`; UI state is mirrored through
+  `WeakReferenceMessenger` messages in `Services/Playback/Messages/`.
+- Media routing is `HyPlayItem.ProviderId` to `IMediaSourceProvider` through
+  `Services/Playback/MediaProviders/MediaSourceService.cs`.
+- Playlist behavior is strategy-based in `Services/Playback/PlaylistService.cs`.
+  Do not flatten these systems while migrating their callers.
+
 ## Build And Verification
 
-- This is a Windows-only UWP/MSIX app targeting `net10.0-windows10.0.26100.0`; use Windows + Visual Studio/MSBuild, not a generic cross-platform .NET workflow.
-- Clone/update with submodules. `HyPlayer.slnx` references `HyPlayer.Frieren`, `HyPlayer.NeteaseProvider`, `HyPlayer.UWP.Chopin`, `Impressionist`, `Kawazu`, and `Microsoft.Gaming.XboxGameBar.Projection`.
-- Do not run a bare `dotnet build` and trust the result: default `AnyCPU` can make `Microsoft.Gaming.XboxGameBar.Projection` look for `runtimes\win10-AnyCPU\native\Microsoft.Gaming.XboxGameBar.dll`. Always pass a real platform/RID.
-- CI restore shape for x64: `msbuild HyPlayer.slnx /t:Restore /p:Configuration=Release /p:RuntimeIdentifier=win-x64 /p:Platform=x64`.
-- CI package build shape for x64: `msbuild HyPlayer.Package\HyPlayer.Package.wapproj /p:Configuration=Release /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxBundle=Never /p:Platform=x64 /p:RuntimeIdentifier=win-x64 /p:AppxPackageSigningEnabled=false`.
-- For arm64, use the same commands with `/p:Platform=arm64 /p:RuntimeIdentifier=win-arm64`.
-- `nuget.config` clears inherited package sources; restore must use this repo config because CommunityToolkit Labs packages come from the Azure DevOps feed declared there.
-- The main app has no dedicated test project. The only discovered test project is `HyPlayer.NeteaseProvider\HyPlayer.NeteaseProvider.Tests`, using TUnit/Microsoft.Testing.Platform; with .NET 10 SDK, plain `dotnet test` may fail unless MTP mode is opted in.
+- Use the build commands and acceptance criteria from the active stage
+  document; build instructions intentionally change between stages.
+- Work in small units: one feature removal, one page and its direct
+  dependencies, or one clearly defined API category.
+- Inspect the corresponding UWP reference before behavioral or visual changes.
+- Run the relevant build and focused checks after each unit, then review the
+  diff against the reference implementation.
+- Temporary compile exclusions must be explicit and must decrease as the stage
+  progresses. A migrated file must be returned to the normal build.
+- Report retained behavior, intentional differences, deferred work, and the
+  exact validation performed. A build alone is not sufficient when runtime or
+  visual behavior is in scope.
 
-## Project Boundaries
+## AOT, Generated Code, And Secrets
 
-- Main app code is under `HyPlayer/`; the MSIX packaging project is `HyPlayer.Package/HyPlayer.Package.wapproj` and points at `..\HyPlayer\HyPlayer.csproj` as the entry point.
-- App composition starts in `HyPlayer/App.xaml.cs`: `InitializeServices` builds the `CommunityToolkit.Mvvm.DependencyInjection.Ioc` service provider and registers playback services, media providers, strategies, transitions, notification handlers, and view models.
-- Playback state is centralized in `Services/Playback/PlaybackStateService.cs`; UI view models mirror state through `WeakReferenceMessenger` messages from `Services/Playback/Messages/PlaybackMessages.cs`.
-- Media source routing is `HyPlayItem.ProviderId` -> `IMediaSourceProvider` in `Services/Playback/MediaProviders/MediaSourceService.cs`. Provider IDs are `ncm`, `lcl`, `nca`, and `nst`.
-- Playlist behavior is strategy-based in `Services/Playback/PlaylistService.cs`; play strategies are registered with IDs such as `seq`, `sgl`, `shn`, `pfm`, and `ltg`, and transition strategies use IDs such as `dir`, `xfd`, and `gap`.
-
-## AOT And Generated-Code Constraints
-
-- The main app enables AOT-related settings (`PublishAot`, `LangVersion=preview`, `NoWarn=IL2026;IL3050`). Avoid reflection-heavy or dynamic-serialization changes unless they are explicitly source-generation safe.
-- JSON serialization is source-generated in `HyPlayer/Classes/JsonDefaultContext.cs`; add new app-level serialized types there when using `System.Text.Json` in AOT-sensitive paths.
-- `HyPlayer.NeteaseProvider/HyPlayer.NeteaseApi` uses T4/source-generated JSON context files (`NeteaseJsonSerializeContext.tt` and generated `.g.g.cs`). Do not hand-edit generated output unless you have verified the generation path.
-- `BuildInfo.cs` and `LastFMConstants.cs` contain placeholders that CI replaces before packaging. Do not commit real Last.fm secrets or local build metadata into these files.
-
-## Workflow Notes
-
-- GitHub Actions build on `windows-2025-vs2026`, install .NET `10.0.x`, set up MSBuild, restore `HyPlayer.slnx`, mutate `HyPlayer.Package/Package.appxmanifest`, patch `BuildInfo.cs` and `LastFMConstants.cs`, then build `HyPlayer.Package.wapproj`.
-- Release/Canary workflows produce unsigned MSIX packages locally first (`/p:AppxPackageSigningEnabled=false`) and submit signing separately. Do not assume local packaging needs the CI signing secrets.
-- `README.md` explicitly warns the project is historically not clean MVVM; expect mixed code-behind and DI/view-model patterns rather than a uniform architecture.
-- `.editorconfig` only disables a ReSharper unreachable-code heuristic for C#; there is no repo-wide formatter/linter contract beyond existing style.
+- Preserve the existing AOT and source-generated serialization approach. Avoid
+  reflection-heavy or dynamic serialization changes unless they are explicitly
+  source-generation safe.
+- App JSON serialization is source-generated in
+  `HyPlayer/Classes/JsonDefaultContext.cs`; register new serialized types there
+  when required.
+- Do not hand-edit generated Netease API serialization output without verifying
+  its generation path.
+- Never commit real service credentials, secrets, or local build metadata.

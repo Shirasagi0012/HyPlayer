@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.DependencyInjection;
+using Avalonia.Media;
 using HyPlayer.Classes;
 using HyPlayer.Classes.Settings;
 using HyPlayer.NeteaseApi;
@@ -12,7 +13,6 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Windows.Storage;
-using Windows.UI;
 using HyPlayerUISettings = HyPlayer.Classes.Settings.UISettings;
 
 namespace HyPlayer

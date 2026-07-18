@@ -1,9 +1,9 @@
+using Avalonia.Threading;
+using FluentAvalonia.UI.Controls;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using HyPlayer.Services.Abstractions;
-using Windows.ApplicationModel.Core;
-using Windows.Foundation;
-using Windows.UI.Core;
 
 namespace HyPlayer.Services;
 
@@ -25,28 +25,16 @@ public class NotificationService : INotificationService
         _uiState.TeachingTipList.Enqueue(new KeyValuePair<string, string?>(title, message));
         _ = InvokeOnUIThread(() =>
         {
-            var tip = _uiState.GlobalTip as Microsoft.UI.Xaml.Controls.TeachingTip;
+            var tip = _uiState.GlobalTip as FATeachingTip;
             if (tip != null && !tip.IsOpen)
                 _uiState.RollTeachingTip(false);
         });
     }
 
     /// <inheritdoc />
-    public IAsyncAction? InvokeOnUIThread(Action action)
+    public Task InvokeOnUIThread(Action action)
     {
-        if (_uiState.IsInBackground) return null;
-        try
-        {
-            if (CoreApplication.Views.Count > 0)
-                return CoreApplication.MainView.Dispatcher.RunAsync(
-                    CoreDispatcherPriority.Normal,
-                    () => { action(); });
-        }
-        catch
-        {
-            // Ignore dispatcher errors
-        }
-
-        return null;
+        if (_uiState.IsInBackground) return Task.CompletedTask;
+        return Dispatcher.UIThread.InvokeAsync(action, DispatcherPriority.Normal).GetTask();
     }
 }

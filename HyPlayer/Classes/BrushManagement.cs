@@ -1,10 +1,9 @@
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Styling;
 using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Media;
-using WinRT;
-
 using CommunityToolkit.Mvvm.DependencyInjection;
 namespace HyPlayer.Classes
 {
@@ -15,20 +14,18 @@ namespace HyPlayer.Classes
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
-        private Windows.UI.Color? karaokAccentBrush;
-        private SolidColorBrush accentBrush;
-        private SolidColorBrush idleBrush;
-        public Windows.UI.Color KaraokAccentBrush
+        private Color? karaokAccentBrush;
+        private SolidColorBrush? accentBrush;
+        private SolidColorBrush? idleBrush;
+        public Color KaraokAccentBrush
         {
             get
             {
                 if (Ioc.Default.GetRequiredService<Setting>().karaokLyricFocusingColor is not null)
                 {
-                    return (Windows.UI.Color)Ioc.Default.GetRequiredService<Setting>().karaokLyricFocusingColor;
+                    return Ioc.Default.GetRequiredService<Setting>().karaokLyricFocusingColor!.Value;
                 }
-                return karaokAccentBrush != null
-                ? (Windows.UI.Color)karaokAccentBrush
-                : (Application.Current.Resources["SystemControlPageTextBaseHighBrush"]?.As<SolidColorBrush>())!.Color;
+                return karaokAccentBrush ?? GetThemeBrush("TextFillColorPrimaryBrush", Colors.White).Color;
             }
             set
             {
@@ -37,7 +34,7 @@ namespace HyPlayer.Classes
             }
         }
 
-        public ElementTheme AccentTheme => IsBright ? ElementTheme.Light : ElementTheme.Dark;
+        public ThemeVariant AccentTheme => IsBright ? ThemeVariant.Light : ThemeVariant.Dark;
 
         public bool IsBright
         {
@@ -64,7 +61,7 @@ namespace HyPlayer.Classes
                     return new SolidColorBrush(Ioc.Default.GetRequiredService<Setting>().pureLyricFocusingColor.Value);
                 }
 
-                return (accentBrush ?? Application.Current.Resources["SystemControlPageTextBaseHighBrush"]?.As<SolidColorBrush>());
+                return accentBrush ?? GetThemeBrush("TextFillColorPrimaryBrush", Colors.White);
             }
             set
             {
@@ -81,13 +78,24 @@ namespace HyPlayer.Classes
                     return new SolidColorBrush(Ioc.Default.GetRequiredService<Setting>().pureLyricIdleColor.Value);
                 }
 
-                return (idleBrush ?? Application.Current.Resources["TextFillColorTertiaryBrush"]?.As<SolidColorBrush>());
+                return idleBrush ?? GetThemeBrush("TextFillColorTertiaryBrush", Colors.Gray);
             }
             set
             {
                 idleBrush = value;
                 NotifyPropertyChanged();
             }
+        }
+
+        private static SolidColorBrush GetThemeBrush(string resourceKey, Color fallbackColor)
+        {
+            if (Application.Current?.Resources.TryGetResource(
+                    resourceKey,
+                    Application.Current.ActualThemeVariant,
+                    out var resource) == true && resource is ISolidColorBrush brush)
+                return new SolidColorBrush(brush.Color);
+
+            return new SolidColorBrush(fallbackColor);
         }
 
     }

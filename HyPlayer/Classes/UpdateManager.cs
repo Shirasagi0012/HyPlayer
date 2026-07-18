@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Services.Abstractions;
 using System;
 using System.Net.Http;
@@ -7,7 +8,6 @@ using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Windows.ApplicationModel;
 using Windows.Services.Store;
-using Windows.UI.Xaml.Controls;
 
 namespace HyPlayer.Classes;
 
@@ -168,7 +168,7 @@ public static class UpdateManager
             {
                 _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(async () =>
                 {
-                    ContentDialog contentDialog = new()
+                    FAContentDialog contentDialog = new()
                     {
                         Title = title,
                         Content = message,

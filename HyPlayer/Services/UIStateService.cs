@@ -1,4 +1,6 @@
 #nullable enable
+using Avalonia.Threading;
+using FluentAvalonia.UI.Controls;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -6,12 +8,8 @@ using HyPlayer.Classes;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback.Messages;
 using Kawazu;
-using Microsoft.UI.Xaml.Controls;
 using System.Timers;
-using Windows.ApplicationModel.Core;
-using Windows.Foundation;
 using Windows.System.Display;
-using Windows.UI.Core;
 
 namespace HyPlayer.Services;
 
@@ -124,19 +122,6 @@ public class UIStateService : IUIStateService
         }
     }
 
-    private static IAsyncAction? InvokeOnUIThread(Action action)
-    {
-        try
-        {
-            if (CoreApplication.Views.Count > 0)
-                return CoreApplication.MainView.Dispatcher.RunAsync(
-                    CoreDispatcherPriority.Normal,
-                    () => action());
-        }
-        catch
-        {
-            // Ignore
-        }
-        return null;
-    }
+    private static void InvokeOnUIThread(Action action) =>
+        Dispatcher.UIThread.Post(action, DispatcherPriority.Normal);
 }

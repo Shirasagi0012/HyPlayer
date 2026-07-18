@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using Windows.Foundation;
 
 using HyPlayer.Services.Abstractions;
 namespace HyPlayer.Services.Abstractions;
@@ -14,5 +13,5 @@ public interface INotificationService
     void ShowMessage(string title, string? message = null);
 
     /// <summary>在 UI 线程上执行操作</summary>
-    IAsyncAction? InvokeOnUIThread(Action action);
+    Task InvokeOnUIThread(Action action);
 }

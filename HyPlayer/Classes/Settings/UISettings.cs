@@ -1,6 +1,5 @@
 using HyPlayer.Classes;
 using Windows.Storage;
-using Windows.UI;
 using Windows.UI.ViewManagement;
 
 using HyPlayer.Services.Abstractions;

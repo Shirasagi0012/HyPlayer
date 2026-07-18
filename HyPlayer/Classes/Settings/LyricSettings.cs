@@ -1,8 +1,8 @@
+using Avalonia.Media;
 using HyPlayer.Classes;
 using HyPlayer.UWP.Chopin;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using Windows.Storage;
-using Windows.UI;
 
 namespace HyPlayer.Classes.Settings
 {

@@ -1,20 +1,20 @@
-﻿using CommunityToolkit.Mvvm.DependencyInjection;
 using System;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Imaging;
+using CommunityToolkit.Mvvm.DependencyInjection;
 
-namespace HyPlayer.Classes
+namespace HyPlayer.Classes;
+
+public class UserDisplay
 {
-    public class UserDisplay
+    private readonly NCUser _user;
+
+    public UserDisplay(NCUser user)
     {
-        private NCUser user;
-        public UserDisplay(NCUser user)
-        {
-            this.user = user;
-        }
-        public string UserName => user.Name;
-        public string Signature => user.Signature;
-        private Uri avatarUri => Ioc.Default.GetRequiredService<Setting>().noImage ? new("ms-appx:///Assets/icon.png") : new(user.Avatar, UriKind.RelativeOrAbsolute);
-        public ImageSource AvatarSource => new BitmapImage(avatarUri);
+        _user = user;
     }
+
+    public string UserName => _user.Name;
+    public string Signature => _user.Signature;
+    public Uri AvatarSource => Ioc.Default.GetRequiredService<Setting>().noImage
+        ? new Uri("ms-appx:///Assets/icon.png")
+        : new Uri(_user.Avatar, UriKind.RelativeOrAbsolute);
 }

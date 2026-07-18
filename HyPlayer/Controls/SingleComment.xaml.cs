@@ -1,124 +1,133 @@
-#region
-
+using System;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Classes;
 using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Comment;
-using HyPlayer.Pages;
-using System;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
-using Windows.ApplicationModel.Core;
-using Windows.UI.Core;
-using Windows.UI.Popups;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Imaging;
-
 using HyPlayer.Services.Abstractions;
-using CommunityToolkit.Mvvm.DependencyInjection;
-#endregion
-
-//https://go.microsoft.com/fwlink/?LinkId=234236 上介绍了“用户控件”项模板
 
 namespace HyPlayer.Controls;
 
 public sealed partial class SingleComment : UserControl, INotifyPropertyChanged
 {
-    public static readonly DependencyProperty AvatarSourceProperty =
-        DependencyProperty.Register("AvatarSource", typeof(BitmapImage), typeof(SingleComment),
-            new PropertyMetadata(null));
+    public static readonly StyledProperty<object?> AvatarSourceProperty =
+        AvaloniaProperty.Register<SingleComment, object?>(nameof(AvatarSource));
 
-    public static readonly DependencyProperty MainCommentProperty =
-        DependencyProperty.Register("MainComment", typeof(Comment), typeof(SingleComment),
-            new PropertyMetadata(null)); //主评论
+    public static readonly StyledProperty<Comment?> MainCommentProperty =
+        AvaloniaProperty.Register<SingleComment, Comment?>(nameof(MainComment));
 
-    public event PropertyChangedEventHandler PropertyChanged;
+    private string _time = "0";
 
-    public async void OnPropertyChanged([CallerMemberName] string propertyName = "")
-    {
-        await CoreApplication.MainView.CoreWindow.Dispatcher.RunAsync(CoreDispatcherPriority.Normal,
-            () => { PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName)); });
-    }
+    public new event PropertyChangedEventHandler? PropertyChanged;
 
-
-    private ObservableCollection<Comment> floorComments = new ObservableCollection<Comment>();
-    public UserDisplay CommentUserDisplay;
-    private string time = "0";
+    public ObservableCollection<Comment> FloorComments { get; } = [];
+    public UserDisplay CommentUserDisplay { get; private set; } = null!;
 
     public SingleComment()
     {
         InitializeComponent();
-        floorComments.CollectionChanged += FloorComments_CollectionChanged;
     }
 
-    private void FloorComments_CollectionChanged(object sender,
-        System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    public object? AvatarSource
     {
-        OnPropertyChanged(nameof(floorComments));
-    }
-
-    public BitmapImage AvatarSource
-    {
-        get => (BitmapImage)GetValue(AvatarSourceProperty);
+        get => GetValue(AvatarSourceProperty);
         set => SetValue(AvatarSourceProperty, value);
     }
 
     public Comment MainComment
     {
-        get => (Comment)GetValue(MainCommentProperty);
-        set
-        {
-            SetValue(MainCommentProperty, value);
-            ReplyCountIndicator.Text = value.ReplyCount.ToString();
-            LikeCountTB.Text = value.LikedCount.ToString();
-        }
+        get => GetValue(MainCommentProperty)!;
+        set => SetValue(MainCommentProperty, value);
     }
 
-    private async Task LoadFloorComments(bool IsLoadMoreComments)
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        if (!IsLoadMoreComments) floorComments.Clear();
-        var result = await SimpleCacher.GetOrCreateCacheAsync(CacheType.Comments, $"{MainComment.ResourceType}_{MainComment.ResourceId}_{MainComment.CommentId}", async () =>
-        {
-            var rst = await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>()!.RequestAsync(NeteaseApis.CommentFloorApi,
-                new CommentFloorRequest()
-                {
-                    ParentCommentId = MainComment.CommentId,
-                    ResourceId = MainComment.ResourceId,
-                    ResourceType = MainComment.ResourceType,
-                    Time = !IsLoadMoreComments ? 0 : long.Parse(time ?? "0")
-                }
-            );
-            if (rst.IsError)
+        base.OnPropertyChanged(change);
+        if (change.Property == MainCommentProperty && change.NewValue is Comment comment)
+            UpdateCommentPresentation(comment);
+    }
+
+    public void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+
+    private void FloorComments_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        OnPropertyChanged(nameof(FloorComments));
+
+    private void UpdateCommentPresentation(Comment comment)
+    {
+        CommentUserDisplay = new UserDisplay(comment.CommentUser);
+        OnPropertyChanged(nameof(CommentUserDisplay));
+
+        if (ReplyCountIndicator is not null)
+            ReplyCountIndicator.Text = comment.ReplyCount.ToString();
+        if (LikeCountTB is not null)
+            LikeCountTB.Text = comment.LikedCount.ToString();
+        if (Like is not null)
+            Like.IsChecked = comment.HasLiked;
+        if (ReplyBtn is not null)
+            ReplyBtn.IsVisible = true;
+        if (FloorCommentsExpander is not null)
+            FloorCommentsExpander.IsVisible = comment.IsMainComment;
+    }
+
+    private async Task LoadFloorComments(bool isLoadMoreComments)
+    {
+        if (!isLoadMoreComments)
+            FloorComments.Clear();
+
+        var result = await SimpleCacher.GetOrCreateCacheAsync(
+            CacheType.Comments,
+            $"{MainComment.ResourceType}_{MainComment.ResourceId}_{MainComment.CommentId}",
+            async () =>
             {
-                Ioc.Default.GetRequiredService<INotificationService>().ShowMessage("加载楼层评论错误", rst.Error?.Message ?? "未知错误");
-                return null;
-            }
-            return rst.Value;
-        }, TimeSpan.FromMinutes(5));
-        if (result == null)
-        {
+                var response = await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>()
+                    .RequestAsync(NeteaseApis.CommentFloorApi, new CommentFloorRequest
+                    {
+                        ParentCommentId = MainComment.CommentId,
+                        ResourceId = MainComment.ResourceId,
+                        ResourceType = MainComment.ResourceType,
+                        Time = !isLoadMoreComments ? 0 : long.Parse(_time)
+                    });
+                if (response.IsError)
+                {
+                    Ioc.Default.GetRequiredService<INotificationService>()
+                        .ShowMessage("加载楼层评论错误", response.Error?.Message ?? "未知错误");
+                    return null;
+                }
+
+                return response.Value;
+            },
+            TimeSpan.FromMinutes(5));
+
+        if (result is null)
             return;
-        }
-        foreach (var floorcomment in result.Data?.Comments ?? [])
+
+        foreach (var floorCommentDto in result.Data?.Comments ?? [])
         {
-            var floorComment = floorcomment.MapToComment();
+            var floorComment = floorCommentDto.MapToComment();
             floorComment.ResourceId = MainComment.ResourceId;
             floorComment.ResourceType = MainComment.ResourceType;
             floorComment.IsMainComment = false;
-            floorComments.Add(floorComment);
+            FloorComments.Add(floorComment);
         }
 
-        time = result?.Data?.Time.ToString();
-        LoadMore.Visibility = result?.Data?.HasMore is true ? Visibility.Visible : Visibility.Collapsed;
+        _time = result.Data?.Time.ToString() ?? "0";
+        LoadMore.IsVisible = result.Data?.HasMore is true;
     }
 
-    private async void Like_Click(object sender, RoutedEventArgs e)
+    private async void Like_Click(object? sender, RoutedEventArgs e)
     {
-        var result = await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>().RequestAsync(NeteaseApis.CommentLikeApi,
-            new CommentLikeRequest()
+        var result = await Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>()
+            .RequestAsync(NeteaseApis.CommentLikeApi, new CommentLikeRequest
             {
                 CommentId = MainComment.CommentId,
                 ResourceType = MainComment.ResourceType,
@@ -126,83 +135,79 @@ public sealed partial class SingleComment : UserControl, INotifyPropertyChanged
             });
         if (result.IsError)
         {
-            Ioc.Default.GetRequiredService<INotificationService>().ShowMessage("点赞失败", result.Error?.Message ?? "未知错误");
+            Ioc.Default.GetRequiredService<INotificationService>()
+                .ShowMessage("点赞失败", result.Error?.Message ?? "未知错误");
             return;
         }
 
         MainComment.LikedCount += MainComment.HasLiked ? -1 : 1;
         MainComment.HasLiked = !MainComment.HasLiked;
         LikeCountTB.Text = MainComment.LikedCount.ToString();
+        Like.IsChecked = MainComment.HasLiked;
     }
 
-    private void Delete_Click(object sender, RoutedEventArgs e)
+    private void NavToUser_Click(object? sender, RoutedEventArgs e) => NavigateToUser();
+
+    private void NavigateToUser()
     {
-        throw new NotImplementedException();
-        // NOTE: Comment delete functionality not yet implemented
+        _ = Ioc.Default.GetRequiredService<INavigationService>()
+            .NavigateToResourceAsync("us" + MainComment.CommentUser.Id);
     }
 
-    private void NavToUser_Click(object sender, RoutedEventArgs e)
+    private async void SendReply_Click(object? sender, RoutedEventArgs e)
     {
-        Ioc.Default.GetRequiredService<INavigationService>().Navigate(typeof(Me), MainComment.CommentUser.Id);
-    }
-
-    private async void SendReply_Click(object sender, RoutedEventArgs e)
-    {
-        if (!string.IsNullOrWhiteSpace(ReplyText.Text) && Ioc.Default.GetRequiredService<IAuthService>().IsLoggedIn)
+        if (!string.IsNullOrWhiteSpace(ReplyText.Text) &&
+            Ioc.Default.GetRequiredService<IAuthService>().IsLoggedIn)
         {
             try
             {
-                // NOTE: Comment send functionality not yet implemented
+                // NOTE: Comment send functionality remains disabled by the existing risk-control boundary.
                 ReplyText.Text = string.Empty;
                 await Task.Delay(1000);
                 _ = LoadFloorComments(false);
             }
             catch (Exception ex)
             {
-                var dlg = new MessageDialog(ex.Message, "出现问题，评论失败");
-                await dlg.ShowAsync();
+                await ShowMessageDialogAsync("出现问题，评论失败", ex.Message);
             }
         }
         else if (string.IsNullOrWhiteSpace(ReplyText.Text))
         {
-            var dlg = new MessageDialog("评论不能为空");
-            await dlg.ShowAsync();
+            await ShowMessageDialogAsync("评论不能为空", string.Empty);
         }
         else
         {
-            var dlg = new MessageDialog("请先登录");
-            await dlg.ShowAsync();
+            await ShowMessageDialogAsync("请先登录", string.Empty);
         }
     }
 
-    private void LoadMore_Click(object sender, RoutedEventArgs e)
+    private static async Task ShowMessageDialogAsync(string title, string message)
     {
+        var dialog = new FAContentDialog
+        {
+            Title = title,
+            Content = message,
+            CloseButtonText = "确定"
+        };
+        await dialog.ShowAsync();
+    }
+
+    private void LoadMore_Click(object? sender, RoutedEventArgs e) =>
         _ = LoadFloorComments(true);
+
+    private void UserControl_Loaded(object? sender, RoutedEventArgs e)
+    {
+        FloorComments.CollectionChanged -= FloorComments_CollectionChanged;
+        FloorComments.CollectionChanged += FloorComments_CollectionChanged;
+        UpdateCommentPresentation(MainComment);
     }
 
-
-    private void UserControl_Loaded(object sender, RoutedEventArgs e)
-    {
-        CommentUserDisplay = new(MainComment.CommentUser);
-        ReplyBtn.Visibility = Visibility.Visible;
-        FloorCommentsExpander.Visibility = MainComment.IsMainComment ? Visibility.Visible : Visibility.Collapsed;
-        Bindings.Update();
-    }
-
-    private void FloorCommentsExpander_Expanding(Microsoft.UI.Xaml.Controls.Expander sender,
-        Microsoft.UI.Xaml.Controls.ExpanderExpandingEventArgs args)
-    {
+    private void FloorCommentsExpander_Expanding(object? sender, CancelRoutedEventArgs e) =>
         _ = LoadFloorComments(false);
-    }
 
-    private void FloorCommentsExpander_Collapsed(Microsoft.UI.Xaml.Controls.Expander sender,
-        Microsoft.UI.Xaml.Controls.ExpanderCollapsedEventArgs args)
-    {
-        floorComments.Clear();
-    }
+    private void FloorCommentsExpander_Collapsed(object? sender, RoutedEventArgs e) =>
+        FloorComments.Clear();
 
-    private void UserControl_Unloaded(object sender, RoutedEventArgs e)
-    {
-        floorComments.CollectionChanged -= FloorComments_CollectionChanged;
-    }
+    private void UserControl_Unloaded(object? sender, RoutedEventArgs e) =>
+        FloorComments.CollectionChanged -= FloorComments_CollectionChanged;
 }

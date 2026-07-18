@@ -65,13 +65,10 @@
   <!-- Stage 1 temporary exclusions: unmigrated UWP UI implementation. -->
   <ItemGroup>
     <Compile Remove="Behaviors\**\*.cs" />
-    <Compile Remove="Controls\CommentsList.xaml.cs" />
     <Compile Remove="Controls\LyricControl\LyricControl.Properties.cs" />
     <Compile Remove="Controls\LyricControl\LyricControl.xaml.cs" />
     <Compile Remove="Controls\PlaylistItem.xaml.cs" />
-    <Compile Remove="Controls\SingleComment.xaml.cs" />
     <Compile Remove="LyricRenderer\**\*.cs" />
-    <Compile Remove="Pages\Comments.xaml.cs" />
     <Compile Remove="Pages\CompactPlayerPage.xaml.cs" />
     <Compile Remove="Pages\DownloadPage.xaml.cs" />
     <Compile Remove="Pages\ExpandedPlayer.xaml.cs" />
@@ -85,7 +82,6 @@
     <Compile Remove="Resources\Theme.xaml.cs" />
     <Compile Remove="Classes\LrcConverter.cs" />
     <Compile Remove="Classes\LyricRenderComposer.cs" />
-    <Compile Remove="Classes\UserDisplay.cs" />
     <Compile Remove="Classes\XamlHelpers.cs" />
   </ItemGroup>
   <ItemGroup>

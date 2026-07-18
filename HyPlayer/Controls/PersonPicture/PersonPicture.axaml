@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="using:HyPlayer.Controls"
+                    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+                    xmlns:fa="using:FluentAvalonia.UI.Controls">
+
+    <ControlTheme x:Key="{x:Type controls:PersonPicture}" TargetType="controls:PersonPicture">
+        <!-- 仅设置 Height 时保持正方形（显式设置的本地 Width 值优先于此样式设置器）。 -->
+        <Setter Property="Width" Value="{Binding Height, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="controls:PersonPicture">
+                <Border
+                    Name="RootBorder"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                    <Panel>
+                        <frieren:ImageEx
+                            Name="Image"
+                            IsCacheEnabled="True"
+                            Source="{TemplateBinding ProfilePicture}"
+                            Stretch="UniformToFill" />
+                        <fa:FASymbolIcon
+                            Name="FallbackIcon"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Symbol="Contact" />
+                    </Panel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+</ResourceDictionary>

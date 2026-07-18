@@ -1,6 +1,6 @@
-﻿<Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:HyPlayer.Controls.CardButton">
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="using:HyPlayer.Controls.CardButton">
     <ControlTheme x:Key="{x:Type local:CardButton}"
                   BasedOn="{StaticResource {x:Type Button}}"
                   TargetType="local:CardButton">
@@ -16,4 +16,4 @@
         <Setter Property="FontSize" Value="{DynamicResource ControlContentThemeFontSize}" />
         <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
     </ControlTheme>
-</Styles>
+</ResourceDictionary>

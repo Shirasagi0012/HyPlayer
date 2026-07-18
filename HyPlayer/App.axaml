@@ -9,6 +9,11 @@
                 <ResourceInclude Source="avares://HyPlayer/Resources/Acrylic.axaml" />
                 <ResourceInclude Source="avares://HyPlayer/Resources/ContentDialog.axaml" />
                 <ResourceInclude Source="avares://HyPlayer/Resources/NavigationView.axaml" />
+                <ResourceInclude Source="avares://HyPlayer/Themes/Generic.axaml" />
+                <!-- Frieren 控件库主题（当前包含 ImageEx 的 ControlTheme）。 -->
+                <ResourceInclude Source="avares://HyPlayer.Frieren/Themes/Generic.axaml" />
+                <!-- PersonPicture 控件主题。 -->
+                <ResourceInclude Source="avares://HyPlayer/Controls/PersonPicture/PersonPicture.axaml" />
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
@@ -26,6 +31,5 @@
     </Application.Resources>
     <Application.Styles>
         <sty:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" />
-        <StyleInclude Source="avares://HyPlayer/Themes/Generic.axaml" />
     </Application.Styles>
 </Application>

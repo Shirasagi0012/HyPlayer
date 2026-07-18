@@ -1,5 +1,7 @@
-﻿<Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StyleInclude Source="avares://HyPlayer/Controls/Primitives/RedirectVisualView.axaml" />
-    <StyleInclude Source="avares://HyPlayer/Controls/CardButton/CardButton.axaml" />
-</Styles>
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://HyPlayer/Controls/Primitives/RedirectVisualView.axaml" />
+        <ResourceInclude Source="avares://HyPlayer/Controls/CardButton/CardButton.axaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

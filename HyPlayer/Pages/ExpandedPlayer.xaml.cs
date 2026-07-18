@@ -1186,7 +1186,7 @@ public sealed partial class ExpandedPlayer : Page
                     brushManagement.IsBright = isBright;
                     var bitmap = new BitmapImage();
                     await bitmap.SetSourceAsync(cover);
-                    ViewModel.Cover = bitmap;
+                    ImageAlbum.Source = bitmap;
                     if (_settings.expandedPlayerBackgroundType == BackgroundType.CoverBlur && Background is not ImageBrush)
                     {
                         var brush = new ImageBrush()

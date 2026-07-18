@@ -9,7 +9,6 @@ using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
 using System.Diagnostics.CodeAnalysis;
-using Windows.UI.Xaml.Media.Imaging;
 
 namespace HyPlayer.ViewModels
 {
@@ -81,7 +80,7 @@ namespace HyPlayer.ViewModels
         public partial string Artist { get; set; }
 
         [ObservableProperty]
-        public partial BitmapImage Cover { get; set; } = new BitmapImage(new Uri("ms-appx:///Assets/icon.png"));
+        public partial Uri? Cover { get; set; } = new Uri("/Assets/icon.png", UriKind.Relative);
 
         [ObservableProperty]
         public partial IReadOnlyList<HyPlayItem> PlaylistItems { get; set; }
@@ -152,6 +151,7 @@ namespace HyPlayer.ViewModels
                     vm.Album = m.Item?.AlbumString;
                     vm.Artist = m.Item?.ArtistString;
                     vm.Duration = TimeSpan.FromMilliseconds(m.Item?.LengthInMilliseconds ?? 0);
+                    vm.Cover = vm.GetCoverUri(m.Item);
                 });
             });
 
@@ -160,10 +160,10 @@ namespace HyPlayer.ViewModels
                 ((ExpandedPlayerViewModel)r).IsPlaying = m.IsPlaying;
             });
 
-            Messenger.Register<CoverChangedMessage>(this, (_, _) =>
+            Messenger.Register<CoverChangedMessage>(this, (r, m) =>
             {
-                // Cover refresh is handled by code-behind (needs BitmapImage + stream)
-                // ViewModel Cover property is set by code-behind after processing
+                var vm = (ExpandedPlayerViewModel)r;
+                _ = vm._notification.InvokeOnUIThread(() => vm.Cover = vm.GetCoverUri(m.Item));
             });
 
             Messenger.Register<LyricLoadedMessage>(this, (r, m) =>
@@ -212,7 +212,21 @@ namespace HyPlayer.ViewModels
                 SongName = NowPlayingItem.Name;
                 Album = NowPlayingItem.AlbumString;
                 Artist = NowPlayingItem.ArtistString;
+                Cover = GetCoverUri(NowPlayingItem);
             }
+        }
+
+        private Uri? GetCoverUri(HyPlayItem? item)
+        {
+            if (_settings.noImage)
+            {
+                return null;
+            }
+
+            var cover = item?.Album?.Cover;
+            return Uri.TryCreate(cover, UriKind.RelativeOrAbsolute, out var uri)
+                ? uri
+                : new Uri("/Assets/icon.png", UriKind.Relative);
         }
     }
 }

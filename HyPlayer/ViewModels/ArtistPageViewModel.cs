@@ -11,7 +11,6 @@ using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.UI.Xaml.Media.Imaging;
 
 namespace HyPlayer.ViewModels
 {
@@ -45,7 +44,7 @@ namespace HyPlayer.ViewModels
         [ObservableProperty]
         public partial bool HasPreviousPage { get; set; }
         [ObservableProperty]
-        public partial BitmapImage Image { get; set; }
+        public partial Uri? Image { get; set; }
 
         public async Task InitializeArtistInfo(string artistId)
         {
@@ -85,8 +84,7 @@ namespace HyPlayer.ViewModels
                     Image = null;
                 }
 
-                BitmapImage image = new(new Uri(res.Artist.PicUrl + "?param=" + StaticSource.PICSIZE_ARTIST_DETAIL_COVER));
-                Image = image;
+                Image = new Uri(res.Artist.PicUrl + "?param=" + StaticSource.PICSIZE_ARTIST_DETAIL_COVER);
             }
             LoadHotSongs().SafeFireAndForget();
             LoadSongs().SafeFireAndForget();

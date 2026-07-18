@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using AsyncAwaitBestPractices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -18,8 +19,6 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
-using Windows.UI;
-
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Services.Messages;
 namespace HyPlayer.ViewModels

@@ -33,6 +33,6 @@ public sealed partial class PageFavorite : Page
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         var item = args.SelectedItem.As<NavigationViewItem>();
-        ViewModel.OnSelectionChanged(item);
+        ViewModel.OnSelectionChanged(item.Tag as string);
     }
 }

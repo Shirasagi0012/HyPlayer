@@ -10,7 +10,6 @@ using HyPlayer.Services.Abstractions;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.UI.Xaml.Controls;
 
 namespace HyPlayer.ViewModels
 {
@@ -159,9 +158,8 @@ namespace HyPlayer.ViewModels
             }
         }
 
-        public void OnSelectionChanged(NavigationViewItem item)
+        public void OnSelectionChanged(string tag)
         {
-            var tag = item.Tag as string;
             CurrentPage = 0;
             _currentIndex = 1;
             _currentTag = tag;

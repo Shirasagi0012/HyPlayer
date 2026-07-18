@@ -1,11 +1,11 @@
 ﻿using CommunityToolkit.Mvvm.DependencyInjection;
+using Avalonia.Media;
 using Impressionist.Abstractions;
 using Impressionist.Implementations;
 using System;
 using System.Threading.Tasks;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
-using Windows.UI;
 
 namespace HyPlayer.Classes
 {

@@ -10,12 +10,7 @@ using HyPlayer.Services.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Data;
-using Windows.UI.Xaml.Media.Imaging;
 
 namespace HyPlayer.ViewModels
 {
@@ -47,7 +42,7 @@ namespace HyPlayer.ViewModels
         [ObservableProperty]
         public partial NCAlbum Album { get; set; }
         [ObservableProperty]
-        public partial CollectionViewSource AlbumSongsViewSource { get; set; }
+        public partial IReadOnlyList<DiscSongs> AlbumSongsViewSource { get; set; } = [];
         [ObservableProperty]
         public partial List<NCArtist> Artists { get; set; }
         [ObservableProperty]
@@ -59,7 +54,7 @@ namespace HyPlayer.ViewModels
         [ObservableProperty]
         public partial bool Subscribed { get; set; }
         [ObservableProperty]
-        public partial BitmapImage SourceImage { get; set; }
+        public partial Uri? SourceImage { get; set; }
         [ObservableProperty]
         public partial long PublishTime { get; set; }
         public async Task LoadAlbumDynamic(string albumId)
@@ -101,8 +96,8 @@ namespace HyPlayer.ViewModels
                 }
 
                 Album = rst.Album.MapToNcAlbum();
-                if (!_setting.noImage) SourceImage = new BitmapImage(new Uri(Album.Cover + "?param=" + StaticSource.PICSIZE_PLAYLIST_ITEM_COVER));
-                else SourceImage = new BitmapImage(new Uri("/Assets/icon.png"));
+                if (!_setting.noImage) SourceImage = new Uri(Album.Cover + "?param=" + StaticSource.PICSIZE_PLAYLIST_ITEM_COVER);
+                else SourceImage = new Uri("/Assets/icon.png", UriKind.Relative);
 
                 var artists = rst.Album.Artists?.Select(t => t.MapToNcArtist()).ToList();
                 AuthorString = string.Join(" / ", artists?.Select(t => t.Name) ?? []);
@@ -110,10 +105,7 @@ namespace HyPlayer.ViewModels
                 var idx = 0;
                 SourceId = "al" + Album.Id;
                 PublishTime = rst.Album.PublishTime;
-                AlbumSongsViewSource = new CollectionViewSource() 
-                { 
-                    IsSourceGrouped = true,
-                    Source = rst.Songs?.Select(song =>
+                AlbumSongsViewSource = rst.Songs?.Select(song =>
                     {
                         return new NCAlbumSong
                         {
@@ -137,8 +129,7 @@ namespace HyPlayer.ViewModels
                             Type = HyPlayItemType.Netease,
                         };
                     }).GroupBy(t => t.DiscName).OrderBy(t => t.Key)
-                    .Select(t => new DiscSongs(t) { Key = t.Key }).ToList()
-                };
+                    .Select(t => new DiscSongs(t) { Key = t.Key }).ToList() ?? [];
             }
             catch (Exception ex)
             {

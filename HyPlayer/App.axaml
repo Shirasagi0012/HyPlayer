@@ -5,6 +5,10 @@
     xmlns:sty="using:FluentAvalonia.Styling">
     <Application.Resources>
         <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://HyPlayer/Resources/Acrylic.axaml" />
+                <ResourceInclude Source="avares://HyPlayer/Resources/ContentDialog.axaml" />
+            </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <ResourceDictionary.MergedDictionaries>

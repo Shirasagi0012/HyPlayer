@@ -1,0 +1,13 @@
+﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Stage 1 static fallbacks for UWP AcrylicBrush resources. -->
+    <SolidColorBrush x:Key="PlaybackAcrylicInAppLuminosity" Color="#AC3E3E3E" />
+    <SolidColorBrush x:Key="AccentAcrylicInAppLuminosity" Color="#C893CDF1" />
+    <SolidColorBrush x:Key="BackgroundInAppLuminosity" Color="#C82B2B2B" />
+    <SolidColorBrush x:Key="ExpandedPlayerLuminosity" Color="#C82B2B2B" />
+    <SolidColorBrush x:Key="PlayListItemLuminosity" Color="#1F3D6276" />
+    <SolidColorBrush x:Key="AccentPanelAcrylic" Color="#2D4D76B3" />
+    <SolidColorBrush x:Key="NormalWindowBackgroundAcrylic" Color="#40FFFFFF" />
+    <SolidColorBrush x:Key="GridPlayBarBackgroundAcrylic" Color="#33FFFFFF" />
+    <SolidColorBrush x:Key="GridPlayBarBackgroundBlur" Color="#40000000" />
+</ResourceDictionary>

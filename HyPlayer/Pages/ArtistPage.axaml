@@ -51,7 +51,7 @@
                             Source="{Binding #Page.ViewModel.Image}"
                             Stretch="UniformToFill">
                             <image:ImageEx.RenderTransform>
-                                <ScaleTransform x:Name="UserScale" />
+                                <ScaleTransform />
                             </image:ImageEx.RenderTransform>
                         </image:ImageEx>
                     </Border>
@@ -78,7 +78,7 @@
                             MaxLines="7"
                             Text="{Binding #Page.ViewModel.Artist.Information}" />
                         <StackPanel.RenderTransform>
-                            <ScaleTransform x:Name="UserInfoScale" />
+                            <ScaleTransform />
                         </StackPanel.RenderTransform>
                     </StackPanel>
                 </DockPanel>
@@ -94,7 +94,7 @@
                     Text="{Binding #Page.ViewModel.Artist.Description}"
                     TextWrapping="Wrap">
                     <controls:ExpandableTextBox.RenderTransform>
-                        <ScaleTransform x:Name="DescScale" />
+                        <ScaleTransform />
                     </controls:ExpandableTextBox.RenderTransform>
                 </controls:ExpandableTextBox>
             </Grid>

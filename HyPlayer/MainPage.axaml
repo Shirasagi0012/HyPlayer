@@ -34,7 +34,7 @@
             IsNavigationStackEnabled="False"
             IsVisible="False">
             <fa:FAFrame.RenderTransform>
-                <TranslateTransform x:Name="ExpandedPlayerPositionOffset" x:FieldModifier="public" />
+                <TranslateTransform />
             </fa:FAFrame.RenderTransform>
         </fa:FAFrame>
 
@@ -81,7 +81,7 @@
             </Border.Transitions>
             <controls:PlayBar />
             <Border.RenderTransform>
-                <TranslateTransform x:Name="PlayBarTrans">
+                <TranslateTransform>
                     <TranslateTransform.Transitions>
                         <Transitions>
                             <DoubleTransition Property="Y" Duration="0:0:0.55">

@@ -14,7 +14,7 @@
     <Grid>
         <Grid x:Name="MainGrid">
             <Control.ContextFlyout>
-                <MenuFlyout x:Name="PlaylistFlyout">
+                <MenuFlyout>
                     <MenuItem
                         x:Name="ItemPublicPlayList"
                         Click="ItemPublicPlayList_Click"
@@ -167,7 +167,7 @@
                         Tag="PageSettings"
                         Tapped="NavigationViewItem_Tapped">
                         <fa:FANavigationViewItem.IconSource>
-                            <fa:FAFontIconSource x:Name="SearchAnimatedIcon" FontFamily="Segoe Fluent Icons" Glyph="&#xE713;" />
+                            <fa:FAFontIconSource FontFamily="Segoe Fluent Icons" Glyph="&#xE713;" />
                         </fa:FANavigationViewItem.IconSource>
                     </fa:FANavigationViewItem>
                     <fa:FANavigationViewItem
@@ -179,7 +179,7 @@
                         <Grid Margin="-5,5,-15,0">
                             <Rectangle x:Name="NavItemImageBackground" RadiusX="12" RadiusY="12">
                                 <Rectangle.Fill>
-                                    <ImageBrush x:Name="NavItemImageSource" />
+                                    <ImageBrush />
                                 </Rectangle.Fill>
                             </Rectangle>
                             <Rectangle
@@ -247,12 +247,12 @@
                                 <TextBox
                                     x:Name="TextBoxAccount"
                                     KeyDown="TextBoxAccount_OnKeyDown"
-                                    Watermark="手机 / 邮箱" />
+                                    PlaceholderText="手机 / 邮箱" />
                                 <TextBox
                                     x:Name="TextBoxPassword"
                                     KeyDown="TextBoxPassword_OnKeyDown"
                                     PasswordChar="●"
-                                    Watermark="密码" />
+                                    PlaceholderText="密码" />
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"

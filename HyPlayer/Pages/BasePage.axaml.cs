@@ -281,7 +281,7 @@ public sealed partial class BasePage : UserControl
         }
     }
 
-    private void ButtonCloseLoginForm_Click(object? sender, FAContentDialogButtonClickEventArgs args)
+    private void ButtonCloseLoginForm_Click(FAContentDialog sender, FAContentDialogButtonClickEventArgs args)
     {
         DialogLogin.Hide();
         _navigation.NavigateBack();

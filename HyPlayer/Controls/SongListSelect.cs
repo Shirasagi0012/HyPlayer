@@ -16,6 +16,10 @@ public sealed partial class SongListSelect : FAContentDialog
 
     public IReadOnlyList<NCPlayList> Playlists { get; }
 
+    public SongListSelect() : this(string.Empty)
+    {
+    }
+
     public SongListSelect(string songid)
     {
         _songId = songid;

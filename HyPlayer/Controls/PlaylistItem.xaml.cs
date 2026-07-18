@@ -15,7 +15,7 @@ namespace HyPlayer.Controls;
 
 public sealed partial class PlaylistItem : UserControl
 {
-    private readonly NCPlayList _playList;
+    private readonly NCPlayList _playList = null!;
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly NeteaseCloudMusicApiHandler _api =
         Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
@@ -24,6 +24,11 @@ public sealed partial class PlaylistItem : UserControl
     private readonly IPlaylistService _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
     private readonly IUIStateService _uiState = Ioc.Default.GetRequiredService<IUIStateService>();
+
+    public PlaylistItem()
+    {
+        InitializeComponent();
+    }
 
     public PlaylistItem(NCPlayList playList)
     {

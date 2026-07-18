@@ -12,6 +12,10 @@ public sealed partial class ArtistSelectDialog : FAContentDialog
 {
     public IReadOnlyList<NCArtist> Artists { get; }
 
+    public ArtistSelectDialog() : this([])
+    {
+    }
+
     public ArtistSelectDialog(List<NCArtist> artists)
     {
         Artists = artists;

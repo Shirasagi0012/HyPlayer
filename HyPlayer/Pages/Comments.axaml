@@ -55,7 +55,7 @@
                 Comments="{Binding #Page.HotCommentItems}"
                 Loaded="HotComments_Loaded">
                 <hycontrols:CommentsList.RenderTransform>
-                    <TranslateTransform x:Name="HotCommentsAnimateTranslateTransform">
+                    <TranslateTransform>
                         <TranslateTransform.Transitions>
                             <Transitions>
                                 <DoubleTransition Property="Y" Duration="0:0:0.6">
@@ -99,7 +99,7 @@
                 Margin="0,40,0,190"
                 Comments="{Binding #Page.NormalCommentItems}">
                 <hycontrols:CommentsList.RenderTransform>
-                    <TranslateTransform x:Name="MainCommentsAnimateTranslateTransform">
+                    <TranslateTransform>
                         <TranslateTransform.Transitions>
                             <Transitions>
                                 <DoubleTransition Property="Y" Duration="0:0:0.6">

@@ -395,14 +395,13 @@ public sealed partial class Settings : UserControl
         await AboutRomajiDialog.ShowAsync();
     }
 
-    private void DisplayMaintain_OnChecked(object? sender, RoutedEventArgs e)
+    private void DisplayMaintain_OnIsCheckedChanged(object? sender, RoutedEventArgs e)
     {
-        Ioc.Default.GetRequiredService<IUIStateService>().DisplayRequest.RequestActive();
-    }
-
-    private void DisplayMaintain_OnUnchecked(object? sender, RoutedEventArgs e)
-    {
-        Ioc.Default.GetRequiredService<IUIStateService>().DisplayRequest.RequestRelease();
+        var displayRequest = Ioc.Default.GetRequiredService<IUIStateService>().DisplayRequest;
+        if (sender is ToggleButton { IsChecked: true })
+            displayRequest.RequestActive();
+        else
+            displayRequest.RequestRelease();
     }
 
     private async void BtnClearCache_Click(object? sender, RoutedEventArgs e)

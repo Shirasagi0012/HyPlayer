@@ -20,11 +20,11 @@
     <UserControl.Resources>
 
         <LinearGradientBrush x:Key="SolidPlayButtonColor" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop x:Name="PlayBtnGradient" Offset="0.2" Color="#fefefe" />
+            <GradientStop Offset="0.2" Color="#fefefe" />
             <GradientStop Offset="0.8" Color="#f1f1f1" />
         </LinearGradientBrush>
         <LinearGradientBrush x:Key="SolidPlayButtonIconColor" StartPoint="0,0" EndPoint="1,1">
-            <GradientStop x:Name="PlayBtnIconGradient" Offset="0.2" Color="{DynamicResource SystemAccentColorLight2}" />
+            <GradientStop Offset="0.2" Color="{DynamicResource SystemAccentColorLight2}" />
             <GradientStop Offset="0.8" Color="{DynamicResource SystemAccentColorLight1}" />
         </LinearGradientBrush>
 
@@ -50,7 +50,6 @@
         </Flyout>
         <fa:FAFontIconSource
             x:Key="IconTick"
-            x:Name="IconTick"
             FontFamily="{StaticResource SymbolThemeFontFamily}"
             Glyph="&#xE008;" />
         <!-- UWP Storyboards and the UWP Slider template are migrated to Avalonia transitions and the native Slider theme. -->
@@ -66,7 +65,7 @@
             Stretch="UniformToFill"
             IsVisible="{Binding Setting.playbarBackgroundAcrylic}">
             <frieren:ImageEx.RenderTransform>
-                <ScaleTransform x:Name="BackgroundAni" />
+                <ScaleTransform />
             </frieren:ImageEx.RenderTransform>
         </frieren:ImageEx>
         <Rectangle
@@ -88,9 +87,9 @@
                 Grid.Column="0"
                 HorizontalAlignment="Left"
                 x:FieldModifier="public"
-                Panel.ZIndex="2">
+                ZIndex="2">
                 <Grid.RenderTransform>
-                    <TranslateTransform x:Name="SongInfoScale" />
+                    <TranslateTransform />
                 </Grid.RenderTransform>
                 <UniformGrid
                     x:Name="GridSongAdvancedOperation"
@@ -180,7 +179,7 @@
                             Margin="{Binding #AlbumImage.Margin}"
                             HorizontalAlignment="Stretch"
                             VerticalAlignment="Stretch"
-                            Panel.ZIndex="15"
+                            ZIndex="15"
                             CornerRadius="{Binding #AlbumImage.CornerRadius}"
                             IsVisible="False">
                             <Border.Background>
@@ -315,13 +314,13 @@
                 x:Name="MainControlGrid"
                 Grid.Column="1"
                 Margin="-200,0,-200,0"
-                Panel.ZIndex="0">
+                ZIndex="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="3*" />
                     <RowDefinition Height="2*" />
                 </Grid.RowDefinitions>
                 <Grid.RenderTransform>
-                    <TranslateTransform x:Name="MainBtnScale" />
+                    <TranslateTransform />
                 </Grid.RenderTransform>
                 <Grid x:Name="MainBtnsGrid" Grid.Row="0">
                     <Grid.ColumnDefinitions>
@@ -445,7 +444,9 @@
                         FontSize="16"
                         Foreground="{Binding BrushManagement.AccentBrush}"
                         Text="{Binding ViewModel.NowTimeText}" />
-                    <Border Grid.Column="1">
+                    <ThemeVariantScope
+                        Grid.Column="1"
+                        RequestedThemeVariant="{Binding BrushManagement.AccentTheme}">
                         <Slider
                             x:Name="SliderProgress"
                             Margin="-5,0,-5,0"
@@ -453,11 +454,10 @@
                             PointerReleased="SliderProgress_PointerReleased"
                             PointerPressed="SliderProgress_PointerPressed"
                             Maximum="{Binding ViewModel.DurationMilliseconds}"
-                            ThemeVariant.RequestedThemeVariant="{Binding BrushManagement.AccentTheme}"
                             Value="{Binding ViewModel.ProgressMilliseconds}">
 
                         </Slider>
-                    </Border>
+                    </ThemeVariantScope>
                     <TextBlock
                         x:Name="TextBlockTotalTime"
                         Grid.Column="3"
@@ -578,7 +578,7 @@
                     <fa:FAFontIcon Foreground="{Binding BrushManagement.AccentBrush}" Glyph="&#xE142;" />
                 </Button>
                 <UniformGrid.RenderTransform>
-                    <TranslateTransform x:Name="BtnsAni" />
+                    <TranslateTransform />
                 </UniformGrid.RenderTransform>
             </UniformGrid>
             <Button
@@ -596,7 +596,7 @@
                     Foreground="{Binding BrushManagement.AccentBrush}"
                     Glyph="&#xE971;" />
                 <Button.RenderTransform>
-                    <TranslateTransform x:Name="BtnExpandAni" />
+                    <TranslateTransform />
                 </Button.RenderTransform>
             </Button>
             <Button

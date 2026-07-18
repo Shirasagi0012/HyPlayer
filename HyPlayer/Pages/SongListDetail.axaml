@@ -45,7 +45,7 @@
                         IsVisible="{Binding #Page.ListHeaderAcrylicBlur}">
                         <Border.Background>
                             <LinearGradientBrush Opacity="0.5" StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop x:Name="AlbumColor" Offset="0" Color="{Binding #Page.ViewModel.AlbumColor}" />
+                                <GradientStop Offset="0" Color="{Binding #Page.ViewModel.AlbumColor}" />
                                 <GradientStop Offset="1" Color="Transparent" />
                             </LinearGradientBrush>
                         </Border.Background>

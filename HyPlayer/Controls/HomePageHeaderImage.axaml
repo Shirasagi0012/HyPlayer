@@ -49,7 +49,7 @@
                 x:Name="HeroImage"
                 Opacity="0"
                 RenderTransformOrigin="0.5,0.5"
-                ImageOpened="OnImageOpened"
+                ImageExOpened="OnImageOpened"
                 Source="https://flarum.csur.fun/2022-12-25/1671970508-774457-image.png"
                 Stretch="UniformToFill">
                 <controls:ImageEx.Transitions>

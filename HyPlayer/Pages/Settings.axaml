@@ -48,7 +48,6 @@
                             Spacing="20">
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="罗马字设置"
                                 IsExpanded="True">
                                 <fa:FASettingsExpander.IconSource>
@@ -94,7 +93,6 @@
 
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="歌词大小"
                                 IconSource="FontSize"
                                 IsExpanded="True">
@@ -146,7 +144,6 @@
 
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="歌词显示"
                                 IsExpanded="True">
                                 <fa:FASettingsExpander.IconSource>
@@ -280,7 +277,7 @@
                                             HorizontalAlignment="Right"
                                             DisplayMemberBinding="{Binding Name}"
                                             SelectedValue="{Binding #Page.Setting.lyricFontFamily, Mode=TwoWay}"
-                                            SelectedValueBinding="{Binding Value}" />
+                                            SelectedValueBinding="{ReflectionBinding Value}" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -366,7 +363,6 @@
                             Spacing="20">
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="音质设置"
                                 IconSource="MusicInfo"
                                 IsExpanded="True">
@@ -413,7 +409,6 @@
 
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="随机设置"
                                 IconSource="RepeatAll"
                                 IsExpanded="True">
@@ -431,7 +426,6 @@
                             </fa:FASettingsExpander>
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="跳过 VIP 试听歌曲"
                                 IconSource="Forward"
                                 IsExpanded="True">
@@ -467,7 +461,6 @@
                         <StackPanel Margin="20,0,20,160" Spacing="20">
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Description="需要重启 HyPlayer"
                                 Header="颜色设置">
                                 <fa:FASettingsExpander.IconSource>
@@ -525,7 +518,6 @@
 
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="歌词页面"
                                 IconSource="List"
                                 IsExpanded="True">
@@ -588,7 +580,6 @@
                             </fa:FASettingsExpander>
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="个性化"
                                 IsExpanded="True">
                                 <fa:FASettingsExpander.IconSource>
@@ -727,7 +718,6 @@
 
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="特效设置"
                                 IsExpanded="True">
                                 <fa:FASettingsExpander.IconSource>
@@ -767,7 +757,6 @@
                             Spacing="20">
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="路径设置"
                                 IsExpanded="True">
                                 <fa:FASettingsExpander.IconSource>
@@ -846,7 +835,6 @@
 
                             <fa:FASettingsExpander
                                 HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Stretch"
                                 Header="下载选项"
                                 IconSource="Download"
                                 IsExpanded="True">
@@ -1028,9 +1016,8 @@
                                         <fa:FASettingsExpanderItem.Footer>
                                 <CheckBox
                                     Margin="0,0,-100,0"
-                                    Checked="DisplayMaintain_OnChecked"
                                     IsChecked="{Binding #Page.Setting.displayMaintain, Mode=TwoWay}"
-                                    Unchecked="DisplayMaintain_OnUnchecked" />
+                                    IsCheckedChanged="DisplayMaintain_OnIsCheckedChanged" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
@@ -1335,7 +1322,7 @@
                                                 x:Name="canaryEmail"
                                                 Height="32"
                                                 Margin="0,0,60,0"
-                                                Watermark="输入邮箱" />
+                                                PlaceholderText="输入邮箱" />
                                             <Button
                                                 HorizontalAlignment="Right"
                                                 Click="CheckCanaryChannelButton_Click"

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Styling;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Classes;
@@ -128,7 +129,8 @@ public sealed partial class MainPage : UserControl
 
         GridPlayBar.Opacity = 1;
         GridPlayBarMarginBlur.Opacity = 1;
-        PlayBarTrans.Y = 0;
+        if (GridPlayBar.RenderTransform is TranslateTransform playBarTransform)
+            playBarTransform.Y = 0;
         _isPlaybarOnShow = true;
     }
 
@@ -137,7 +139,8 @@ public sealed partial class MainPage : UserControl
         _isPlaybarOnShow = false;
         GridPlayBar.Opacity = 0;
         GridPlayBarMarginBlur.Opacity = 0;
-        PlayBarTrans.Y = 20;
+        if (GridPlayBar.RenderTransform is TranslateTransform playBarTransform)
+            playBarTransform.Y = 20;
 
         if (Ioc.Default.GetRequiredService<IUIStateService>().PageBase is not BasePage basePage)
             return;
@@ -150,8 +153,11 @@ public sealed partial class MainPage : UserControl
 
     public void ResetExpandedPlayerPosition()
     {
-        ExpandedPlayerPositionOffset.X = 0;
-        ExpandedPlayerPositionOffset.Y = 0;
+        if (ExpandedPlayer.RenderTransform is TranslateTransform expandedPlayerTransform)
+        {
+            expandedPlayerTransform.X = 0;
+            expandedPlayerTransform.Y = 0;
+        }
     }
 
     private void MainPage_SizeChanged(object? sender, SizeChangedEventArgs e)

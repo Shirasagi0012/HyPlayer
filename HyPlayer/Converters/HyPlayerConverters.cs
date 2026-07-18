@@ -23,27 +23,25 @@ public static class HyPlayerConverters
     // FANavigationView/PageNavigationHost and PlayBar migrations respectively.
 
     public static readonly FuncValueConverter<Color, Color> TransparentColor =
-        new(color => color is { } value
-            ? Color.FromArgb(0, value.R, value.G, value.B)
-            : Colors.Transparent);
+        new(color => Color.FromArgb(0, color.R, color.G, color.B));
 
     public static readonly FuncValueConverter<bool, bool> ReversedBoolean =
-        new(value => !value.GetValueOrDefault());
+        new(value => !value);
 
     public static readonly FuncValueConverter<bool, Thickness> PlayBarMargin =
-        new(value => value.GetValueOrDefault() ? new Thickness(16) : new Thickness(0));
+        new(value => value ? new Thickness(16) : new Thickness(0));
 
     public static readonly FuncValueConverter<bool, CornerRadius> PlayBarCornerRadius =
-        new(value => value.GetValueOrDefault() ? new CornerRadius(4) : new CornerRadius(8, 8, 0, 0));
+        new(value => value ? new CornerRadius(4) : new CornerRadius(8, 8, 0, 0));
 
     public static readonly FuncValueConverter<bool, CornerRadius> PlayBarImageRadius =
-        new(value => value.GetValueOrDefault() ? new CornerRadius(4) : new CornerRadius(8, 0, 0, 0));
+        new(value => value ? new CornerRadius(4) : new CornerRadius(8, 0, 0, 0));
 
     public static readonly FuncValueConverter<bool, SelectionMode> SongListSelectionMode =
-        new(value => value.GetValueOrDefault() ? SelectionMode.Multiple : SelectionMode.Single);
+        new(value => value ? SelectionMode.Multiple : SelectionMode.Single);
 
     public static readonly FuncValueConverter<bool, string> PausedToString =
-        new(value => value.GetValueOrDefault() ? "继续" : "暂停");
+        new(value => value ? "继续" : "暂停");
 
     public static readonly FuncValueConverter<int, double> AlbumShadowOpacity =
         new(_ => Ioc.Default.GetRequiredService<Setting>().albumRound ||
@@ -52,33 +50,31 @@ public static class HyPlayerConverters
             : Ioc.Default.GetRequiredService<Setting>().expandedCoverShadowDepth / 10d);
 
     public static readonly FuncValueConverter<bool, bool> ReversedBooleanToIsVisible =
-        new(value => !value.GetValueOrDefault());
+        new(value => !value);
 
     public static readonly FuncValueConverter<bool, bool> NegationBooleanToIsVisible =
-        new(value => value.GetValueOrDefault());
+        new(value => value);
 
     public static readonly FuncValueConverter<RomajiSource, int> RomajiSourceToInt =
-        new(value => (int)value.GetValueOrDefault(), value => (RomajiSource)value.GetValueOrDefault());
+        new(value => (int)value, value => (RomajiSource)value);
 
     public static readonly FuncValueConverter<LyricColor, int> LyricColorToInt =
-        new(value => (int)value.GetValueOrDefault(), value => (LyricColor)value.GetValueOrDefault());
+        new(value => (int)value, value => (LyricColor)value);
 
     public static readonly FuncValueConverter<LyricAlignment, int> LyricAlignmentToInt =
-        new(value => (int)value.GetValueOrDefault(), value => (LyricAlignment)value.GetValueOrDefault());
+        new(value => (int)value, value => (LyricAlignment)value);
 
     public static readonly FuncValueConverter<ThemeRequest, int> ThemeRequestToInt =
-        new(value => (int)value.GetValueOrDefault(), value => (ThemeRequest)value.GetValueOrDefault());
+        new(value => (int)value, value => (ThemeRequest)value);
 
     public static readonly FuncValueConverter<BackgroundType, int> BackgroundTypeToInt =
-        new(value => (int)value.GetValueOrDefault(), value => (BackgroundType)value.GetValueOrDefault());
+        new(value => (int)value, value => (BackgroundType)value);
 
     public static readonly FuncValueConverter<UpdateSource, int> UpdateSourceToInt =
-        new(value => (int)value.GetValueOrDefault(), value => (UpdateSource)value.GetValueOrDefault());
+        new(value => (int)value, value => (UpdateSource)value);
 
     public static readonly FuncValueConverter<long, string> Date =
-        new(value => value is { } timestamp
-            ? FriendFormat(GetDateTimeFromTimeStamp(timestamp))
-            : string.Empty);
+        new(value => FriendFormat(GetDateTimeFromTimeStamp(value)));
 
     public static readonly FuncValueConverter<Color?, Color> NullableColorToColor =
         new(value => value ?? Colors.Transparent);
@@ -93,21 +89,21 @@ public static class HyPlayerConverters
         new(value => value == 6);
 
     public static readonly FuncValueConverter<bool, string> BoolToLikeIcon =
-        new(value => value.GetValueOrDefault() ? "\uE10B" : "\uE0B4");
+        new(value => value ? "\uE10B" : "\uE0B4");
 
     public static readonly FuncValueConverter<bool, string> BoolToLikeString =
-        new(value => value.GetValueOrDefault() ? "已收藏" : "收藏");
+        new(value => value ? "已收藏" : "收藏");
 
     public static readonly FuncValueConverter<bool, IBrush?> BooleanToBarPlayBarBrush =
-        new(value => value.GetValueOrDefault()
+        new(value => value
             ? GetThemeBrush("SystemControlAcrylicWindowBrush", GetThemeBrush("NormalWindowBackgroundAcrylic", null))
             : null);
 
     public static readonly FuncValueConverter<bool, IBrush?> BooleanToGridPlayBarBrush =
-        new(value => GetGridPlayBarBrush(value.GetValueOrDefault()));
+        new(GetGridPlayBarBrush);
 
     public static readonly FuncValueConverter<bool, IBrush?> BooleanToWindowBrush =
-        new(value => GetWindowBrush(value.GetValueOrDefault()));
+        new(GetWindowBrush);
 
     private static IBrush? GetGridPlayBarBrush(bool playBarBackgroundAcrylic)
     {

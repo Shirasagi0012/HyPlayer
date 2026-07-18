@@ -84,18 +84,18 @@ public class UIStateService : IUIStateService
         _teachingTipSecondCounter = 3;
         if (TeachingTipList.Count == 0)
         {
-            _ = InvokeOnUIThread(() =>
+            InvokeOnUIThread(() =>
             {
-                if (GlobalTip is TeachingTip tip) tip.IsOpen = false;
+                if (GlobalTip is FATeachingTip tip) tip.IsOpen = false;
             });
             return;
         }
 
-        _ = InvokeOnUIThread(() =>
+        InvokeOnUIThread(() =>
         {
             if (TeachingTipList.Count == 0) return;
             var (title, subtitle) = TeachingTipList.Dequeue();
-            if (GlobalTip is not TeachingTip tip) return;
+            if (GlobalTip is not FATeachingTip tip) return;
             tip.Title = title;
             tip.Subtitle = subtitle ?? "";
             if (!tip.IsOpen)

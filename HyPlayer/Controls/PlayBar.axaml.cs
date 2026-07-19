@@ -671,7 +671,9 @@ public sealed partial class PlayBar : UserControl
     {
         var isWide = e.NewSize.Width >= 859;
         var isVeryWide = e.NewSize.Width >= 1000;
-        GridSongInfoContainer.IsVisible = e.NewSize.Height >= 300;
+        // MainPage already hides the whole PlayBar when the window is shorter than 300.
+        // The UWP adaptive trigger checked the window height, not this fixed-height control.
+        GridSongInfoContainer.IsVisible = true;
         Btns.IsVisible = isWide;
         SongInfoText.IsVisible = isWide;
         BtnLike.IsVisible = isVeryWide;

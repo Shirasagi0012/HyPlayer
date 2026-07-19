@@ -89,6 +89,7 @@
         <ListBox
             x:Name="SongContainer"
             Grid.Row="1"
+            ClipToBounds="False"
             ItemsSource="{Binding #SongListRoot.VisibleSongs}"
             SelectionMode="{Binding #SongListRoot.MultiSelect, Converter={x:Static classes:HyPlayerConverters.SongListSelectionMode}}">
             <ListBox.ContextFlyout>
@@ -147,6 +148,14 @@
                 </MenuFlyout>
             </ListBox.ContextFlyout>
             <ListBox.Styles>
+                <!-- Keep the scrollbar inside the shortened ListBox viewport while allowing
+                     list content to render through the reserved footer area under PlayBar. -->
+                <Style Selector="ListBox#SongContainer /template/ ScrollViewer#PART_ScrollViewer">
+                    <Setter Property="ClipToBounds" Value="False" />
+                </Style>
+                <Style Selector="ListBox#SongContainer /template/ ScrollViewer#PART_ScrollViewer /template/ ScrollContentPresenter#PART_ContentPresenter">
+                    <Setter Property="ClipToBounds" Value="False" />
+                </Style>
                 <Style Selector="ListBoxItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Setter Property="Padding" Value="0" />

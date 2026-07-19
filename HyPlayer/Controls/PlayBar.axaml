@@ -71,7 +71,7 @@
         <Rectangle
             x:Name="PlayBarAcrylic"
             Grid.ColumnSpan="4"
-            Fill="{DynamicResource SystemControlAltMediumLowAcrylicElementMediumBrush}"
+            Fill="{DynamicResource GridPlayBarFallbackAcrylicBrush}"
             Opacity="1"
             IsVisible="{Binding Setting.playbarBackgroundAcrylic}" />
         <Grid x:Name="GridThis" Margin="10">
@@ -252,6 +252,7 @@
                             Content="{Binding ViewModel.ArtistName}"
                             FontSize="12"
                             Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                            Theme="{StaticResource TextBlockButtonStyle}"
                             >
                             <HyperlinkButton.ContextFlyout>
                                 <MenuFlyout>
@@ -275,6 +276,7 @@
                             Content="{Binding ViewModel.AlbumName}"
                             FontSize="12"
                             Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                            Theme="{StaticResource TextBlockButtonStyle}"
                             >
                             <HyperlinkButton.ContextFlyout>
                                 <MenuFlyout>
@@ -297,6 +299,7 @@
                             HorizontalAlignment="Left"
                             x:FieldModifier="public"
                             BorderBrush="Red"
+                            BorderThickness="1.5"
                             CornerRadius="4">
                             <TextBlock
                                 x:Name="TbSongTag"

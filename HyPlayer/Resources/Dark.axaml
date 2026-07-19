@@ -8,4 +8,9 @@
     <Color x:Key="CaptionButtonHoverColor">#333333</Color>
     <Color x:Key="CaptionButtonPressedColor">#323232</Color>
     <Color x:Key="GradientColor">#DD000000</Color>
+    <Color x:Key="PlayBarGradientTransparentColor">#00000000</Color>
+    <Color x:Key="PlayBarGradientLowColor">#22000000</Color>
+    <Color x:Key="PlayBarGradientMediumColor">#66000000</Color>
+    <Color x:Key="PlayBarGradientStrongColor">#AA000000</Color>
+    <SolidColorBrush x:Key="GridPlayBarFallbackAcrylicBrush" Color="#DC202124" />
 </ResourceDictionary>

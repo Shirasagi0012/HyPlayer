@@ -14,11 +14,12 @@
     SizeChanged="MainPage_SizeChanged"
     mc:Ignorable="d">
     <UserControl.Resources>
-        <!-- PORT-TODO(Stage 1): The UWP multi-layer Composition backdrop blur has
-             no direct Avalonia equivalent. Keep the migrated static gradient
-             until the PlayBar visual comparison batch selects a supported effect. -->
+        <!-- Static approximation of the UWP progressive backdrop blur mask. -->
         <LinearGradientBrush x:Key="OpacityGradientBrush" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Offset="0" Color="Transparent" />
+            <GradientStop Offset="0" Color="{DynamicResource PlayBarGradientTransparentColor}" />
+            <GradientStop Offset="0.28" Color="{DynamicResource PlayBarGradientLowColor}" />
+            <GradientStop Offset="0.55" Color="{DynamicResource PlayBarGradientMediumColor}" />
+            <GradientStop Offset="0.78" Color="{DynamicResource PlayBarGradientStrongColor}" />
             <GradientStop Offset="1" Color="{DynamicResource GradientColor}" />
         </LinearGradientBrush>
     </UserControl.Resources>

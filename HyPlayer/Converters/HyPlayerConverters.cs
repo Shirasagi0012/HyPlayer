@@ -111,8 +111,12 @@ public static class HyPlayerConverters
             return null;
 
         return Ioc.Default.GetRequiredService<Setting>().acrylicBackgroundStatus
-            ? GetThemeBrush("GridPlayBarBackgroundAcrylic", null)
-            : GetThemeBrush("SystemControlAcrylicElementMediumHighBrush", null);
+            ? GetThemeBrush(
+                "GridPlayBarBackgroundAcrylic",
+                GetThemeBrush("GridPlayBarFallbackAcrylicBrush", null))
+            : GetThemeBrush(
+                "SystemControlAcrylicElementMediumHighBrush",
+                GetThemeBrush("GridPlayBarFallbackAcrylicBrush", null));
     }
 
     private static IBrush? GetWindowBrush(bool acrylicBackgroundEnabled)

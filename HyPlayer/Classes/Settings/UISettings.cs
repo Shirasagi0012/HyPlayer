@@ -1,5 +1,4 @@
 using HyPlayer.Classes;
-using Windows.UI.ViewManagement;
 
 using HyPlayer.Services.Abstractions;
 using CommunityToolkit.Mvvm.DependencyInjection;
@@ -202,9 +201,9 @@ namespace HyPlayer.Classes.Settings
         }
 
         /// <summary>
-        /// Whether acrylic effects are available on this system.
+        /// Whether the Stage 1 static acrylic fallback is available.
         /// </summary>
-        public static bool acrylicAvailabiliity => new Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled && Windows.UI.Composition.CompositionCapabilities.GetForCurrentView().AreEffectsFast();
+        public static bool acrylicAvailabiliity => true;
 
         /// <summary>
         /// Whether album cover rotates during playback.

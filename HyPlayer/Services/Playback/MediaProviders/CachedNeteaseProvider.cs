@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,7 +11,6 @@ using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Song;
 using HyPlayer.Services.Abstractions;
 using Windows.Media.Core;
-using Windows.Networking.BackgroundTransfer;
 using Windows.Storage;
 
 namespace HyPlayer.Services.Playback.MediaProviders;
@@ -19,8 +19,7 @@ namespace HyPlayer.Services.Playback.MediaProviders;
 /// <c>nca</c> — 网易云在线播放 + 缓存策略提供者。
 /// <para>
 /// 优先检查本地缓存目录，命中则通过 <see cref="MediaSource.CreateFromStorageFile"/> 返回；
-/// 未命中则通过 <see cref="BackgroundDownloader"/> 下载并使用
-/// <see cref="MediaSource.CreateFromDownloadOperation"/> 实现边下边播。
+/// 未命中则立即通过网络媒体源播放，并使用 <see cref="HttpClient"/> 在后台填充缓存。
 /// </para>
 /// </summary>
 public sealed class CachedNeteaseProvider : IMediaSourceProvider
@@ -33,12 +32,11 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
     private readonly HttpClient _httpClient;
     private readonly NeteaseCloudMusicApiHandler _neteaseApi;
     private readonly IBackgroundTaskRunner _taskRunner;
-    private readonly BackgroundDownloader _downloader = new();
 
     /// <summary>
     /// 正在进行的下载操作，防止重复下载
     /// </summary>
-    private readonly ConcurrentDictionary<string, DownloadOperation> _downloadOperations = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task>> _downloadOperations = new();
 
     /// <inheritdoc />
     public string Id => "nca";
@@ -47,7 +45,7 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
     /// 创建 <see cref="CachedNeteaseProvider"/> 实例
     /// </summary>
     /// <param name="setting">应用设置，用于获取缓存目录和音质配置</param>
-    /// <param name="httpClient">HTTP 客户端，用于预检请求</param>
+    /// <param name="httpClient">HTTP 客户端，用于填充本地缓存</param>
     /// <param name="neteaseApi">网易云 API 处理器，用于获取播放链接</param>
     public CachedNeteaseProvider(
         Setting setting,
@@ -78,7 +76,7 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
         if (playUrl == null)
             return null;
 
-        // 缓存未命中，使用 Polly 快速失败策略下载
+        // 缓存未命中，使用 Polly 快速失败策略创建网络媒体源并调度后台缓存
         var result = await RetryPolicies.FastFailPolicy.ExecuteAndCaptureAsync(
             async () => await DownloadAndCreateMediaSourceAsync(item, playUrl, ct));
 
@@ -165,20 +163,26 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
         try
         {
             ct.ThrowIfCancellationRequested();
-            var cacheFolder = await StorageFolder.GetFolderFromPathAsync(_setting.cacheDir);
             var fileName = string.Format(CacheFileNameFormat, item.Id, item.SubExt);
-            var cacheFile = await cacheFolder.GetFileAsync(fileName);
+            var cachePath = Path.Combine(_setting.cacheDir, fileName);
+            if (!File.Exists(cachePath))
+                return null;
 
-            var properties = await cacheFile.GetBasicPropertiesAsync();
-            if (properties.Size == (ulong)(item.Size))
+            var fileInfo = new FileInfo(cachePath);
+            if (fileInfo.Length == item.Size)
             {
-                return cacheFile;
+                ct.ThrowIfCancellationRequested();
+                return await StorageFile.GetFileFromPathAsync(cachePath);
             }
             else
             {
-                await cacheFile.DeleteAsync();
+                File.Delete(cachePath);
                 return null;
             }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch
         {
@@ -187,48 +191,85 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
     }
 
     /// <summary>
-    /// 下载歌曲并创建媒体源（边下边播）
+    /// 创建网络媒体源，并在后台下载歌曲到缓存
     /// </summary>
-    private async Task<MediaSource?> DownloadAndCreateMediaSourceAsync(
+    private Task<MediaSource?> DownloadAndCreateMediaSourceAsync(
         HyPlayItem item, string playUrl, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(playUrl))
             throw new InvalidOperationException("Play URL is null");
 
-        // 检查是否已存在下载操作
-        if (_downloadOperations.TryGetValue(item.Id, out var existingOperation))
+        ct.ThrowIfCancellationRequested();
+
+        var candidate = new Lazy<Task>(
+            () => DownloadToCacheAsync(item, playUrl, ct),
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        var operation = _downloadOperations.GetOrAdd(item.Id, candidate);
+        if (ReferenceEquals(operation, candidate))
         {
-            return MediaSource.CreateFromDownloadOperation(existingOperation);
+            _taskRunner.Forget(
+                ObserveDownloadAsync(item.Id, operation),
+                "download and cache NetEase media");
         }
 
-        using var message = new HttpRequestMessage(HttpMethod.Head, playUrl);
-        using var preflightResponse = await _httpClient.SendAsync(message, ct);
-        var modified = preflightResponse.Content.Headers.LastModified;
-        var headerIsValid = modified is not null;
+        _ = operation.Value;
+        return Task.FromResult<MediaSource?>(MediaSource.CreateFromUri(new Uri(playUrl)));
+    }
 
-        var destinationFolder = await StorageFolder.GetFolderFromPathAsync(_setting.cacheDir);
-        var fileName = string.Format(CacheFileNameFormat, item.Id, item.SubExt);
-        var destinationFile = await destinationFolder.CreateFileAsync(
-            fileName, CreationCollisionOption.ReplaceExisting);
-
-        var operation = _downloader.CreateDownload(new Uri(playUrl), destinationFile);
-        operation.IsRandomAccessRequired = headerIsValid;
-        _downloadOperations[item.Id] = operation;
-
-        _taskRunner.Forget(async () =>
+    private async Task ObserveDownloadAsync(string itemId, Lazy<Task> operation)
+    {
+        try
         {
-            try
-            {
-                await operation.StartAsync().AsTask(ct);
-            }
-            finally
-            {
-                _downloadOperations.TryRemove(item.Id, out _);
-            }
-        }, "download and cache NetEase media");
+            await operation.Value;
+        }
+        finally
+        {
+            _downloadOperations.TryRemove(itemId, out _);
+        }
+    }
 
-        return headerIsValid
-            ? MediaSource.CreateFromDownloadOperation(operation)
-            : MediaSource.CreateFromUri(new Uri(playUrl));
+    private async Task DownloadToCacheAsync(HyPlayItem item, string playUrl, CancellationToken ct)
+    {
+        Directory.CreateDirectory(_setting.cacheDir);
+
+        var fileName = string.Format(CacheFileNameFormat, item.Id, item.SubExt);
+        var destinationPath = Path.Combine(_setting.cacheDir, fileName);
+        var temporaryPath = $"{destinationPath}.{Guid.NewGuid():N}.download";
+
+        try
+        {
+            using var response = await _httpClient.GetAsync(
+                playUrl,
+                HttpCompletionOption.ResponseHeadersRead,
+                ct);
+            response.EnsureSuccessStatusCode();
+
+            await using (var source = await response.Content.ReadAsStreamAsync(ct))
+            await using (var destination = new FileStream(
+                             temporaryPath,
+                             FileMode.CreateNew,
+                             FileAccess.Write,
+                             FileShare.None,
+                             81920,
+                             FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await source.CopyToAsync(destination, ct);
+                await destination.FlushAsync(ct);
+            }
+
+            var actualSize = new FileInfo(temporaryPath).Length;
+            if (item.Size > 0 && actualSize != item.Size)
+            {
+                throw new InvalidDataException(
+                    $"Cached media size mismatch. Expected {item.Size}, received {actualSize}.");
+            }
+
+            File.Move(temporaryPath, destinationPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
     }
 }

@@ -129,6 +129,7 @@ public sealed partial class App : Application
         // ── 应用核心：认证 / 导航 / 通知 / UI 状态 ──
         serviceCollection.AddSingleton<IAuthService, AuthService>();
         serviceCollection.AddSingleton<INavigationService, NavigationService>();
+        serviceCollection.AddSingleton<IShareService, WindowsShareService>();
         serviceCollection.AddSingleton<INotificationService, NotificationService>();
         serviceCollection.AddSingleton<NotificationDispatcher>();
         serviceCollection.AddSingleton<IUIStateService, UIStateService>();

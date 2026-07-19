@@ -29,7 +29,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
-using Windows.ApplicationModel.DataTransfer;
 
 #endregion
 
@@ -58,6 +57,7 @@ public sealed partial class PlayBar : UserControl
     private readonly PlaybackStateService _state = Ioc.Default.GetRequiredService<PlaybackStateService>();
     private readonly IAuthService _auth = Ioc.Default.GetRequiredService<IAuthService>();
     private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
+    private readonly IShareService _shareService = Ioc.Default.GetRequiredService<IShareService>();
 
     private SolidColorBrush BackgroundElayBrush = new(Colors.Transparent);
     private bool _isSliding = false;
@@ -431,8 +431,17 @@ public sealed partial class PlayBar : UserControl
         // NOTE: 分享电台节目功能尚未实现
         if (ViewModel.NowPlayingItem.ItemType != HyPlayItemType.Netease) return;
 
-        //展示系统的共享ui
-        DataTransferManager.ShowShareUI();
+        try
+        {
+            _shareService.ShowWebLink(
+                new Uri("https://music.163.com/#/song?id=" + ViewModel.NowPlayingItem.Id),
+                ViewModel.NowPlayingItem.Name,
+                "歌手: " + string.Join(';', ViewModel.NowPlayingItem.Artist.Select(t => t.Name)));
+        }
+        catch (Exception exception)
+        {
+            _notification.ShowMessage("无法打开系统分享", exception.Message);
+        }
     }
 
     private void BtnPlayStateChange_KeyUp(object sender, KeyEventArgs e)
@@ -536,21 +545,6 @@ public sealed partial class PlayBar : UserControl
             };
             PointerExited += (o, args) => { GridThis.Background = new SolidColorBrush(Colors.Transparent); };
         }
-        ViewModel.DataTransferManager.DataRequested += DataTransferManager_DataRequested;
-    }
-
-    private void DataTransferManager_DataRequested(DataTransferManager sender, DataRequestedEventArgs args)
-    {
-        var dataPackage = new DataPackage();
-        dataPackage.SetWebLink(new Uri("https://music.163.com/#/song?id=" +
-                                       ViewModel.NowPlayingItem.Id));
-        dataPackage.Properties.Title = ViewModel.NowPlayingItem.Name;
-        dataPackage.Properties.Description =
-            "歌手: " + string.Join(';',
-                ViewModel.NowPlayingItem.Artist
-                    .Select(t => t.Name));
-        var request = args.Request;
-        request.Data = dataPackage;
     }
 
     public async void RefreshPlayBarCover(HyPlayItem playItem)
@@ -667,7 +661,6 @@ public sealed partial class PlayBar : UserControl
     {
         WeakReferenceMessenger.Default.UnregisterAll(this);
         _player.OnGlobalPlaybackStatusChanged -= Player_OnGlobalPlaybackStatusChanged;
-        ViewModel.DataTransferManager.DataRequested -= DataTransferManager_DataRequested;
         SizeChanged -= PlayBar_SizeChanged;
         _albumCover?.Dispose();
         _albumCover = null;

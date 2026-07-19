@@ -114,10 +114,10 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
             });
         }
 
-        // SMTC 需要在 UI 线程获取，由调用方保证
+        // SMTC must be created on the UI thread after the Avalonia HWND exists.
         if (_player is AudioGraphPlayer graphPlayer)
         {
-            var smtc = Windows.Media.SystemMediaTransportControls.GetForCurrentView();
+            var smtc = WindowsSystemMediaTransportControls.GetForMainWindow();
             smtc.IsPlayEnabled = true;
             smtc.IsPauseEnabled = true;
             smtc.IsNextEnabled = true;

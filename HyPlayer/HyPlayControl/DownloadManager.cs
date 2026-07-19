@@ -21,7 +21,6 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TagLib;
 using Windows.Graphics.Imaging;
-using Windows.Networking.BackgroundTransfer;
 using Windows.Storage;
 using Windows.Storage.Streams;
 using File = TagLib.File;
@@ -33,12 +32,12 @@ namespace HyPlayer.HyPlayControl;
 internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChanged
 {
     public HyPlayItem PlayItem;
-    private DownloadOperation _downloadOperation;
+    private bool _downloadStarted;
 
     private IStorageFile _resultFileBackingField;
     public IStorageFile ResultFile
     {
-        get => _resultFileBackingField ?? _downloadOperation.ResultFile;
+        get => _resultFileBackingField ?? throw new InvalidOperationException("The download file is not ready.");
         set
         {
             _resultFileBackingField = value;
@@ -245,17 +244,20 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
         return Math.Round(size, 2) + units[i];
     }
 
-    private void Wc_DownloadProgressChanged(DownloadOperation obj)
+    private void Wc_DownloadProgressChanged(ulong bytesReceived, ulong totalBytesToReceive)
     {
-        if (obj.Progress.TotalBytesToReceive == 0) return;
         if (Status != DownloadStatus.Downloading) return;
 
         _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread((() =>
         {
-            TotalSize = obj.Progress.TotalBytesToReceive;
-            HadSize = obj.Progress.BytesReceived;
-            Progress = (int)(obj.Progress.BytesReceived * 100 / obj.Progress.TotalBytesToReceive);
-            Message = $"下载中: {GetSize(obj.Progress.BytesReceived)} / {GetSize(obj.Progress.TotalBytesToReceive)}";
+            TotalSize = totalBytesToReceive;
+            HadSize = bytesReceived;
+            Progress = totalBytesToReceive == 0
+                ? 0
+                : (int)Math.Min(100, bytesReceived * 100 / totalBytesToReceive);
+            Message = totalBytesToReceive == 0
+                ? $"下载中: {GetSize(bytesReceived)}"
+                : $"下载中: {GetSize(bytesReceived)} / {GetSize(totalBytesToReceive)}";
         }));
 
         if (HadSize == TotalSize && Status == DownloadStatus.Finished) return;
@@ -268,7 +270,8 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
 
     public async Task StartDownload()
     {
-        if (_downloadOperation != null) return;
+        if (_downloadStarted) return;
+        _downloadStarted = true;
         Status = DownloadStatus.Downloading;
         _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
         {
@@ -279,7 +282,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
         {
             FileName = $"{NcSong.SongName} - {string.Join(';', NcSong.Artist.Select(t => t.Name))}".EscapeForPath();
             var folderName = Ioc.Default.GetRequiredService<Setting>().downloadDir;
-            var nowFolder = await StorageFolder.GetFolderFromPathAsync(folderName);
+            Directory.CreateDirectory(folderName);
             _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() =>
             {
                 HasError = false;
@@ -332,15 +335,12 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 //md5 = json["data"][0]["md5"].ToString()
             };
 
-            _downloadOperation = DownloadManager.Downloader.CreateDownload(
+            await DownloadFileAsync(
+                Ioc.Default.GetRequiredService<HttpClient>(),
                 new Uri(urlResult.Value.SongUrls[0].Url),
-                await nowFolder.CreateFileAsync(Path.GetFileName(FileName), CreationCollisionOption.GenerateUniqueName)
-            );
-            FullPath = _downloadOperation.ResultFile.Path;
-            //_downloadOperation.IsRandomAccessRequired = true;
-            var process = new Progress<DownloadOperation>(Wc_DownloadProgressChanged);
-            //DownloadStartToast(FileName);
-            await _downloadOperation.StartAsync().AsTask(process);
+                folderName,
+                Path.GetFileName(FileName),
+                (ulong)Math.Max(0, urlResult.Value.SongUrls[0].Size));
             Wc_DownloadFileCompleted();
         }
         catch (Exception ex)
@@ -348,6 +348,90 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
             Status = DownloadStatus.Error;
             _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() => { Message = "下载错误: " + ex.Message; });
             Ioc.Default.GetRequiredService<IUIStateService>().ErrorMessageList.Add("无法下载歌曲 " + NcSong.SongName + "\n已自动将其从下载列表中移除" + ex.Message);
+        }
+    }
+
+    private async Task DownloadFileAsync(
+        HttpClient httpClient,
+        Uri source,
+        string directory,
+        string fileName,
+        ulong expectedSize)
+    {
+        string? incompletePath = null;
+        try
+        {
+            using var response = await httpClient.GetAsync(source, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+
+            var contentLength = response.Content.Headers.ContentLength;
+            var totalSize = contentLength is > 0
+                ? (ulong)contentLength.Value
+                : expectedSize;
+
+            var (destination, path) = CreateUniqueDownloadFile(directory, fileName);
+            await using (destination)
+            {
+                incompletePath = path;
+                FullPath = path;
+
+                await using var sourceStream = await response.Content.ReadAsStreamAsync();
+                var buffer = new byte[81920];
+                ulong bytesReceived = 0;
+                while (true)
+                {
+                    var bytesRead = await sourceStream.ReadAsync(buffer);
+                    if (bytesRead == 0)
+                        break;
+
+                    await destination.WriteAsync(buffer.AsMemory(0, bytesRead));
+                    bytesReceived += (ulong)bytesRead;
+                    Wc_DownloadProgressChanged(bytesReceived, totalSize);
+                }
+
+                await destination.FlushAsync();
+                Wc_DownloadProgressChanged(bytesReceived, totalSize == 0 ? bytesReceived : totalSize);
+            }
+
+            ResultFile = await StorageFile.GetFileFromPathAsync(FullPath);
+            incompletePath = null;
+        }
+        finally
+        {
+            if (incompletePath is not null && System.IO.File.Exists(incompletePath))
+                System.IO.File.Delete(incompletePath);
+        }
+    }
+
+    private static (FileStream Stream, string Path) CreateUniqueDownloadFile(
+        string directory,
+        string fileName)
+    {
+        var extension = Path.GetExtension(fileName);
+        var nameWithoutExtension = Path.GetFileNameWithoutExtension(fileName);
+
+        for (var suffix = 1; ; suffix++)
+        {
+            var candidateName = suffix == 1
+                ? fileName
+                : $"{nameWithoutExtension} ({suffix}){extension}";
+            var candidatePath = Path.Combine(directory, candidateName);
+
+            try
+            {
+                var stream = new FileStream(
+                    candidatePath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    81920,
+                    FileOptions.Asynchronous | FileOptions.SequentialScan);
+                return (stream, candidatePath);
+            }
+            catch (IOException) when (System.IO.File.Exists(candidatePath))
+            {
+                // Match CreationCollisionOption.GenerateUniqueName without overwriting files.
+            }
         }
     }
 
@@ -375,7 +459,6 @@ internal static class DownloadManager
     private static readonly object _timerRecipient = new();
     private static bool Timered;
     public static ObservableCollection<DownloadObject> DownloadLists = [];
-    public static BackgroundDownloader Downloader = new();
     public static List<Task> WritingTasks = [];
     public static Dictionary<string, Picture> AlbumPicturesCache = [];
 

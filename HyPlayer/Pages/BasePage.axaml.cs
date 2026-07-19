@@ -52,6 +52,7 @@ public sealed partial class BasePage : UserControl
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
     private readonly IAuthService _auth = Ioc.Default.GetRequiredService<IAuthService>();
+    private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
 
     private readonly IPlaybackControlService _playback;
     private readonly PlaybackStateService _state;
@@ -69,10 +70,6 @@ public sealed partial class BasePage : UserControl
         Ioc.Default.GetRequiredService<IUIStateService>().PageBase = this;
         Ioc.Default.GetRequiredService<IUIStateService>().GlobalTip = TheTeachingTip;
 
-        if (!_player.PlayerCreated)
-        {
-            _ = _playback.InitializeAsync();
-        }
         WeakReferenceMessenger.Default.Register<TrackChangedMessage>(this, (r, m) => ((BasePage)r).OnChangePlayItem(m.Item));
         WeakReferenceMessenger.Default.Register<CoverChangedMessage>(this, (r, m) => ((BasePage)r).HyPlayList_OnSongCoverChanged(m.Item));
 
@@ -95,6 +92,9 @@ public sealed partial class BasePage : UserControl
         _mainWindow.SearchSubmitted += OnSearchSubmitted;
         _mainWindow.KeyDown += OnWindowKeyDown;
         _mainWindow.PointerPressed += OnWindowPointerPressed;
+
+        if (!_player.PlayerCreated)
+            _taskRunner.Forget(_playback.InitializeAsync(), "initialize desktop audio and media controls");
     }
 
     private void OnUnloaded(object? sender, RoutedEventArgs e)

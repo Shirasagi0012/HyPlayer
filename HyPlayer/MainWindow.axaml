@@ -8,7 +8,8 @@
     x:CompileBindings="True"
     Title="HyPlayer"
     ExtendClientAreaTitleBarHeightHint="48"
-    ExtendClientAreaToDecorationsHint="True">
+    ExtendClientAreaToDecorationsHint="True"
+    WindowDecorations="BorderOnly">
     <Grid RowDefinitions="48,*">
         <Grid
             x:Name="AppTitleBar"
@@ -25,7 +26,7 @@
                 Click="OnPaneButtonClick"
                 ToolTip.Tip="导航"
                 WindowDecorationProperties.ElementRole="User">
-                <ui:FAFontIcon Glyph="&#xE700;" />
+                <ui:FAFontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE700;" />
             </Button>
             <Button
                 x:Name="BackButton"
@@ -37,15 +38,24 @@
                 IsVisible="False"
                 ToolTip.Tip="返回"
                 WindowDecorationProperties.ElementRole="User">
-                <ui:FAFontIcon Glyph="&#xE72B;" />
+                <ui:FAFontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72B;" />
             </Button>
             <StackPanel
                 Grid.Column="2"
                 Margin="12,0,24,0"
                 VerticalAlignment="Center"
-                IsHitTestVisible="False">
-                <TextBlock FontSize="14" Text="HyPlayer" />
-                <TextBlock FontSize="10" Opacity="0.65" Text="预览" />
+                IsHitTestVisible="False"
+                Orientation="Horizontal"
+                Spacing="12">
+                <Image
+                    Width="20"
+                    Height="20"
+                    Source="avares://HyPlayer/Assets/icon.png"
+                    Stretch="Uniform" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock FontSize="14" Text="HyPlayer" />
+                    <TextBlock FontSize="10" Opacity="0.65" Text="预览" />
+                </StackPanel>
             </StackPanel>
             <AutoCompleteBox
                 x:Name="SearchAutoSuggestBox"
@@ -61,6 +71,33 @@
                 SelectionChanged="OnSearchSelectionChanged"
                 TextChanged="OnSearchTextChanged"
                 WindowDecorationProperties.ElementRole="User" />
+            <StackPanel
+                Grid.Column="4"
+                Height="48"
+                HorizontalAlignment="Right"
+                Orientation="Horizontal">
+                <Button
+                    Width="46"
+                    Click="OnMinimizeButtonClick"
+                    Content="&#xE738;"
+                    Theme="{StaticResource FluentDrawnCaptionButton}"
+                    WindowDecorationProperties.ElementRole="MinimizeButton" />
+                <Button
+                    x:Name="MaximizeButton"
+                    Width="46"
+                    Click="OnMaximizeButtonClick"
+                    Content="&#xE739;"
+                    Theme="{StaticResource FluentDrawnCaptionButton}"
+                    WindowDecorationProperties.ElementRole="MaximizeButton" />
+                <Button
+                    Width="46"
+                    Classes="Close"
+                    Click="OnCloseButtonClick"
+                    Content="&#xE711;"
+                    FontSize="16"
+                    Theme="{StaticResource FluentDrawnCaptionButton}"
+                    WindowDecorationProperties.ElementRole="CloseButton" />
+            </StackPanel>
         </Grid>
 
         <ContentControl x:Name="MainContentHost" Grid.Row="1" />

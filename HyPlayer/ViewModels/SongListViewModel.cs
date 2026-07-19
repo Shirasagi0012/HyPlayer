@@ -1,4 +1,5 @@
 using Avalonia.Media;
+using Avalonia.Platform;
 using AsyncAwaitBestPractices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -106,15 +107,10 @@ namespace HyPlayer.ViewModels
             }
             DescriptionBoxContent = PlayList.Description;
             ResourceId = "pl" + PlayList?.PlaylistId;
-            if (_setting.noImage)
-            {
-                CoverUri = null;
-            }
-            else
-            {
-                CoverUri = PlayList.IsDailyRecommend ? new Uri(PlayList.Cover) : new Uri(PlayList.Cover + "?param=" + StaticSource.PICSIZE_SONGLIST_DETAIL_COVER);
-            }
-            LoadAlbumImage().SafeFireAndForget();
+            var albumImageUri = CreateAlbumImageUri(PlayList.Cover);
+            CoverUri = _setting.noImage ? null : albumImageUri;
+            LoadAlbumImage().SafeFireAndForget(
+                exception => _notification.ShowMessage("加载歌单封面颜色出错", exception.Message));
             UpdateTime = $"{HyPlayerConverters.FriendFormat(PlayList.UpdateTime)}更新";
             LoadSongListItem().SafeFireAndForget();
         }
@@ -251,14 +247,68 @@ namespace HyPlayer.ViewModels
 
         public async Task LoadAlbumImage()
         {
-            using var result = await _httpClient.GetAsync(new Uri(PlayList.Cover + "?param=" + StaticSource.PICSIZE_SONGLIST_DETAIL_COVER));
-            if (result.IsSuccessStatusCode)
+            var coverUri = CreateAlbumImageUri(PlayList.Cover);
+            if (string.Equals(coverUri.Scheme, "avares", StringComparison.OrdinalIgnoreCase))
             {
-                using var stream = await result.Content.ReadAsStreamAsync();
-                using var inputStream = stream.AsRandomAccessStream();
-                Color imageMainColor = await ColorExtractor.ExtractColorFromStream(inputStream);
-                AlbumColor = imageMainColor;
+                using var stream = AssetLoader.Open(coverUri);
+                await ApplyAlbumColorAsync(stream);
+                return;
             }
+
+            if (coverUri.IsFile)
+            {
+                using var stream = File.OpenRead(coverUri.LocalPath);
+                await ApplyAlbumColorAsync(stream);
+                return;
+            }
+
+            if (!string.Equals(coverUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(coverUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new NotSupportedException($"The '{coverUri.Scheme}' cover URI scheme is not supported.");
+            }
+
+            using var result = await _httpClient.GetAsync(
+                coverUri,
+                HttpCompletionOption.ResponseHeadersRead);
+            result.EnsureSuccessStatusCode();
+            using var responseStream = await result.Content.ReadAsStreamAsync();
+            await ApplyAlbumColorAsync(responseStream);
+        }
+
+        private async Task ApplyAlbumColorAsync(Stream stream)
+        {
+            using var inputStream = stream.AsRandomAccessStream();
+            AlbumColor = await ColorExtractor.ExtractColorFromStream(inputStream);
+        }
+
+        private static Uri CreateAlbumImageUri(string source)
+        {
+            var uri = new Uri(source, UriKind.RelativeOrAbsolute);
+            if (!uri.IsAbsoluteUri)
+                return new Uri("avares://HyPlayer/" + source.TrimStart('/'));
+
+            if (string.Equals(uri.Scheme, "ms-appx", StringComparison.OrdinalIgnoreCase))
+                return new Uri("avares://HyPlayer" + uri.AbsolutePath);
+
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return uri;
+            }
+
+            var builder = new UriBuilder(uri);
+            var query = builder.Query.TrimStart('?');
+            if (!query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+                    .Any(item => item.StartsWith("param=", StringComparison.OrdinalIgnoreCase)))
+            {
+                var sizeParameter = "param=" + StaticSource.PICSIZE_SONGLIST_DETAIL_COVER;
+                builder.Query = string.IsNullOrEmpty(query)
+                    ? sizeParameter
+                    : query + "&" + sizeParameter;
+            }
+
+            return builder.Uri;
         }
 
         public void GreedlyLoad()

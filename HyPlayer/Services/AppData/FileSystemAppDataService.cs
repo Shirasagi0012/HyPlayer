@@ -7,6 +7,8 @@ namespace HyPlayer.Services.AppData;
 
 public sealed class FileSystemAppDataService : IAppDataService
 {
+    private const string InstallationIdSettingKey = "AppInstallationId";
+
     private readonly string localPath;
     private readonly string cachePath;
     private readonly string temporaryPath;
@@ -23,8 +25,11 @@ public sealed class FileSystemAppDataService : IAppDataService
 
         var settings = JsonSettingsStore.Load(settingsPath);
         LocalSettings = settings;
+        InstallationId = GetOrCreateInstallationId(settings);
         StartupDiagnostics = settings.StartupDiagnostics;
     }
+
+    public Guid InstallationId { get; }
 
     public ISettingsStore LocalSettings { get; }
 
@@ -94,5 +99,18 @@ public sealed class FileSystemAppDataService : IAppDataService
         var fullPath = Path.GetFullPath(path);
         Directory.CreateDirectory(fullPath);
         return fullPath;
+    }
+
+    private static Guid GetOrCreateInstallationId(ISettingsStore settings)
+    {
+        if (settings.TryGet<string>(InstallationIdSettingKey, out var value) &&
+            Guid.TryParse(value, out var installationId))
+        {
+            return installationId;
+        }
+
+        installationId = Guid.NewGuid();
+        settings.Set(InstallationIdSettingKey, installationId.ToString("D"));
+        return installationId;
     }
 }

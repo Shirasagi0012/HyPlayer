@@ -24,7 +24,6 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.Storage.AccessCache;
 using Windows.Storage.Pickers;
 
@@ -92,8 +91,7 @@ public sealed partial class Settings : UserControl
         var version = typeof(Settings).Assembly.GetName().Version ?? new Version();
         VersionCode.Text =
             $"Version {version.Major}.{version.Minor}.{version.Build}.{version.Revision}  (#{BuildInfo.CommitSha[..7]}@{BuildInfo.BuildBranchId})";
-        var deviceInfo = new EasClientDeviceInformation();
-        DeviceInfo.Text = deviceInfo.Id.ToString();
+        DeviceInfo.Text = AppData.Current.InstallationId.ToString();
         isbyprogram = false;
 #if DEBUG
         VersionCode.Text += " Debug";
@@ -266,9 +264,8 @@ public sealed partial class Settings : UserControl
 
     private void CopyDeviceCode_Click(object? sender, RoutedEventArgs e)
     {
-        var deviceInfo = new EasClientDeviceInformation();
         var dp = new DataPackage();
-        dp.SetText(deviceInfo.Id.ToString());
+        dp.SetText(AppData.Current.InstallationId.ToString());
         Clipboard.SetContent(dp);
     }
 

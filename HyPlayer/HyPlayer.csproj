@@ -15,6 +15,7 @@
 		<NoWarn>IL2026;IL3050</NoWarn>
 	</PropertyGroup>
 	<ItemGroup>
+	  <AvaloniaResource Include="Assets\**" />
 	  <Content Include="Shaders\BackgroundShader.bin">
 	    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
 	  </Content>

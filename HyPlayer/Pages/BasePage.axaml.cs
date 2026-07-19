@@ -20,6 +20,7 @@ using HyPlayer.NeteaseApi.ApiContracts.User;
 using HyPlayer.NeteaseApi.ApiContracts.Utils;
 using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
+using HyPlayer.Services.AppData;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
 using HyPlayer.UWP.Chopin;
@@ -32,7 +33,6 @@ using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using Windows.Security.ExchangeActiveSyncProvisioning;
 using Windows.System;
 
 #endregion
@@ -467,7 +467,7 @@ public sealed partial class BasePage : UserControl
         if (nowitem.Tag.ToString() == "DailyRcmd")
             _navigation.Navigate(typeof(SongListDetail), new NCPlayList
             {
-                Cover = "ms-appx:/Assets/icon.png",
+                Cover = "avares://HyPlayer/Assets/icon.png",
                 Creator = new NCUser
                 {
                     Avatar = "https://p1.music.126.net/KxePid7qTvt6V2iYVy-rYQ==/109951165050882728.jpg",
@@ -738,9 +738,8 @@ public sealed partial class BasePage : UserControl
     {
         try
         {
-            // get current device guid
-            var deviceInfo = new EasClientDeviceInformation();
-            var deviceId = deviceInfo.Id;
+            // Use the stable per-installation identifier supplied by the desktop app-data service.
+            var deviceId = AppData.Current.InstallationId;
             var androidId = deviceId.ToString("N")[..16];
             var imei = deviceId.ToString("N")[16..];
             var rst = await _api.RequestAsync(NeteaseApis.LoginAnnounceDeviceApi, new LoginAnnounceDeviceRequest
@@ -748,7 +747,7 @@ public sealed partial class BasePage : UserControl
                 Imei = imei,
                 AndroidId = androidId,
                 LocalId = null,
-                DeviceName = deviceInfo.FriendlyName,
+                DeviceName = Environment.MachineName,
             });
             if (rst.IsError)
             {

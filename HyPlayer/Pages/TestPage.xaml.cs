@@ -17,7 +17,6 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Windows.Security.ExchangeActiveSyncProvisioning;
 
 
 // https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
@@ -153,7 +152,7 @@ public sealed partial class TestPage : UserControl
             CurrentSong = _state.NowPlayingItem,
             CurrentPlaySource = _playlist.PlaySourceId,
             CurrentUser = _auth.CurrentUser,
-            DeviceId = new EasClientDeviceInformation().Id.ToString(),
+            DeviceId = AppData.Current.InstallationId.ToString(),
             IsInBackground = Ioc.Default.GetRequiredService<IUIStateService>().IsInBackground,
             IsLowCache = _setting.forceMemoryGarbage,
             ErrorMessageList = [.. Ioc.Default.GetRequiredService<IUIStateService>().ErrorMessageList.TakeLast(15)]

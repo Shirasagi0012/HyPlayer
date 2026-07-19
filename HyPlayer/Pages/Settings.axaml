@@ -1079,7 +1079,7 @@
                                     <Image
                                         Width="128"
                                         Height="128"
-                                        Source="Assets/icon.png" />
+                                        Source="/Assets/icon.png" />
                                     <TextBlock
                                         VerticalAlignment="Center"
                                         FontWeight="Bold"

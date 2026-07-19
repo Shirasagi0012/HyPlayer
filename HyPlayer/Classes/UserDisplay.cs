@@ -15,6 +15,6 @@ public class UserDisplay
     public string UserName => _user.Name;
     public string Signature => _user.Signature;
     public Uri AvatarSource => Ioc.Default.GetRequiredService<Setting>().noImage
-        ? new Uri("ms-appx:///Assets/icon.png")
+        ? new Uri("avares://HyPlayer/Assets/icon.png")
         : new Uri(_user.Avatar, UriKind.RelativeOrAbsolute);
 }

@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -27,6 +28,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        UpdateMaximizeButtonGlyph();
         _navigation = Ioc.Default.GetRequiredService<INavigationService>();
         _notification = Ioc.Default.GetRequiredService<INotificationService>();
         _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
@@ -72,6 +74,29 @@ public sealed partial class MainWindow : Window
 
     private void OnPaneButtonClick(object? sender, RoutedEventArgs e) =>
         PaneButtonClickRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnMinimizeButtonClick(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState.Minimized;
+
+    private void OnMaximizeButtonClick(object? sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void OnCloseButtonClick(object? sender, RoutedEventArgs e) => Close();
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == WindowStateProperty && MaximizeButton is not null)
+            UpdateMaximizeButtonGlyph();
+    }
+
+    private void UpdateMaximizeButtonGlyph() =>
+        MaximizeButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE739";
 
     private void OnSearchKeyDown(object? sender, KeyEventArgs e)
     {

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
@@ -12,6 +13,8 @@ public enum AppDataArea
 
 public interface IAppDataService
 {
+    Guid InstallationId { get; }
+
     ISettingsStore LocalSettings { get; }
 
     IReadOnlyList<string> StartupDiagnostics { get; }

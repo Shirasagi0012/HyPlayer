@@ -18,7 +18,7 @@
                 x:Name="ImageE"
                 Width="128"
                 Height="128"
-                Source="Assets/icon.png" />
+                Source="avares://HyPlayer/Assets/icon.png" />
             <StackPanel VerticalAlignment="Center" Spacing="8">
                 <TextBlock
                     x:Name="TBHINT"

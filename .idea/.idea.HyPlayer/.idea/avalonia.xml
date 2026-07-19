@@ -5,8 +5,10 @@
       <map>
         <entry key="HyPlayer/Controls/HomePageHeaderImage.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Controls/Primitives/RedirectVisualView.axaml" value="HyPlayer/HyPlayer.csproj" />
+        <entry key="HyPlayer/Controls/SongsList.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/MainWindow.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Pages/DownloadPage.axaml" value="HyPlayer/HyPlayer.csproj" />
+        <entry key="HyPlayer/Pages/ExpandedPlayer.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Pages/LocalMusicPage.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Pages/Search.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Pages/Settings.axaml" value="HyPlayer/HyPlayer.csproj" />

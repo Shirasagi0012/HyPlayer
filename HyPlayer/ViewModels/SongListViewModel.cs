@@ -272,14 +272,37 @@ namespace HyPlayer.ViewModels
                 coverUri,
                 HttpCompletionOption.ResponseHeadersRead);
             result.EnsureSuccessStatusCode();
-            using var responseStream = await result.Content.ReadAsStreamAsync();
-            await ApplyAlbumColorAsync(responseStream);
+            var imageBytes = await result.Content.ReadAsByteArrayAsync();
+            using var memoryStream = new MemoryStream(imageBytes);
+            await ApplyAlbumColorAsync(memoryStream);
         }
 
         private async Task ApplyAlbumColorAsync(Stream stream)
         {
-            using var inputStream = stream.AsRandomAccessStream();
-            AlbumColor = await ColorExtractor.ExtractColorFromStream(inputStream);
+            MemoryStream? bufferedStream = null;
+            var decoderStream = stream;
+
+            if (!stream.CanSeek)
+            {
+                // PORT-TODO(Stage 2): The WinRT IRandomAccessStream adapter requires a seekable
+                // stream, while HTTP response streams commonly are not seekable. Buffering in a
+                // MemoryStream is a WinRT compatibility layer; reassess or remove it when color
+                // extraction moves to a cross-platform image decoder.
+                bufferedStream = new MemoryStream();
+                await stream.CopyToAsync(bufferedStream);
+                bufferedStream.Position = 0;
+                decoderStream = bufferedStream;
+            }
+            else
+            {
+                stream.Position = 0;
+            }
+
+            using (bufferedStream)
+            {
+                using var inputStream = decoderStream.AsRandomAccessStream();
+                AlbumColor = await ColorExtractor.ExtractColorFromStream(inputStream);
+            }
         }
 
         private static Uri CreateAlbumImageUri(string source)

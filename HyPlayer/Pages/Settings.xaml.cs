@@ -92,11 +92,11 @@ public sealed partial class Settings : UserControl
         VersionCode.Text =
             $"Version {version.Major}.{version.Minor}.{version.Build}.{version.Revision}  (#{BuildInfo.CommitSha[..7]}@{BuildInfo.BuildBranchId})";
         DeviceInfo.Text = AppData.Current.InstallationId.ToString();
-        isbyprogram = false;
 #if DEBUG
         VersionCode.Text += " Debug";
 #endif
         FontBox.ItemsSource = GetAllFonts();
+        isbyprogram = false;
     }
 
     private static List<FontInfo> GetAllFonts()
@@ -111,6 +111,17 @@ public sealed partial class Settings : UserControl
     {
         public string Name { get; set; } = "";
         public string Value { get; set; } = "";
+    }
+
+    private void FontBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (isbyprogram || FontBox.SelectedValue is not string fontFamily ||
+            string.IsNullOrWhiteSpace(fontFamily))
+        {
+            return;
+        }
+
+        _setting.lyricFontFamily = fontFamily;
     }
 
     private async Task GetRomaji()

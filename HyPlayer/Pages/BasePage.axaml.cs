@@ -60,6 +60,8 @@ public sealed partial class BasePage : UserControl
     private MainWindow? _mainWindow;
     private Bitmap? _navItemCover;
     private bool _synchronizingSelection;
+    private Task<FAContentDialogResult>? _loginDialogTask;
+    private Task<FAContentDialogResult>? _preLoginHintDialogTask;
 
     public BasePage()
     {
@@ -283,7 +285,6 @@ public sealed partial class BasePage : UserControl
 
     private void ButtonCloseLoginForm_Click(FAContentDialog sender, FAContentDialogButtonClickEventArgs args)
     {
-        DialogLogin.Hide();
         _navigation.NavigateBack();
     }
 
@@ -335,7 +336,7 @@ public sealed partial class BasePage : UserControl
         }
         InfoBarLoginHint.Severity = FAInfoBarSeverity.Success;
         InfoBarLoginHint.Message = "欢迎 " + _auth.CurrentUser.Name;
-        DialogLogin.Hide();
+        HideLoginDialogIfOpen();
         //加载我喜欢的歌
         _ = LoadMyLikelist();
         _ = LoadSongList();
@@ -458,7 +459,7 @@ public sealed partial class BasePage : UserControl
         if (nowitem.Tag.ToString() == "PageMe" && !_auth.IsLoggedIn)
         {
             _api?.Option.Cookies.Clear();//清一遍Cookie防止出错
-            await DialogPreLoginHint.ShowAsync();
+            await ShowPreLoginHintAsync();
             return;
         }
 
@@ -731,8 +732,7 @@ public sealed partial class BasePage : UserControl
 
     private void ButtonPreLoginPrimary_Click(FAContentDialog sender, FAContentDialogButtonClickEventArgs args)
     {
-        DialogPreLoginHint.Hide();
-        _ = DialogLogin.ShowAsync();
+        _taskRunner.Forget(ShowLoginAfterPreLoginHintAsync(), "open login dialog after pre-login notice");
     }
     private async void BtnCurrentDeviceIdClick(object? sender, RoutedEventArgs e)
     {
@@ -755,8 +755,8 @@ public sealed partial class BasePage : UserControl
                 return;
             }
             _notification.ShowMessage("设备ID注册成功", "临时用户 ID: " + rst.Value.Data?.Id);
-            DialogPreLoginHint.Hide();
-            _ = DialogLogin.ShowAsync();
+            HidePreLoginHintIfOpen();
+            _taskRunner.Forget(ShowLoginAfterPreLoginHintAsync(), "open login dialog after device registration");
         }
         catch (Exception ex)
         {
@@ -766,6 +766,67 @@ public sealed partial class BasePage : UserControl
     }
     private void OnPaneButtonClickRequested(object? sender, EventArgs e) =>
         NavMain.IsPaneOpen = !NavMain.IsPaneOpen;
+
+    public async Task<FAContentDialogResult> ShowPreLoginHintAsync()
+    {
+        if (_preLoginHintDialogTask is { IsCompleted: false } activeTask)
+            return await activeTask;
+
+        var task = DialogPreLoginHint.ShowAsync(GetDialogHost());
+        _preLoginHintDialogTask = task;
+        try
+        {
+            return await task;
+        }
+        finally
+        {
+            if (ReferenceEquals(_preLoginHintDialogTask, task))
+                _preLoginHintDialogTask = null;
+        }
+    }
+
+    private async Task<FAContentDialogResult> ShowLoginDialogAsync()
+    {
+        if (_loginDialogTask is { IsCompleted: false } activeTask)
+            return await activeTask;
+
+        var task = DialogLogin.ShowAsync(GetDialogHost());
+        _loginDialogTask = task;
+        try
+        {
+            return await task;
+        }
+        finally
+        {
+            if (ReferenceEquals(_loginDialogTask, task))
+                _loginDialogTask = null;
+        }
+    }
+
+    private async Task ShowLoginAfterPreLoginHintAsync()
+    {
+        var preLoginTask = _preLoginHintDialogTask;
+        if (preLoginTask is not null)
+            await preLoginTask;
+
+        await ShowLoginDialogAsync();
+    }
+
+    private void HideLoginDialogIfOpen()
+    {
+        if (_loginDialogTask is { IsCompleted: false })
+            DialogLogin.Hide();
+    }
+
+    private void HidePreLoginHintIfOpen()
+    {
+        if (_preLoginHintDialogTask is { IsCompleted: false })
+            DialogPreLoginHint.Hide();
+    }
+
+    private TopLevel GetDialogHost() =>
+        _mainWindow ?? TopLevel.GetTopLevel(this) ??
+        throw new InvalidOperationException("The BasePage dialog host is not attached to a TopLevel.");
 
     [GeneratedRegex("^[0-9]+$")]
     private static partial Regex IsPhoneRegex();

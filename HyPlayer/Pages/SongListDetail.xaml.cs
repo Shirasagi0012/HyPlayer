@@ -22,13 +22,14 @@ public sealed partial class SongListDetail : UserControl
         Ioc.Default.GetRequiredService<IShareService>();
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
 
-    public SongListViewModel ViewModel => (SongListViewModel)DataContext!;
+    public SongListViewModel ViewModel { get; } =
+        Ioc.Default.GetRequiredService<SongListViewModel>();
     public bool ListHeaderAcrylicBlur => _setting.listHeaderAcrylicBlur;
 
     public SongListDetail()
     {
         InitializeComponent();
-        DataContext = Ioc.Default.GetRequiredService<SongListViewModel>();
+        DataContext = ViewModel;
         AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
     }
 

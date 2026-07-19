@@ -275,9 +275,10 @@
                                             x:Name="FontBox"
                                             MinWidth="10"
                                             HorizontalAlignment="Right"
-                                            DisplayMemberBinding="{Binding Name}"
-                                            SelectedValue="{Binding #Page.Setting.lyricFontFamily, Mode=TwoWay}"
-                                            SelectedValueBinding="{ReflectionBinding Value}" />
+                                            DisplayMemberBinding="{ReflectionBinding Name}"
+                                            SelectedValue="{Binding #Page.Setting.lyricFontFamily, Mode=OneWay}"
+                                            SelectedValueBinding="{ReflectionBinding Value}"
+                                            SelectionChanged="FontBox_SelectionChanged" />
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>

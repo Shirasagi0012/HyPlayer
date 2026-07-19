@@ -123,6 +123,9 @@ namespace HyPlayer.Classes.Settings
             get => GetSettings(nameof(lyricFontFamily), "Microsoft YaHei UI");
             set
             {
+                if (string.IsNullOrWhiteSpace(value))
+                    return;
+
                 Settings.Set(nameof(lyricFontFamily), value);
             }
         }

@@ -41,6 +41,6 @@ public sealed partial class Welcome : UserControl
         if (_uiState.PageBase is not BasePage content)
             throw new InvalidOperationException("The welcome page requires an active BasePage host.");
 
-        await content.DialogPreLoginHint.ShowAsync();
+        await content.ShowPreLoginHintAsync();
     }
 }

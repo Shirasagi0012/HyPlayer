@@ -67,6 +67,9 @@ public sealed partial class SongsList : UserControl
         AvaloniaProperty.Register<SongsList, Control?>(nameof(Footer));
 
     public ObservableCollection<NCSong> VisibleSongs { get; } = [];
+    public ObservableCollection<object> ScrollItems { get; } = [];
+
+    private bool _suppressScrollItemsRefresh;
 
     public static readonly StyledProperty<bool> CanViewCommentsProperty =
         AvaloniaProperty.Register<SongsList, bool>(nameof(CanViewComments));
@@ -75,6 +78,7 @@ public sealed partial class SongsList : UserControl
     public SongsList()
     {
         InitializeComponent();
+        VisibleSongs.CollectionChanged += VisibleSongs_CollectionChanged;
         WeakReferenceMessenger.Default.Register<TrackChangedMessage>(this, (r, m) => ((SongsList)r).HyPlayListOnOnPlayItemChange(m.Item));
     }
 
@@ -93,11 +97,7 @@ public sealed partial class SongsList : UserControl
     public Control? ListHeader
     {
         get => GetValue(ListHeaderProperty);
-        set
-        {
-            HeaderPanel.Margin = new Thickness(0, 0, 0, 25);
-            SetValue(ListHeaderProperty, value);
-        }
+        set => SetValue(ListHeaderProperty, value);
     }
 
     public Control? Footer
@@ -122,12 +122,7 @@ public sealed partial class SongsList : UserControl
     public bool IsSearchEnabled
     {
         get => (bool)GetValue(IsSearchEnabledProperty);
-        set
-        {
-            if (value)
-                HeaderPanel.Margin = new Thickness(0, 0, 0, 25);
-            SetValue(IsSearchEnabledProperty, value);
-        }
+        set => SetValue(IsSearchEnabledProperty, value);
     }
 
     public ObservableCollection<NCSong>? Songs
@@ -161,15 +156,25 @@ public sealed partial class SongsList : UserControl
             if (change.NewValue is ObservableCollection<NCSong> newSongs)
                 newSongs.CollectionChanged += Songs_CollectionChanged;
 
-            VisibleSongs.Clear();
-            if (change.NewValue is IEnumerable<NCSong> songs)
-                foreach (var song in songs)
-                    VisibleSongs.Add(song);
+            _suppressScrollItemsRefresh = true;
+            try
+            {
+                VisibleSongs.Clear();
+                if (change.NewValue is IEnumerable<NCSong> songs)
+                    foreach (var song in songs)
+                        VisibleSongs.Add(song);
+            }
+            finally
+            {
+                _suppressScrollItemsRefresh = false;
+                RebuildScrollItems();
+            }
         }
         else if (change.Property == ListHeaderProperty ||
-                 change.Property == IsSearchEnabledProperty && change.NewValue is true)
+                 change.Property == FooterProperty ||
+                 change.Property == IsSearchEnabledProperty)
         {
-            HeaderPanel.Margin = new Thickness(0, 0, 0, 25);
+            RebuildScrollItems();
         }
     }
 
@@ -189,14 +194,34 @@ public sealed partial class SongsList : UserControl
             return;
         }
 
-        var idx = VisibleSongs.ToList().FindIndex(t => t.SongId == playitem.Id);
-        if (idx == -1) return;
+        var song = VisibleSongs.FirstOrDefault(t => t.SongId == playitem.Id);
+        if (song is null) return;
         RunOnUIThread(() =>
         {
             //IsManualSelect = false;
-            SongContainer.SelectedIndex = idx;
+            SongContainer.SelectedItem = song;
             //IsManualSelect = true;
         });
+    }
+
+    private void VisibleSongs_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!_suppressScrollItemsRefresh)
+            RebuildScrollItems();
+    }
+
+    private void RebuildScrollItems()
+    {
+        ScrollItems.Clear();
+
+        if (ListHeader is not null || IsSearchEnabled)
+            ScrollItems.Add(new SongsListHeaderItem(ListHeader));
+
+        foreach (var song in VisibleSongs)
+            ScrollItems.Add(song);
+
+        if (Footer is not null)
+            ScrollItems.Add(new SongsListFooterItem(Footer));
     }
 
     private void Songs_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -400,10 +425,9 @@ public sealed partial class SongsList : UserControl
         return Brushes.White;
     }
 
-    private bool Filter(NCSong ncsong)
+    private static bool Filter(NCSong ncsong, string filterText)
     {
         if (ncsong == null) return false;
-        var filterText = FilterBox.Text ?? string.Empty;
         return (ncsong.SongName ?? "").Contains(filterText, StringComparison.CurrentCultureIgnoreCase) ||
                (ncsong.ArtistString ?? "").Contains(filterText, StringComparison.CurrentCultureIgnoreCase) ||
                (ncsong.Album?.Name ?? "").Contains(filterText, StringComparison.CurrentCultureIgnoreCase) ||
@@ -487,12 +511,12 @@ public sealed partial class SongsList : UserControl
 
     private void FilterBox_KeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter) return;
-        ApplyFilter();
+        if (e.Key != Key.Enter || sender is not AutoCompleteBox filterBox) return;
+        ApplyFilter(filterBox.Text ?? string.Empty);
         e.Handled = true;
     }
 
-    private void ApplyFilter()
+    private void ApplyFilter(string filterText)
     {
         if (Songs is null) return;
         var vpos = -1;
@@ -501,7 +525,7 @@ public sealed partial class SongsList : UserControl
                 VisibleSongs.RemoveAt(b);
 
         for (var i = 0; i < Songs.Count; i++)
-            if (string.IsNullOrWhiteSpace(FilterBox.Text) || Filter(Songs[i]))
+            if (string.IsNullOrWhiteSpace(filterText) || Filter(Songs[i], filterText))
             {
                 vpos++;
                 if (!VisibleSongs.Contains(Songs[i])) VisibleSongs.Insert(vpos, Songs[i]);
@@ -537,3 +561,7 @@ public sealed partial class SongsList : UserControl
         _taskRunner.Forget(_notification.InvokeOnUIThread(action), "SongsList UI update");
     }
 }
+
+public sealed record SongsListHeaderItem(Control? Content);
+
+public sealed record SongsListFooterItem(Control Content);

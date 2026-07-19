@@ -89,7 +89,7 @@ namespace HyPlayer.Classes
 
         private static SolidColorBrush GetThemeBrush(string resourceKey, Color fallbackColor)
         {
-            if (Application.Current?.Resources.TryGetResource(
+            if (Application.Current?.TryGetResource(
                     resourceKey,
                     Application.Current.ActualThemeVariant,
                     out var resource) == true && resource is ISolidColorBrush brush)

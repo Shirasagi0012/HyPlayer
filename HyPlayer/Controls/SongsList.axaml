@@ -3,6 +3,7 @@
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:classes="using:HyPlayer.Classes"
+    xmlns:controls="using:HyPlayer.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:fa="using:FluentAvalonia.UI.Controls"
     xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
@@ -12,85 +13,12 @@
     Loaded="SongListRoot_Loaded"
     Unloaded="SongsList_Unloaded"
     mc:Ignorable="d">
-    <Grid RowDefinitions="Auto,*,Auto">
-        <StackPanel x:Name="HeaderPanel">
-            <ContentControl
-                Margin="0,0,0,-75"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Stretch"
-                Content="{Binding #SongListRoot.ListHeader}" />
-            <Grid
-                x:Name="Toolbar"
-                Margin="0,0,0,-16"
-                ColumnSpacing="12"
-                IsVisible="{Binding #SongListRoot.IsSearchEnabled}">
-                <fa:FANavigationView
-                    x:Name="ToolbarNavigationView"
-                    Margin="16,4,16,0"
-                    Background="Transparent"
-                    IsBackButtonVisible="False"
-                    IsSettingsVisible="False"
-                    ItemInvoked="ToolbarNavigationView_ItemInvoked"
-                    PaneDisplayMode="Top">
-                    <fa:FANavigationView.MenuItems>
-                        <fa:FANavigationViewItem Content="歌曲" IsSelected="True">
-                            <fa:FANavigationViewItem.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE142;" />
-                            </fa:FANavigationViewItem.IconSource>
-                            <fa:FANavigationViewItem.InfoBadge>
-                                <fa:FAInfoBadge
-                                    Margin="4,14,0,0"
-                                    Background="Transparent"
-                                    Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
-                                    Value="{Binding #SongListRoot.Songs.Count}" />
-                            </fa:FANavigationViewItem.InfoBadge>
-                        </fa:FANavigationViewItem>
-                        <fa:FANavigationViewItem
-                            Content="评论"
-                            IsVisible="{Binding #SongListRoot.CanViewComments}"
-                            SelectsOnInvoked="False"
-                            Tag="Comments">
-                            <fa:FANavigationViewItem.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE8F2;" />
-                            </fa:FANavigationViewItem.IconSource>
-                        </fa:FANavigationViewItem>
-                    </fa:FANavigationView.MenuItems>
-                    <fa:FANavigationView.FooterMenuItems>
-                        <fa:FANavigationViewItem
-                            x:Name="FocusingCurrent"
-                            SelectsOnInvoked="False"
-                            Tag="FocusingCurrent"
-                            ToolTip.Tip="跳转到当前播放">
-                            <fa:FANavigationViewItem.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE819;" />
-                            </fa:FANavigationViewItem.IconSource>
-                        </fa:FANavigationViewItem>
-                        <fa:FANavigationViewItem Margin="-12,0,0,0" SelectsOnInvoked="False">
-                            <ToggleButton
-                                Background="Transparent"
-                                BorderBrush="Transparent"
-                                IsChecked="{Binding #SongListRoot.MultiSelect, Mode=TwoWay}"
-                                ToolTip.Tip="多选">
-                                <fa:FAFontIcon FontSize="16" Glyph="&#xE762;" />
-                            </ToggleButton>
-                        </fa:FANavigationViewItem>
-                    </fa:FANavigationView.FooterMenuItems>
-                    <fa:FANavigationView.AutoCompleteBox>
-                        <AutoCompleteBox
-                            x:Name="FilterBox"
-                            BorderThickness="0"
-                            KeyDown="FilterBox_KeyDown"
-                            PlaceholderText="在歌单中搜索..." />
-                    </fa:FANavigationView.AutoCompleteBox>
-                </fa:FANavigationView>
-            </Grid>
-        </StackPanel>
-
+    <Grid>
         <ListBox
             x:Name="SongContainer"
-            Grid.Row="1"
             ClipToBounds="False"
-            ItemsSource="{Binding #SongListRoot.VisibleSongs}"
+            Margin="0,0,0,130"
+            ItemsSource="{Binding #SongListRoot.ScrollItems}"
             SelectionMode="{Binding #SongListRoot.MultiSelect, Converter={x:Static classes:HyPlayerConverters.SongListSelectionMode}}">
             <ListBox.ContextFlyout>
                 <MenuFlyout>
@@ -161,7 +89,75 @@
                     <Setter Property="Padding" Value="0" />
                 </Style>
             </ListBox.Styles>
-            <ListBox.ItemTemplate>
+            <ListBox.DataTemplates>
+                <DataTemplate x:DataType="controls:SongsListHeaderItem">
+                    <StackPanel Margin="0,0,0,25">
+                        <ContentControl
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            Content="{Binding Content}" />
+                        <Grid
+                            ColumnSpacing="12"
+                            IsVisible="{Binding #SongListRoot.IsSearchEnabled}">
+                            <fa:FANavigationView
+                                Margin="16,4,16,0"
+                                Background="Transparent"
+                                IsBackButtonVisible="False"
+                                IsSettingsVisible="False"
+                                ItemInvoked="ToolbarNavigationView_ItemInvoked"
+                                PaneDisplayMode="Top">
+                                <fa:FANavigationView.MenuItems>
+                                    <fa:FANavigationViewItem Content="歌曲" IsSelected="True">
+                                        <fa:FANavigationViewItem.IconSource>
+                                            <fa:FAFontIconSource Glyph="&#xE142;" />
+                                        </fa:FANavigationViewItem.IconSource>
+                                        <fa:FANavigationViewItem.InfoBadge>
+                                            <fa:FAInfoBadge
+                                                Margin="4,14,0,0"
+                                                Background="Transparent"
+                                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                                Value="{Binding #SongListRoot.Songs.Count}" />
+                                        </fa:FANavigationViewItem.InfoBadge>
+                                    </fa:FANavigationViewItem>
+                                    <fa:FANavigationViewItem
+                                        Content="评论"
+                                        IsVisible="{Binding #SongListRoot.CanViewComments}"
+                                        SelectsOnInvoked="False"
+                                        Tag="Comments">
+                                        <fa:FANavigationViewItem.IconSource>
+                                            <fa:FAFontIconSource Glyph="&#xE8F2;" />
+                                        </fa:FANavigationViewItem.IconSource>
+                                    </fa:FANavigationViewItem>
+                                </fa:FANavigationView.MenuItems>
+                                <fa:FANavigationView.FooterMenuItems>
+                                    <fa:FANavigationViewItem
+                                        SelectsOnInvoked="False"
+                                        Tag="FocusingCurrent"
+                                        ToolTip.Tip="跳转到当前播放">
+                                        <fa:FANavigationViewItem.IconSource>
+                                            <fa:FAFontIconSource Glyph="&#xE819;" />
+                                        </fa:FANavigationViewItem.IconSource>
+                                    </fa:FANavigationViewItem>
+                                    <fa:FANavigationViewItem Margin="-12,0,0,0" SelectsOnInvoked="False">
+                                        <ToggleButton
+                                            Background="Transparent"
+                                            BorderBrush="Transparent"
+                                            IsChecked="{Binding #SongListRoot.MultiSelect, Mode=TwoWay}"
+                                            ToolTip.Tip="多选">
+                                            <fa:FAFontIcon FontSize="16" Glyph="&#xE762;" />
+                                        </ToggleButton>
+                                    </fa:FANavigationViewItem>
+                                </fa:FANavigationView.FooterMenuItems>
+                                <fa:FANavigationView.AutoCompleteBox>
+                                    <AutoCompleteBox
+                                        BorderThickness="0"
+                                        KeyDown="FilterBox_KeyDown"
+                                        PlaceholderText="在歌单中搜索..." />
+                                </fa:FANavigationView.AutoCompleteBox>
+                            </fa:FANavigationView>
+                        </Grid>
+                    </StackPanel>
+                </DataTemplate>
                 <DataTemplate x:DataType="classes:NCSong">
                     <Grid
                         Margin="0,8"
@@ -290,12 +286,10 @@
                         </StackPanel>
                     </Grid>
                 </DataTemplate>
-            </ListBox.ItemTemplate>
+                <DataTemplate x:DataType="controls:SongsListFooterItem">
+                    <ContentControl Content="{Binding Content}" />
+                </DataTemplate>
+            </ListBox.DataTemplates>
         </ListBox>
-
-        <ContentControl
-            Grid.Row="2"
-            Margin="0,0,0,130"
-            Content="{Binding #SongListRoot.Footer}" />
     </Grid>
 </UserControl>

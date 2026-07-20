@@ -1,3 +1,6 @@
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform.Storage;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -8,8 +11,6 @@ using HyPlayer.HyPlayControl;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using Windows.Storage;
-using Windows.Storage.AccessCache;
-using Windows.Storage.Pickers;
 
 namespace HyPlayer.Services.Playback;
 
@@ -28,16 +29,33 @@ public sealed class LocalFileImportService : ILocalFileImportService
     /// <inheritdoc />
     public async Task<IList<HyPlayItem>> PickLocalFilesAsync()
     {
-        var fop = new FileOpenPicker();
-        fop.FileTypeFilter.Add(".flac");
-        fop.FileTypeFilter.Add(".mp3");
-        fop.FileTypeFilter.Add(".ncm");
-        fop.FileTypeFilter.Add(".ape");
-        fop.FileTypeFilter.Add(".m4a");
-        fop.FileTypeFilter.Add(".wav");
+        var storageProvider = (Application.Current?.ApplicationLifetime as
+            IClassicDesktopStyleApplicationLifetime)?.MainWindow?.StorageProvider;
+        if (storageProvider is not { CanOpen: true })
+        {
+            _notification.ShowMessage("无法选择本地音乐", "当前平台未提供文件选择器");
+            return [];
+        }
 
-        var files = await fop.PickMultipleFilesAsync();
-        if (files == null || files.Count == 0)
+        var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "选择本地音乐",
+            AllowMultiple = true,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("音频文件")
+                {
+                    Patterns = ["*.flac", "*.mp3", "*.ncm", "*.ape", "*.m4a", "*.wav"],
+                    MimeTypes =
+                    [
+                        "audio/flac", "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-ape",
+                        "application/octet-stream"
+                    ],
+                    AppleUniformTypeIdentifiers = ["public.audio", "public.data"]
+                }
+            ]
+        });
+        if (files.Count == 0)
             return [];
 
         var items = new List<HyPlayItem>();
@@ -45,8 +63,12 @@ public sealed class LocalFileImportService : ILocalFileImportService
         {
             try
             {
-                await RegisterFutureAccessAsync(file);
-                items.Add(await LoadStorageFileAsync(file));
+                var path = file.TryGetLocalPath();
+                if (string.IsNullOrWhiteSpace(path))
+                    throw new NotSupportedException("所选文件没有可访问的本地文件系统路径。");
+
+                var storageFile = await StorageFile.GetFileFromPathAsync(path);
+                items.Add(await LoadStorageFileAsync(storageFile));
             }
             catch (Exception ex)
             {
@@ -55,24 +77,6 @@ public sealed class LocalFileImportService : ILocalFileImportService
         }
 
         return items;
-    }
-
-    /// <inheritdoc />
-    public async Task RegisterFutureAccessAsync(StorageFile file)
-    {
-        var folder = await file.GetParentAsync();
-        if (folder != null)
-        {
-            var token = folder.Path.GetHashCode().ToString();
-            if (!StorageApplicationPermissions.FutureAccessList.ContainsItem(token))
-                StorageApplicationPermissions.FutureAccessList.AddOrReplace(token, folder);
-        }
-        else
-        {
-            var token = file.Path.GetHashCode().ToString();
-            if (!StorageApplicationPermissions.FutureAccessList.ContainsItem(token))
-                StorageApplicationPermissions.FutureAccessList.AddOrReplace(token, file);
-        }
     }
 
     /// <inheritdoc />

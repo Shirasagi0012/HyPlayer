@@ -16,6 +16,4 @@ public interface ILocalFileImportService
     /// <summary>Loads a single storage file as a playable item.</summary>
     Task<HyPlayItem> LoadStorageFileAsync(StorageFile file, bool nocheck163 = false);
 
-    /// <summary>Adds the file or its parent folder to the future access list.</summary>
-    Task RegisterFutureAccessAsync(StorageFile file);
 }

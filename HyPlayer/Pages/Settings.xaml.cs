@@ -5,8 +5,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using FluentAvalonia.UI.Controls;
 using FluentAvalonia.UI.Navigation;
@@ -23,9 +25,6 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage.AccessCache;
-using Windows.Storage.Pickers;
 
 #endregion
 
@@ -232,32 +231,14 @@ public sealed partial class Settings : UserControl
 
     private async void ButtonDownloadSelect_OnClick(object? sender, RoutedEventArgs e)
     {
-        var folderPicker = new FolderPicker
-        {
-            SuggestedStartLocation = PickerLocationId.Desktop
-        };
-        folderPicker.FileTypeFilter.Add("*");
-        var folder = await folderPicker.PickSingleFolderAsync();
-        if (folder != null)
-        {
-            StorageApplicationPermissions.FutureAccessList.AddOrReplace("downloadFolder", folder);
-            _setting.downloadDir = folder.Path;
-        }
+        if (await PickFolderPathAsync("选择下载目录", _setting.downloadDir) is { } path)
+            _setting.downloadDir = path;
     }
 
     private async void ButtonSearchingSelect_OnClick(object? sender, RoutedEventArgs e)
     {
-        var folderPicker = new FolderPicker
-        {
-            SuggestedStartLocation = PickerLocationId.Desktop
-        };
-        folderPicker.FileTypeFilter.Add("*");
-        var folder = await folderPicker.PickSingleFolderAsync();
-        if (folder != null)
-        {
-            StorageApplicationPermissions.FutureAccessList.AddOrReplace("searchingFolder", folder);
-            _setting.searchingDir = folder.Path;
-        }
+        if (await PickFolderPathAsync("选择本地音乐目录", _setting.searchingDir) is { } path)
+            _setting.searchingDir = path;
     }
 
 
@@ -273,11 +254,15 @@ public sealed partial class Settings : UserControl
     }
 
 
-    private void CopyDeviceCode_Click(object? sender, RoutedEventArgs e)
+    private async void CopyDeviceCode_Click(object? sender, RoutedEventArgs e)
     {
-        var dp = new DataPackage();
-        dp.SetText(AppData.Current.InstallationId.ToString());
-        Clipboard.SetContent(dp);
+        if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            _notification.ShowMessage("无法复制设备码", "当前平台未提供剪贴板服务");
+            return;
+        }
+
+        await clipboard.SetTextAsync(AppData.Current.InstallationId.ToString());
     }
 
     private void NBShadowDepth_OnValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
@@ -290,17 +275,41 @@ public sealed partial class Settings : UserControl
 
     private async void ButtonCacheSelect_OnClick(object? sender, RoutedEventArgs e)
     {
-        var folderPicker = new FolderPicker
+        if (await PickFolderPathAsync("选择缓存目录", _setting.cacheDir) is { } path)
+            _setting.cacheDir = path;
+    }
+
+    private async Task<string?> PickFolderPathAsync(string title, string currentPath)
+    {
+        var storageProvider = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (storageProvider is not { CanPickFolder: true })
         {
-            SuggestedStartLocation = PickerLocationId.Desktop
-        };
-        folderPicker.FileTypeFilter.Add("*");
-        var folder = await folderPicker.PickSingleFolderAsync();
-        if (folder != null)
-        {
-            StorageApplicationPermissions.FutureAccessList.AddOrReplace("cacheFolder", folder);
-            _setting.cacheDir = folder.Path;
+            _notification.ShowMessage("无法选择目录", "当前平台未提供目录选择器");
+            return null;
         }
+
+        IStorageFolder? suggestedStartLocation = null;
+        if (!string.IsNullOrWhiteSpace(currentPath) && Directory.Exists(currentPath))
+            suggestedStartLocation = await storageProvider.TryGetFolderFromPathAsync(currentPath);
+        suggestedStartLocation ??= await storageProvider.TryGetWellKnownFolderAsync(WellKnownFolder.Desktop);
+
+        var folders = await storageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            SuggestedStartLocation = suggestedStartLocation
+        });
+        if (folders.Count == 0)
+            return null;
+
+        var path = folders[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            _notification.ShowMessage("无法使用所选目录", "所选目录没有可访问的本地文件系统路径");
+            return null;
+        }
+
+        return path;
     }
     private void StackPanel_DoubleTapped(object? sender, TappedEventArgs e)
     {

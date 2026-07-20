@@ -2,11 +2,13 @@
 
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Classes;
 using HyPlayer.HyPlayControl;
+using HyPlayer.Services.Abstractions;
 using System;
-using Windows.System;
+using System.IO;
 
 #endregion
 
@@ -20,6 +22,7 @@ namespace HyPlayer.Pages;
 public sealed partial class DownloadPage : UserControl
 {
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
+    private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
 
     public DownloadPage()
     {
@@ -28,7 +31,13 @@ public sealed partial class DownloadPage : UserControl
 
     private async void OpenDownloadFolder_Click(object? sender, RoutedEventArgs e)
     {
-        await Launcher.LaunchFolderPathAsync(_setting.downloadDir);
+        var launcher = TopLevel.GetTopLevel(this)?.Launcher;
+        if (string.IsNullOrWhiteSpace(_setting.downloadDir) ||
+            launcher is null ||
+            !await launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(_setting.downloadDir)))
+        {
+            _notification.ShowMessage("无法打开下载目录", "请确认下载目录存在且当前平台支持文件管理器");
+        }
     }
 
 }

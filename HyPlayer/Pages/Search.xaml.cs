@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using FluentAvalonia.UI.Controls;
 using FluentAvalonia.UI.Navigation;
@@ -19,7 +20,6 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.System;
 
 #endregion
 
@@ -105,7 +105,11 @@ public sealed partial class Search : UserControl
         if (string.IsNullOrEmpty(searchText)) return;
         if (Convert.ToBase64String(searchText.ToByteArrayUtf8()) == "6Ieq5p2A")
         {
-            _ = Launcher.LaunchUriAsync(new Uri(@"http://music.163.com/m/topic/18926801"));
+            if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher ||
+                !await launcher.LaunchUriAsync(new Uri(@"http://music.163.com/m/topic/18926801")))
+            {
+                _notification.ShowMessage("无法打开链接", "当前平台未能启动默认浏览器");
+            }
             return;
         }
 

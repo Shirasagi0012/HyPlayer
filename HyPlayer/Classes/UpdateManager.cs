@@ -1,3 +1,6 @@
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using FluentAvalonia.UI.Controls;
 using HyPlayer.Services.Abstractions;
@@ -173,8 +176,16 @@ public static class UpdateManager
                         PrimaryButtonText = "更新"
                     };
                     contentDialog.PrimaryButtonClick += async (_, _) =>
-                        await Windows.System.Launcher.LaunchUriAsync(
-                            new Uri(remoteResult.DownloadLink));
+                    {
+                        var mainWindow = (Application.Current?.ApplicationLifetime as
+                            IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+                        if (mainWindow?.Launcher is not { } launcher ||
+                            !await launcher.LaunchUriAsync(new Uri(remoteResult.DownloadLink)))
+                        {
+                            Ioc.Default.GetRequiredService<INotificationService>()
+                                .ShowMessage("无法打开更新链接", "当前平台未能启动默认浏览器");
+                        }
+                    };
                     contentDialog.CloseButtonText = "取消";
                     await contentDialog.ShowAsync();
                 });

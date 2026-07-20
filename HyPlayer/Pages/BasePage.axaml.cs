@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using FluentAvalonia.UI.Controls;
@@ -33,7 +34,6 @@ using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using Windows.System;
 
 #endregion
 
@@ -724,9 +724,13 @@ public sealed partial class BasePage : UserControl
         return null;
     }
 
-    private void BtnApiAddParamClick(object? sender, RoutedEventArgs e)
+    private async void BtnApiAddParamClick(object? sender, RoutedEventArgs e)
     {
-        _ = Launcher.LaunchUriAsync(new Uri("https://github.com/HyPlayer/HyPlayer/wiki/%E5%85%B3%E4%BA%8E-%60ApiAdditionalParameter%60"));
+        if (TopLevel.GetTopLevel(this)?.Launcher is not { } launcher ||
+            !await launcher.LaunchUriAsync(new Uri("https://github.com/HyPlayer/HyPlayer/wiki/%E5%85%B3%E4%BA%8E-%60ApiAdditionalParameter%60")))
+        {
+            _notification.ShowMessage("无法打开链接", "当前平台未能启动默认浏览器");
+        }
         _navigation.Navigate(typeof(TestPage));
     }
 

@@ -7,6 +7,8 @@ namespace HyPlayer.Services.Abstractions;
 /// </summary>
 public interface IShareService
 {
+    bool IsSupported { get; }
+
     /// <summary>
     /// Shares a web link from the application's main window.
     /// </summary>

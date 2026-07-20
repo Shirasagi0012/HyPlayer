@@ -25,6 +25,7 @@ public partial class PlayBarViewModel : ObservableRecipient
     private readonly INotificationService _notification;
     private readonly IBackgroundTaskRunner _taskRunner;
     private readonly IAuthService _authService;
+    private readonly IShareService _shareService;
 
     public PlayBarViewModel(
         IPlaylistService playlist,
@@ -34,7 +35,8 @@ public partial class PlayBarViewModel : ObservableRecipient
         Setting setting,
         INotificationService notification,
         IBackgroundTaskRunner taskRunner,
-        IAuthService authService)
+        IAuthService authService,
+        IShareService shareService)
     {
         _playlist = playlist;
         _control = control;
@@ -44,6 +46,7 @@ public partial class PlayBarViewModel : ObservableRecipient
         _notification = notification;
         _taskRunner = taskRunner;
         _authService = authService;
+        _shareService = shareService;
         // Initialize from current state
         NowPlayingItem = _state.NowPlayingItem;
         IsPlaying = _state.IsPlaying;
@@ -111,7 +114,9 @@ public partial class PlayBarViewModel : ObservableRecipient
     public double ProgressMilliseconds => Position.TotalMilliseconds;
     public double DurationMilliseconds => Duration != TimeSpan.Zero ? Duration.TotalMilliseconds : NowPlayingItem?.LengthInMilliseconds ?? 0;
     public string PlayStateGlyph => IsPlaying ? "\uF8AE" : "\uF5B0";
-    public bool CanShareCurrentSong => NowPlayingItem is { ItemType: not HyPlayItemType.Local and not HyPlayItemType.LocalProgressive };
+    public bool CanShareCurrentSong =>
+        _shareService.IsSupported &&
+        NowPlayingItem is { ItemType: not HyPlayItemType.Local and not HyPlayItemType.LocalProgressive };
 
     // ── Relay Commands ──
 

@@ -25,6 +25,7 @@ public sealed partial class SongListDetail : UserControl
     public SongListViewModel ViewModel { get; } =
         Ioc.Default.GetRequiredService<SongListViewModel>();
     public bool ListHeaderAcrylicBlur => _setting.listHeaderAcrylicBlur;
+    public bool IsShareSupported => _shareService.IsSupported;
 
     public SongListDetail()
     {

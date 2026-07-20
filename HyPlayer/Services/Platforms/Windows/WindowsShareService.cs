@@ -5,7 +5,7 @@ using System;
 using Windows.ApplicationModel.DataTransfer;
 using WinRT;
 
-namespace HyPlayer.Services;
+namespace HyPlayer.Services.Platforms.Windows;
 
 /// <summary>
 /// Hosts the Windows share UI for the unpackaged Avalonia main window.
@@ -15,6 +15,8 @@ public sealed class WindowsShareService : IShareService
     private DataTransferManager? dataTransferManager;
     private IntPtr windowHandle;
     private ShareRequest? currentRequest;
+
+    public bool IsSupported => true;
 
     public void ShowWebLink(Uri webLink, string title, string? description = null)
     {

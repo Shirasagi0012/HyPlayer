@@ -141,7 +141,10 @@
                                                 <fa:FAFontIcon Glyph="&#xE109;" />
                                             </MenuItem.Icon>
                                         </MenuItem>
-                                        <MenuItem Click="BtnShare_Clicked" Header="分享">
+                                        <MenuItem
+                                            Click="BtnShare_Clicked"
+                                            Header="分享"
+                                            IsVisible="{Binding #Page.IsShareSupported}">
                                             <MenuItem.Icon>
                                                 <fa:FAFontIcon Glyph="&#xE72D;" />
                                             </MenuItem.Icon>

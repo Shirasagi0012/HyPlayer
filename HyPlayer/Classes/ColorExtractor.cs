@@ -1,20 +1,20 @@
-﻿using CommunityToolkit.Mvvm.DependencyInjection;
-using Avalonia.Media;
+﻿using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.DependencyInjection;
 using Impressionist.Abstractions;
 using Impressionist.Implementations;
 using System;
+using System.IO;
 using System.Threading.Tasks;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 
 namespace HyPlayer.Classes
 {
     public static class ColorExtractor
     {
-        public static async Task<Color> ExtractColorFromStream(IRandomAccessStream stream)
+        public static async Task<Color> ExtractColorFromStream(Stream stream)
         {
-            var decoder = await BitmapDecoder.CreateAsync(stream);
-            var colors = await ImageDecoder.GetPixelColor(decoder);
+            using var bitmap = new Bitmap(stream);
+            var colors = ImageDecoder.GetPixelColor(bitmap);
             ThemeColorResult color;
 
             var _setting = Ioc.Default.GetRequiredService<Setting>();

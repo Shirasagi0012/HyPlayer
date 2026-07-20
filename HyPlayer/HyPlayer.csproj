@@ -1,15 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
-        <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+        <TargetFrameworks>net10.0;net10.0-windows10.0.26100.0</TargetFrameworks>
+        <TargetPlatformMinVersion Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'">10.0.19041.0</TargetPlatformMinVersion>
         <EnableWindowsTargeting Condition="' $(OS)' != 'Windows_NT' ">true</EnableWindowsTargeting>
         <Nullable>annotations</Nullable>
         <Platforms>x64;arm64</Platforms>
-        <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+        <RuntimeIdentifiers Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'">win-x64;win-arm64</RuntimeIdentifiers>
         <DefaultLanguage>zh-CN</DefaultLanguage>
         <LangVersion>preview</LangVersion>
-        <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+        <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'">10.0.19041.0</SupportedOSPlatformVersion>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <PublishAot>true</PublishAot>
         <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
@@ -48,9 +48,6 @@
         <PackageReference Include="Microsoft.Extensions.DependencyInjection">
             <Version>10.0.8</Version>
         </PackageReference>
-        <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications">
-            <Version>7.1.3</Version>
-        </PackageReference>
         <PackageReference Include="FluentAvaloniaUI" Version="3.0.2"/>
         <PackageReference Include="TagLibSharp">
             <Version>2.3.0</Version>
@@ -64,9 +61,15 @@
         <ProjectReference Include="..\HyPlayer.Playback.Bass\HyPlayer.Playback.Bass.csproj"/>
         <ProjectReference Include="..\HyPlayer.Frieren\HyPlayer.Frieren.csproj"/>
         <ProjectReference Include="..\HyPlayer.NeteaseProvider\HyPlayer.NeteaseApi\HyPlayer.NeteaseApi.csproj"/>
-        <ProjectReference Include="..\HyPlayer.UWP.Chopin\HyPlayer.UWP.Chopin.csproj"/>
+        <ProjectReference
+            Include="..\HyPlayer.UWP.Chopin\HyPlayer.UWP.Chopin.csproj"
+            Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'"/>
         <ProjectReference Include="..\Impressionist\Impressionist\Impressionist.csproj"/>
         <ProjectReference Include="..\Kawazu\Kawazu\Kawazu.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+        <Compile Remove="Services\Platforms\Windows\**\*.cs"/>
     </ItemGroup>
 
     <!-- Stage 3 deferred: Win2D-based lyric renderer (LyricControl + LyricRenderer + glue code).

@@ -13,7 +13,6 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using TagLib;
-using Windows.Media.Core;
 
 #endregion
 

@@ -6,8 +6,6 @@ using HyPlayer.NeteaseApi;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.AppData;
 using HyPlayer.Services.Playback;
-using HyPlayer.UWP.Chopin;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

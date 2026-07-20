@@ -1,22 +1,19 @@
 #nullable enable
 using HyPlayer.Classes;
 using HyPlayer.Services.Abstractions;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media.Core;
-using Windows.Storage.Streams;
 
 namespace HyPlayer.Services.Playback.MediaProviders;
 
 /// <summary>
 /// <c>ncm</c> — NCM 加密文件提供者。
 /// <para>
-/// 使用 <see cref="NCMFile"/> 解密 NCM 文件，将解密后的音频流通过
-/// <see cref="MediaSource.CreateFromStream"/> 创建媒体源。
+/// 使用 <see cref="NCMFile"/> 解密 NCM 文件，并返回内存媒体描述。
 /// </para>
 /// </summary>
 public sealed class NcmFileProvider : IMediaSourceProvider
@@ -25,7 +22,7 @@ public sealed class NcmFileProvider : IMediaSourceProvider
     public string Id => "ncm";
 
     /// <inheritdoc />
-    public async Task<MediaSource?> CreateAsync(HyPlayItem item, CancellationToken ct)
+    public async Task<PlaybackMediaSource?> CreateAsync(HyPlayItem item, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
@@ -33,6 +30,8 @@ public sealed class NcmFileProvider : IMediaSourceProvider
             return null;
 
         var filePath = Path.GetFullPath(item.Url);
+        byte[]? audioData = null;
+        string? contentType = null;
 
         // 使用 Polly 重试策略解析 NCM 文件
         await RetryPolicies.NcmFileLoadPolicy.ExecuteAsync(async () =>
@@ -51,11 +50,15 @@ public sealed class NcmFileProvider : IMediaSourceProvider
             using var encStream = NCMFile.GetEncryptedStream(stream);
             encStream.Seek(0, SeekOrigin.Begin);
 
-            var songDataStream = new InMemoryRandomAccessStream();
-            var targetStream = songDataStream.AsStream();
-            encStream.CopyTo(targetStream);
-            item.PlayItem.NcmPlayableStream = songDataStream;
-            item.PlayItem.NcmPlayableStreamMIMEType = MIMEHelper.GetNCMFileMimeType(info.format);
+            using var songDataStream = new MemoryStream();
+            encStream.CopyTo(songDataStream);
+            audioData = songDataStream.ToArray();
+            contentType = info.format switch
+            {
+                "mp3" => "audio/mpeg",
+                "flac" => "audio/x-flac",
+                _ => throw new NotSupportedException($"不支持的 NCM 音频格式：{info.format}")
+            };
             if(item.ItemType == HyPlayItemType.LocalProgressive)
             {
                 item.Album = new NCAlbum
@@ -76,11 +79,9 @@ public sealed class NcmFileProvider : IMediaSourceProvider
 
         });
 
-        if (item.PlayItem?.NcmPlayableStream == null)
+        if (audioData is not { Length: > 0 })
             return null;
 
-        return MediaSource.CreateFromStream(
-            item.PlayItem.NcmPlayableStream,
-            item.PlayItem.NcmPlayableStreamMIMEType);
+        return PlaybackMediaSource.FromMemory(audioData, contentType);
     }
 }

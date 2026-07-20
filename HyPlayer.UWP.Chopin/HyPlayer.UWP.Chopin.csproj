@@ -10,4 +10,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Platforms>x64;arm64</Platforms>
     </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\HyPlayer.Playback.Abstractions\HyPlayer.Playback.Abstractions.csproj" />
+    </ItemGroup>
 </Project>

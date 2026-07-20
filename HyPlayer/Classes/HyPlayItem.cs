@@ -1,5 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,17 +8,13 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using TagLib;
-using Windows.Media.Core;
-using Windows.Storage.Streams;
 
 namespace HyPlayer.Classes
 {
     public partial class PlayItem : IDisposable
     {
         private bool disposedValue;
-        public AudioGraphPlaybackSource AudioGraphPlaybackSource { get; set; }
-        public InMemoryRandomAccessStream NcmPlayableStream { get; set; }
-        public string NcmPlayableStreamMIMEType { get; set; } = string.Empty;
+        public IPlaybackSource PlaybackSource { get; set; }
         public byte[]? CoverBytes { get; set; }
 
         public PlayItem()
@@ -31,12 +28,9 @@ namespace HyPlayer.Classes
             {
                 if (disposing)
                 {
-                    AudioGraphPlaybackSource?.Dispose();
+                    PlaybackSource?.Dispose();
                 }
-                NcmPlayableStream?.Dispose();
-                NcmPlayableStreamMIMEType = null;
-                AudioGraphPlaybackSource = null;
-                NcmPlayableStream = null;
+                PlaybackSource = null;
                 disposedValue = true;
             }
         }

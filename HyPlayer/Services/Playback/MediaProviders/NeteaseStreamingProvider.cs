@@ -7,14 +7,14 @@ using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Song;
 using HyPlayer.Services.Abstractions;
-using Windows.Media.Core;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Services.Playback.MediaProviders;
 
 /// <summary>
 /// <c>nst</c> — 网易云纯流式播放提供者（不缓存）。
 /// <para>
-/// 通过网易云 API 获取播放链接后，直接使用 <see cref="MediaSource.CreateFromUri"/> 创建媒体源。
+/// 通过网易云 API 获取播放链接后返回网络媒体描述。
 /// 播放链接通过 <see cref="SimpleCacher"/> 缓存 20 分钟。
 /// </para>
 /// </summary>
@@ -41,7 +41,7 @@ public sealed class NeteaseStreamingProvider : IMediaSourceProvider
     }
 
     /// <inheritdoc />
-    public async Task<MediaSource?> CreateAsync(HyPlayItem item, CancellationToken ct)
+    public async Task<PlaybackMediaSource?> CreateAsync(HyPlayItem item, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
@@ -49,7 +49,7 @@ public sealed class NeteaseStreamingProvider : IMediaSourceProvider
         if (playUrl == null)
             return null;
 
-        return MediaSource.CreateFromUri(new Uri(playUrl));
+        return PlaybackMediaSource.FromUri(new Uri(playUrl));
     }
 
     /// <summary>

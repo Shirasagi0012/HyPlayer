@@ -10,15 +10,14 @@ using HyPlayer.NeteaseApi;
 using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Song;
 using HyPlayer.Services.Abstractions;
-using Windows.Media.Core;
-using Windows.Storage;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Services.Playback.MediaProviders;
 
 /// <summary>
 /// <c>nca</c> — 网易云在线播放 + 缓存策略提供者。
 /// <para>
-/// 优先检查本地缓存目录，命中则通过 <see cref="MediaSource.CreateFromStorageFile"/> 返回；
+/// 优先检查本地缓存目录，命中则返回文件媒体描述；
 /// 未命中则立即通过网络媒体源播放，并使用 <see cref="HttpClient"/> 在后台填充缓存。
 /// </para>
 /// </summary>
@@ -60,17 +59,17 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
     }
 
     /// <inheritdoc />
-    public async Task<MediaSource?> CreateAsync(HyPlayItem item, CancellationToken ct)
+    public async Task<PlaybackMediaSource?> CreateAsync(HyPlayItem item, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
         var (playUrl, _) = await GetPlayUrlAsync(item, ct);
 
         // 先检查缓存
-        var cacheFile = await GetCacheFileAsync(item, ct);
-        if (cacheFile != null)
+        var cacheFile = GetCacheFile(item, ct);
+        if (cacheFile is not null)
         {
-            return MediaSource.CreateFromStorageFile(cacheFile);
+            return PlaybackMediaSource.FromFile(cacheFile);
         }
 
         if (playUrl == null)
@@ -158,7 +157,7 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
     /// <summary>
     /// 检查缓存文件是否存在且大小匹配
     /// </summary>
-    private async Task<StorageFile?> GetCacheFileAsync(HyPlayItem item, CancellationToken ct)
+    private string? GetCacheFile(HyPlayItem item, CancellationToken ct)
     {
         try
         {
@@ -171,8 +170,7 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
             var fileInfo = new FileInfo(cachePath);
             if (fileInfo.Length == item.Size)
             {
-                ct.ThrowIfCancellationRequested();
-                return await StorageFile.GetFileFromPathAsync(cachePath);
+                return cachePath;
             }
             else
             {
@@ -193,7 +191,7 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
     /// <summary>
     /// 创建网络媒体源，并在后台下载歌曲到缓存
     /// </summary>
-    private Task<MediaSource?> DownloadAndCreateMediaSourceAsync(
+    private Task<PlaybackMediaSource?> DownloadAndCreateMediaSourceAsync(
         HyPlayItem item, string playUrl, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(playUrl))
@@ -213,7 +211,8 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider
         }
 
         _ = operation.Value;
-        return Task.FromResult<MediaSource?>(MediaSource.CreateFromUri(new Uri(playUrl)));
+        return Task.FromResult<PlaybackMediaSource?>(
+            PlaybackMediaSource.FromUri(new Uri(playUrl)));
     }
 
     private async Task ObserveDownloadAsync(string itemId, Lazy<Task> operation)

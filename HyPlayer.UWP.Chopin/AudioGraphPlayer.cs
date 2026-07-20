@@ -4,8 +4,10 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Windows.Devices.Enumeration;
 using Windows.Media.Audio;
 using Windows.Media.Effects;
+using Windows.Media.Render;
 using Timer = System.Timers.Timer;
 
 namespace HyPlayer.UWP.Chopin.Abstractions.Models
@@ -31,6 +33,7 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
 
         #region Public Properties
         public bool PlayerCreated => _defaultPlayer != null;
+        public bool IsInitialized => PlayerCreated;
         public double Volume => _volume;
 
         public bool IsMuted
@@ -72,32 +75,20 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
         #endregion
 
         #region Events
-        public delegate void PositionChangeHandler(TimeSpan position);
-        public event PositionChangeHandler OnPositionChanged;
-
-        public delegate void TrackReachesEndHandler(IPlaybackSource source);
-        public event TrackReachesEndHandler OnTrackReachesEnd;
-
-        public delegate void PlaybackSourceStatusChangeHandler(IPlaybackSource source, PlaybackStatus status);
-        public event PlaybackSourceStatusChangeHandler OnPlaybackSourceStatusChanged;
-
-        public delegate void GlobalPlaybackStatusChangeHandler(PlaybackStatus status);
-        public event GlobalPlaybackStatusChangeHandler OnGlobalPlaybackStatusChanged;
-
-        public delegate void PrimaryPlaybackSourceChangeHandler(IPlaybackSource source);
-        public event PrimaryPlaybackSourceChangeHandler OnPrimaryPlaybackSourceChanged;
+        public event Action<TimeSpan> OnPositionChanged;
+        public event Action<IPlaybackSource> OnTrackReachesEnd;
+        public event Action<IPlaybackSource, PlaybackStatus> OnPlaybackSourceStatusChanged;
+        public event Action<PlaybackStatus> OnGlobalPlaybackStatusChanged;
+        public event Action<IPlaybackSource> OnPrimaryPlaybackSourceChanged;
         #endregion
 
         #region Initialization and Cleanup
         public async Task InitializePlayer(IAudioSettings settings)
         {
-            if (settings is not AudioGraphAudioSetting audioGraphSetting)
-                throw new ArgumentException("Setting is not AudioGraphSetting");
-
             _positionTimer.Elapsed += PositionTimer_Elapsed;
 
             // 创建 AudioGraph 和输出节点
-            var setting = await audioGraphSetting.GetAudioGraphSettingsAsync();
+            var setting = await CreateAudioGraphSettingsAsync(settings);
             var graphResult = await AudioGraph.CreateAsync(setting);
             if (graphResult.Status != AudioGraphCreationStatus.Success)
                 throw graphResult.ExtendedError;
@@ -106,8 +97,9 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             if (outputResult.Status != AudioDeviceNodeCreationStatus.Success)
                 throw outputResult.ExtendedError;
             _outputNode = outputResult.DeviceOutputNode;
-            _outputNode.OutgoingGain = audioGraphSetting.OutputVolume;
-            _currentDeviceId = audioGraphSetting.DefaultDeviceId;
+            _outputNode.OutgoingGain = settings.OutputVolume;
+            _volume = settings.OutputVolume;
+            _currentDeviceId = settings.DefaultDeviceId;
             _positionTimer.Start();
         }
 
@@ -116,10 +108,7 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             ThrowExceptionIfDisposed();
             _positionTimer.Stop();
 
-            if (settings is not AudioGraphAudioSetting audioGraphSetting)
-                throw new ArgumentException("Setting is not AudioGraphSetting");
-
-            if (_currentDeviceId == audioGraphSetting.DefaultDeviceId)
+            if (_currentDeviceId == settings.DefaultDeviceId)
                 return;
 
             var oldPlayer = _defaultPlayer;
@@ -129,7 +118,7 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             try
             {
                 // 创建新的 AudioGraph
-                var setting = await audioGraphSetting.GetAudioGraphSettingsAsync();
+                var setting = await CreateAudioGraphSettingsAsync(settings);
                 var newPlayerResult = await AudioGraph.CreateAsync(setting);
                 if (newPlayerResult.Status != AudioGraphCreationStatus.Success)
                     throw newPlayerResult.ExtendedError;
@@ -160,15 +149,15 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
                     // 清理旧节点
                     oldNode.MediaSourceCompleted -= OnMediaSourceCompleted;
                     oldNode.Dispose();
-                    source.PlaybackSource?.Reset();
+                    source.PlatformMediaSource?.Reset();
 
                     // 准备播放源
-                    if (source.PlaybackSource == null)
+                    if (source.PlatformMediaSource == null)
                         await source.CreatePlaybackSource();
-                    await source.PlaybackSource?.OpenAsync();
+                    await source.PlatformMediaSource?.OpenAsync();
 
                     // 在新图中创建节点
-                    var createResult = await newPlayer.CreateMediaSourceAudioInputNodeAsync(source.PlaybackSource);
+                    var createResult = await newPlayer.CreateMediaSourceAudioInputNodeAsync(source.PlatformMediaSource);
                     if (createResult.Status != MediaSourceAudioInputNodeCreationStatus.Success)
                         throw createResult.ExtendedError;
                     var newNode = createResult.Node;
@@ -202,7 +191,7 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
                 _audioInputNodesReverseDictionary.Clear();
                 foreach (var kvp in newNodesReverse) _audioInputNodesReverseDictionary.TryAdd(kvp.Key, kvp.Value);
 
-                _currentDeviceId = audioGraphSetting.DefaultDeviceId;
+                _currentDeviceId = settings.DefaultDeviceId;
                 if (GlobalPlaybackStatus == PlaybackStatus.Playing) newPlayer.Start();
             }
             finally
@@ -298,9 +287,9 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             var node = GetAudioInputNodeOrThrow(playbackSource);
             var source = playbackSource as AudioGraphPlaybackSource;
             // 确保不超过音频源时长
-            if (source?.PlaybackSource?.Duration != null)
+            if (source?.Duration > TimeSpan.Zero)
             {
-                var value = Math.Min(target.TotalMilliseconds, source.PlaybackSource.Duration.Value.TotalMilliseconds);
+                var value = Math.Min(target.TotalMilliseconds, source.Duration.TotalMilliseconds);
                 node.Seek(TimeSpan.FromMilliseconds(value));
             }
             else
@@ -344,6 +333,9 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
         #endregion
 
         #region Playback Source Management
+        public IPlaybackSource CreatePlaybackSource(PlaybackMediaSource mediaSource) =>
+            new AudioGraphPlaybackSource(mediaSource);
+
         public async Task ConnectPlaybackSourceAsync(IPlaybackSource playbackSource, PlaybackOptions options = null)
         {
             ThrowExceptionIfDisposed();
@@ -360,11 +352,11 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             if (_defaultPlayer == null) return;
 
             // 确保播放源已创建
-            if (source.PlaybackSource == null)
+            if (source.PlatformMediaSource == null)
                 await playbackSource.CreatePlaybackSource();
 
             // 创建音频输入节点
-            var nodeResult = await _defaultPlayer.CreateMediaSourceAudioInputNodeAsync(source.PlaybackSource);
+            var nodeResult = await _defaultPlayer.CreateMediaSourceAudioInputNodeAsync(source.PlatformMediaSource);
             if (nodeResult.Status != MediaSourceAudioInputNodeCreationStatus.Success)
                 throw nodeResult.ExtendedError;
 
@@ -499,6 +491,19 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
         private void ThrowExceptionIfDisposed()
         {
             ObjectDisposedException.ThrowIf(_disposedValue, this);
+        }
+
+        private static async Task<AudioGraphSettings> CreateAudioGraphSettingsAsync(IAudioSettings settings)
+        {
+            ArgumentNullException.ThrowIfNull(settings);
+            var graphSettings = new AudioGraphSettings(AudioRenderCategory.Media);
+            if (string.IsNullOrEmpty(settings.DefaultDeviceId))
+                return graphSettings;
+
+            var device = await DeviceInformation.CreateFromIdAsync(settings.DefaultDeviceId);
+            if (device.IsEnabled || !settings.AutoFallback)
+                graphSettings.PrimaryRenderDevice = device;
+            return graphSettings;
         }
         #endregion
     }

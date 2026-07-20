@@ -6,7 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using HyPlayer.Classes;
 using HyPlayer.Services.Abstractions;
-using Windows.Media.Core;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Services.Playback.MediaProviders;
 
@@ -31,7 +31,7 @@ public sealed class MediaSourceService : IMediaSourceService
     }
 
     /// <inheritdoc />
-    public Task<MediaSource?> CreateMediaSourceAsync(HyPlayItem item, CancellationToken ct)
+    public Task<PlaybackMediaSource?> CreateMediaSourceAsync(HyPlayItem item, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(item.ProviderId))
         {

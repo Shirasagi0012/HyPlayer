@@ -10,6 +10,7 @@
   <Project Path="HyPlayer.NeteaseProvider/HyPlayer.NeteaseApi/HyPlayer.NeteaseApi.csproj">
     <Platform Solution="*|x64" Project="x64" />
   </Project>
+  <Project Path="HyPlayer.Playback.Abstractions/HyPlayer.Playback.Abstractions.csproj" />
   <Project Path="HyPlayer.UWP.Chopin/HyPlayer.UWP.Chopin.csproj">
     <Platform Solution="*|arm64" Project="arm64" />
     <Platform Solution="*|x64" Project="x64" />

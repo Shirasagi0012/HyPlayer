@@ -19,7 +19,7 @@ using HyPlayer.Pages;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
-using HyPlayer.UWP.Chopin;
+using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using HyPlayer.ViewModels;
 using System;
@@ -46,7 +46,7 @@ public sealed partial class PlayBar : UserControl
     // ---------------------------------------------------------------
     //  UI-only fields (kept in code-behind)
     // ---------------------------------------------------------------
-    private readonly AudioGraphPlayer _player = Ioc.Default.GetRequiredService<AudioGraphPlayer>();
+    private readonly IPlayer _player = Ioc.Default.GetRequiredService<IPlayer>();
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
     private readonly NeteaseCloudMusicApiHandler _api = Ioc.Default.GetRequiredService<NeteaseCloudMusicApiHandler>();
     private readonly IPlaylistService _playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
@@ -219,7 +219,7 @@ public sealed partial class PlayBar : UserControl
 
     private async void BtnPlayStateChange_OnClick(object sender, RoutedEventArgs e)
     {
-        if (!_player.PlayerCreated || ViewModel.NowPlayingItem == null) return;
+        if (!_player.IsInitialized || ViewModel.NowPlayingItem == null) return;
 
         if (_player.PrimaryPlaybackSource == null)
         {
@@ -263,7 +263,7 @@ public sealed partial class PlayBar : UserControl
 
     public void ShowExpandedPlayer()
     {
-        if (!_player.PlayerCreated || ViewModel.NowPlayingItem?.PlayItem?.AudioGraphPlaybackSource == null) return;
+        if (!_player.IsInitialized || ViewModel.NowPlayingItem?.PlayItem?.PlaybackSource == null) return;
         ButtonExpand.IsVisible = false;
         ButtonCollapse.IsVisible = true;
         PlayBarBackground.Opacity = 0;

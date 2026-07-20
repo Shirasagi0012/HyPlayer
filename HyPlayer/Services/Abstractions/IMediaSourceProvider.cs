@@ -1,12 +1,12 @@
 using System.Threading;
 using System.Threading.Tasks;
 using HyPlayer.Classes;
-using Windows.Media.Core;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Services.Abstractions;
 
 /// <summary>
-/// 媒体源提供者，负责为指定类型的 <see cref="HyPlayItem"/> 创建 <see cref="MediaSource"/>。
+/// 媒体源提供者，负责为指定类型的 <see cref="HyPlayItem"/> 创建平台无关的媒体描述。
 /// <para>
 /// 每种提供者用三字母 Id 标识，在 <see cref="HyPlayItem.ProviderId"/> 中指定：
 /// <list type="bullet">
@@ -26,7 +26,7 @@ public interface IMediaSourceProvider
     /// <summary>
     /// 为指定曲目创建媒体源
     /// </summary>
-    Task<MediaSource?> CreateAsync(HyPlayItem item, CancellationToken ct);
+    Task<PlaybackMediaSource?> CreateAsync(HyPlayItem item, CancellationToken ct);
 }
 
 /// <summary>
@@ -37,5 +37,5 @@ public interface IMediaSourceService
     /// <summary>
     /// 为指定曲目创建媒体源
     /// </summary>
-    Task<MediaSource?> CreateMediaSourceAsync(HyPlayItem item, CancellationToken ct);
+    Task<PlaybackMediaSource?> CreateMediaSourceAsync(HyPlayItem item, CancellationToken ct);
 }

@@ -1,93 +1,82 @@
-﻿using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using System;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Windows.Media.Core;
 using Windows.Storage;
+using Windows.Storage.Streams;
 
-namespace HyPlayer.UWP.Chopin.Abstractions.Models
+namespace HyPlayer.UWP.Chopin.Abstractions.Models;
+
+public sealed class AudioGraphPlaybackSource : IPlaybackSource
 {
-    public partial class AudioGraphPlaybackSource : IPlaybackSource, IDisposable
+    private InMemoryRandomAccessStream memoryStream;
+    private bool disposed;
+
+    public AudioGraphPlaybackSource(PlaybackMediaSource mediaSource)
     {
-        private bool disposedValue;
+        MediaSource = mediaSource ?? throw new ArgumentNullException(nameof(mediaSource));
+    }
 
-        public string Name { get; set; } = string.Empty;
-        public MediaSource PlaybackSource { get; internal set; }
-        public StorageFile LocalStorageFile { get; internal set; }
-        public PlaybackSourceType PlaybackSourceType { get; internal set; }
-        public PlaybackStatus PlaybackStatus { get; internal set; }
-        public Uri Path { get; set; }
+    public string Name { get; set; } = string.Empty;
 
-        public async Task CreatePlaybackSource()
+    public PlaybackMediaSource MediaSource { get; }
+
+    public MediaSource PlatformMediaSource { get; private set; }
+
+    public PlaybackSourceType PlaybackSourceType { get; private set; }
+
+    public PlaybackStatus PlaybackStatus { get; internal set; } = PlaybackStatus.Closed;
+
+    public TimeSpan Duration => PlatformMediaSource?.Duration ?? TimeSpan.Zero;
+
+    public async Task CreatePlaybackSource()
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (PlatformMediaSource is not null)
+            return;
+
+        switch (MediaSource.Kind)
         {
-            ThrowExceptionIfDisposed();
-            if (LocalStorageFile != null)
+            case PlaybackMediaSourceKind.File:
             {
-                CreatePlaybackSourceFromStorageFile();
-            }
-            else
-            {
-                await CreatePlaybackSourceFromUriAsync();
-            }
-        }
-        private async Task CreatePlaybackSourceFromUriAsync()
-        {
-            if (string.IsNullOrEmpty(Path.Host))
-            {
-                LocalStorageFile = await StorageFile.GetFileFromPathAsync(Path.LocalPath);
-                PlaybackSource = MediaSource.CreateFromStorageFile(LocalStorageFile);
+                var file = await StorageFile.GetFileFromPathAsync(MediaSource.FilePath);
+                PlatformMediaSource = Windows.Media.Core.MediaSource.CreateFromStorageFile(file);
                 PlaybackSourceType = PlaybackSourceType.Local;
+                break;
             }
-            else
-            {
-                PlaybackSource = MediaSource.CreateFromUri(Path);
+            case PlaybackMediaSourceKind.Uri:
+                PlatformMediaSource = Windows.Media.Core.MediaSource.CreateFromUri(MediaSource.Uri);
                 PlaybackSourceType = PlaybackSourceType.Online;
-            }
-        }
-        private void CreatePlaybackSourceFromStorageFile()
-        {
-            PlaybackSource = MediaSource.CreateFromStorageFile(LocalStorageFile);
-            PlaybackSourceType = PlaybackSourceType.Local;
-        }
-        public AudioGraphPlaybackSource(Uri path)
-        {
-            Path = path ?? throw new ArgumentNullException(nameof(path));
-        }
-        public AudioGraphPlaybackSource(StorageFile path)
-        {
-            LocalStorageFile = path ?? throw new ArgumentNullException(nameof(path));
-        }
-        public AudioGraphPlaybackSource(MediaSource mediaSource)
-        {
-            PlaybackSource = mediaSource ?? throw new ArgumentNullException(nameof(mediaSource));
-            PlaybackSourceType = PlaybackSourceType.MediaSource;
-        }
-
-        protected virtual void Dispose(bool disposing)
-        {
-            if (!disposedValue)
+                break;
+            case PlaybackMediaSourceKind.Memory:
             {
-                if (disposing)
-                {
-                    PlaybackSource?.Dispose();
-                }
-                PlaybackSource = null;
-                disposedValue = true;
+                var data = MediaSource.Data
+                    ?? throw new InvalidOperationException("The in-memory media source has no data.");
+                var stream = new InMemoryRandomAccessStream();
+                await stream.WriteAsync(data.AsBuffer());
+                stream.Seek(0);
+                memoryStream = stream;
+                PlatformMediaSource = Windows.Media.Core.MediaSource.CreateFromStream(
+                    stream,
+                    MediaSource.ContentType ?? "application/octet-stream");
+                PlaybackSourceType = PlaybackSourceType.MediaSource;
+                break;
             }
+            default:
+                throw new NotSupportedException($"Unsupported media source kind: {MediaSource.Kind}.");
         }
+    }
 
-        ~AudioGraphPlaybackSource()
-        {
-            Dispose(disposing: false);
-        }
+    public void Dispose()
+    {
+        if (disposed)
+            return;
 
-        public void Dispose()
-        {
-            Dispose(disposing: true);
-            GC.SuppressFinalize(this);
-        }
-        public void ThrowExceptionIfDisposed()
-        {
-            if (disposedValue) throw new ObjectDisposedException(nameof(AudioGraphPlaybackSource));
-        }
+        disposed = true;
+        PlatformMediaSource?.Dispose();
+        PlatformMediaSource = null;
+        memoryStream?.Dispose();
+        memoryStream = null;
     }
 }

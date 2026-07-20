@@ -47,7 +47,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     /// <summary>
     /// 创建 <see cref="PlaybackControlService"/> 实例。
     /// </summary>
-    /// <param name="player">底层音频播放器（AudioGraphPlayer）</param>
+    /// <param name="player">当前平台的底层音频播放器</param>
     /// <param name="mediaSourceService">媒体源路由服务</param>
     /// <param name="state">播放状态中心</param>
     /// <param name="setting">应用设置</param>
@@ -102,9 +102,9 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         if (_initialized) return;
         _initialized = true;
 
-        if (!(_player is AudioGraphPlayer agp && agp.PlayerCreated))
+        if (!_player.IsInitialized)
         {
-            await _player.InitializePlayer(new AudioGraphAudioSetting
+            await _player.InitializePlayer(new AudioPlayerSettings
             {
                 DefaultDeviceId = string.Empty,
                 OutputVolume = _setting.Volume / 100d,
@@ -116,14 +116,10 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         _systemMediaSession.CommandRequested += OnSystemMediaCommandRequested;
         _systemMediaSession.PlaybackPositionChangeRequested += OnSystemMediaPlaybackPositionChangeRequested;
 
-        if (_player is AudioGraphPlayer graphPlayer)
-        {
-            // 订阅播放器事件
-            graphPlayer.OnTrackReachesEnd += OnTrackReachesEnd;
-            graphPlayer.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
-            graphPlayer.OnPositionChanged += OnPositionChanged;
-            graphPlayer.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
-        }
+        _player.OnTrackReachesEnd += OnTrackReachesEnd;
+        _player.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
+        _player.OnPositionChanged += OnPositionChanged;
+        _player.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
 
         _state.Volume = _setting.Volume / 100d;
     }
@@ -161,9 +157,9 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     public void Play()
     {
         _player.PlayAll();
-        if(_player.PrimaryPlaybackSource.PlaybackStatus is not PlaybackStatus.Playing)
+        if (_player.PrimaryPlaybackSource is { PlaybackStatus: not PlaybackStatus.Playing } source)
         {
-            _player.PlayPlaybackSource(_player.PrimaryPlaybackSource);
+            _player.PlayPlaybackSource(source);
         }
         _state.IsPlaying = true;
     }
@@ -191,11 +187,10 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         {
             await _seekerLock.WaitAsync();
 
-            if (_player is AudioGraphPlayer agp && agp.PrimaryPlaybackSource is null)
+            if (_player.PrimaryPlaybackSource is not { } source)
                 return;
 
-            if (_player is AudioGraphPlayer graphPlayer)
-                _player.SeekPlaybackSource(target, graphPlayer.PrimaryPlaybackSource);
+            _player.SeekPlaybackSource(target, source);
 
             WeakReferenceMessenger.Default.Send(new SeekRequestedMessage(target));
 
@@ -232,12 +227,12 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
             var mediaSource = await _mediaSourceService.CreateMediaSourceAsync(item, ct);
             if (mediaSource is null) return;
 
-            ct.ThrowIfCancellationRequested();          
+            ct.ThrowIfCancellationRequested();
             item.PlayItem ??= new PlayItem();
-            mediaSource.CustomProperties["nowPlayingItem"] = item;
+            mediaSource.Tag = item;
 
-            var playbackSource = new AudioGraphPlaybackSource(mediaSource);
-            item.PlayItem.AudioGraphPlaybackSource = playbackSource;
+            var playbackSource = _player.CreatePlaybackSource(mediaSource);
+            item.PlayItem.PlaybackSource = playbackSource;
 
             var options = new PlaybackOptions
             {
@@ -292,8 +287,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     {
         if (!ReferenceEquals(source, _player.PrimaryPlaybackSource)) return;
 
-        var agSource = source as AudioGraphPlaybackSource;
-        var item = agSource?.PlaybackSource?.CustomProperties["nowPlayingItem"] as HyPlayItem;
+        var item = source.MediaSource.Tag as HyPlayItem;
         if (item is null) return;
 
         WeakReferenceMessenger.Default.Send(new TrackEndedMessage(item!));
@@ -303,13 +297,11 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     /// <summary>
     /// 主播放源切换回调
     /// </summary>
-    private void OnPrimaryPlaybackSourceChanged(IPlaybackSource source)
+    private void OnPrimaryPlaybackSourceChanged(IPlaybackSource? source)
     {
-        if (source is AudioGraphPlaybackSource agSource
-            && agSource.PlaybackSource?.CustomProperties.TryGetValue("nowPlayingItem", out var obj) == true
-            && obj is HyPlayItem item)
+        if (source?.MediaSource.Tag is HyPlayItem item)
         {
-            _state.Duration = agSource.PlaybackSource.Duration ?? TimeSpan.Zero;
+            _state.Duration = source.Duration;
             _lyricCts?.Cancel();
             _lyricCts?.Dispose();
             _lyricCts = new CancellationTokenSource();
@@ -377,13 +369,10 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         if (_disposed) return;
         _disposed = true;
 
-        if (_player is AudioGraphPlayer graphPlayer)
-        {
-            graphPlayer.OnTrackReachesEnd -= OnTrackReachesEnd;
-            graphPlayer.OnGlobalPlaybackStatusChanged -= OnGlobalPlaybackStatusChanged;
-            graphPlayer.OnPositionChanged -= OnPositionChanged;
-            graphPlayer.OnPrimaryPlaybackSourceChanged -= OnPrimaryPlaybackSourceChanged;
-        }
+        _player.OnTrackReachesEnd -= OnTrackReachesEnd;
+        _player.OnGlobalPlaybackStatusChanged -= OnGlobalPlaybackStatusChanged;
+        _player.OnPositionChanged -= OnPositionChanged;
+        _player.OnPrimaryPlaybackSourceChanged -= OnPrimaryPlaybackSourceChanged;
         _systemMediaSession.CommandRequested -= OnSystemMediaCommandRequested;
         _systemMediaSession.PlaybackPositionChangeRequested -= OnSystemMediaPlaybackPositionChangeRequested;
         _systemMediaSession.Dispose();

@@ -24,7 +24,7 @@ using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.AppData;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
-using HyPlayer.UWP.Chopin;
+using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using Microsoft.Toolkit.Uwp.UI;
 using System;
@@ -56,7 +56,7 @@ public sealed partial class BasePage : UserControl
 
     private readonly IPlaybackControlService _playback;
     private readonly PlaybackStateService _state;
-    private readonly AudioGraphPlayer _player;
+    private readonly IPlayer _player;
     private MainWindow? _mainWindow;
     private Bitmap? _navItemCover;
     private bool _synchronizingSelection;
@@ -67,7 +67,7 @@ public sealed partial class BasePage : UserControl
     {
         _playback = Ioc.Default.GetRequiredService<IPlaybackControlService>();
         _state = Ioc.Default.GetRequiredService<PlaybackStateService>();
-        _player = Ioc.Default.GetRequiredService<AudioGraphPlayer>();
+        _player = Ioc.Default.GetRequiredService<IPlayer>();
         InitializeComponent();
         Ioc.Default.GetRequiredService<IUIStateService>().PageBase = this;
         Ioc.Default.GetRequiredService<IUIStateService>().GlobalTip = TheTeachingTip;
@@ -95,7 +95,7 @@ public sealed partial class BasePage : UserControl
         _mainWindow.KeyDown += OnWindowKeyDown;
         _mainWindow.PointerPressed += OnWindowPointerPressed;
 
-        if (!_player.PlayerCreated)
+        if (!_player.IsInitialized)
             _taskRunner.Forget(_playback.InitializeAsync(), "initialize desktop audio and media controls");
     }
 

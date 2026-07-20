@@ -21,6 +21,7 @@ using HyPlayer.HyPlayControl;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback;
 using HyPlayer.Services.Playback.Messages;
+using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using HyPlayer.ViewModels;
 using System;
@@ -50,7 +51,7 @@ public sealed partial class ExpandedPlayer : UserControl
 
     private const double ResponsiveBreakpointWidth = 800;
     private static Window? s_compactPlayerWindow;
-    private readonly AudioGraphPlayer _player = Ioc.Default.GetRequiredService<AudioGraphPlayer>();
+    private readonly IPlayer _player = Ioc.Default.GetRequiredService<IPlayer>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
     private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
@@ -509,7 +510,7 @@ public sealed partial class ExpandedPlayer : UserControl
 
     private void ChangePlaybackSpeed(double delta)
     {
-        var source = PlaybackState.NowPlayingItem?.PlayItem?.AudioGraphPlaybackSource;
+        var source = PlaybackState.NowPlayingItem?.PlayItem?.PlaybackSource;
         if (source is null)
             return;
 
@@ -520,7 +521,7 @@ public sealed partial class ExpandedPlayer : UserControl
 
     private void TbNowSpeed_OnTapped(object? sender, RoutedEventArgs e)
     {
-        var source = PlaybackState.NowPlayingItem?.PlayItem?.AudioGraphPlaybackSource;
+        var source = PlaybackState.NowPlayingItem?.PlayItem?.PlaybackSource;
         if (source is null)
             return;
 
@@ -530,7 +531,7 @@ public sealed partial class ExpandedPlayer : UserControl
 
     private void UpdatePlaybackSpeedText()
     {
-        var source = PlaybackState.NowPlayingItem?.PlayItem?.AudioGraphPlaybackSource;
+        var source = PlaybackState.NowPlayingItem?.PlayItem?.PlaybackSource;
         NowPlaybackSpeed = source is null ? "x1" : $"x{_player.GetPlaybackSourceSpeed(source):0.0}";
     }
 

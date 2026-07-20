@@ -1,5 +1,6 @@
 #region
 
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.Messaging;
 using HyPlayer.Classes;
@@ -8,7 +9,6 @@ using HyPlayer.NeteaseApi.ApiContracts;
 using HyPlayer.NeteaseApi.ApiContracts.Song;
 using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Messages;
-using Microsoft.Toolkit.Uwp.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -20,8 +20,6 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TagLib;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 using File = TagLib.File;
 
 #endregion
@@ -136,17 +134,12 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 Picture pic;
                 using var responseMessage = await Ioc.Default.GetRequiredService<HttpClient>().GetAsync(new Uri(NcSong.Album.Cover + "?param=" +
                                                                         StaticSource.PICSIZE_DOWNLOAD_ALBUMCOVER));
-                using IRandomAccessStream outputStream = new InMemoryRandomAccessStream();
                 using var stream = await responseMessage.Content.ReadAsStreamAsync();
-                using var inputStream = stream.AsRandomAccessStream();
-                SoftwareBitmap softwareBitmap;
-                BitmapDecoder decoder = await BitmapDecoder.CreateAsync(inputStream);
-                softwareBitmap = await decoder.GetSoftwareBitmapAsync();
-                BitmapEncoder encoder =
-                    await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, outputStream);
-                encoder.SetSoftwareBitmap(softwareBitmap);
-                await encoder.FlushAsync();
-                pic = new Picture(ByteVector.FromStream(outputStream.AsStreamForRead()));
+                using var bitmap = new Bitmap(stream);
+                using var outputStream = new MemoryStream();
+                bitmap.Save(outputStream, JpegBitmapEncoderOptions.Default);
+                outputStream.Position = 0;
+                pic = new Picture(ByteVector.FromStream(outputStream));
                 DownloadManager.AlbumPicturesCache[NcSong.Album.Id] = pic;
 
                 file.Tag.Pictures =

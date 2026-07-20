@@ -921,7 +921,7 @@
                                                 <Flyout>
                                                     <TextBlock
                                                         MaxWidth="520"
-                                                        Text="HyPlayer支持使用系统代理作为请求的代理服务器。&#x0a;请在设置代理后使用 cmd 运行下方解除网络环回（Loopback）指令，同时建议开启降级 HTTP。&#x0a;更改此选项之后需要重启 HyPlayer。"
+                                                        Text="{Binding #Page.SystemProxyDescription}"
                                                         TextWrapping="Wrap" />
                                                 </Flyout>
                                             </Button.Flyout>
@@ -935,7 +935,10 @@
                             </fa:FASettingsExpanderItem>
 
 
-                            <fa:FASettingsExpanderItem Description="请粘贴到 cmd 管理员模式中运行" Content="解除网络环回 (Loopback) 指令">
+                            <fa:FASettingsExpanderItem
+                                Content="解除网络环回 (Loopback) 指令"
+                                Description="请粘贴到 cmd 管理员模式中运行"
+                                IsVisible="{Binding #Page.IsWindowsSystemIntegrationSupported}">
                                         <fa:FASettingsExpanderItem.Footer>
                                 <TextBox
                                     HorizontalAlignment="Left"

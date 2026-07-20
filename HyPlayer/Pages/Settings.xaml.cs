@@ -59,6 +59,12 @@ public sealed partial class Settings : UserControl
     public bool IsStoreUpdateSupported =>
         Ioc.Default.GetRequiredService<IStoreUpdateService>().IsSupported;
 
+    public bool IsWindowsSystemIntegrationSupported => OperatingSystem.IsWindows();
+
+    public string SystemProxyDescription => OperatingSystem.IsWindows()
+        ? "HyPlayer支持使用系统代理作为请求的代理服务器。\n请在设置代理后使用 cmd 运行下方解除网络环回（Loopback）指令，同时建议开启降级 HTTP。\n更改此选项之后需要重启 HyPlayer。"
+        : "HyPlayer支持使用当前桌面环境提供的系统代理。\n更改此选项之后需要重启 HyPlayer。";
+
     public string DisplayKeepAwakeDescription => _displayKeepAwake.IsSupported
         ? string.Empty
         : "当前平台暂不支持保持屏幕常亮";

@@ -3,7 +3,6 @@ using HyPlayer.Classes;
 using HyPlayer.Services.Abstractions;
 using System;
 using System.Linq;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -56,7 +55,7 @@ public sealed class LocalFileProvider : IMediaSourceProvider
             item.ItemType = HyPlayItemType.Local;
         }
         item.PlayItem ??= new PlayItem();
-        item.PlayItem.CoverBuffer = tagFile.Tag.Pictures.FirstOrDefault()?.Data?.Data?.AsBuffer();
+        item.PlayItem.CoverBytes = tagFile.Tag.Pictures.FirstOrDefault()?.Data?.Data;
         var file = await StorageFile.GetFileFromPathAsync(filePath);
         return MediaSource.CreateFromStorageFile(file);
     }

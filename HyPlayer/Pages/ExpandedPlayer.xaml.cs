@@ -399,11 +399,9 @@ public sealed partial class ExpandedPlayer : UserControl
                 response.EnsureSuccessStatusCode();
                 await response.Content.CopyToAsync(output);
             }
-            else if (PlaybackState.CoverStream is not null)
+            else if (PlaybackState.CoverBytes is { Length: > 0 } coverBytes)
             {
-                using var cover = PlaybackState.CoverStream.CloneStream();
-                using var input = cover.AsStreamForRead();
-                await input.CopyToAsync(output);
+                await output.WriteAsync(coverBytes.AsMemory());
             }
             else
             {

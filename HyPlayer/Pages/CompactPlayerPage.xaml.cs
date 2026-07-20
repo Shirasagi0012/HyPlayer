@@ -227,10 +227,9 @@ public sealed partial class CompactPlayerPage : UserControl
                 return;
             }
 
-            if (_state.CoverStream is not null)
+            if (_state.CoverBytes is { Length: > 0 } coverBytes)
             {
-                using var randomAccessStream = _state.CoverStream.CloneStream();
-                using var stream = randomAccessStream.AsStreamForRead();
+                using var stream = new MemoryStream(coverBytes, writable: false);
                 var bitmap = new Bitmap(stream);
                 await _notification.InvokeOnUIThread(() =>
                 {

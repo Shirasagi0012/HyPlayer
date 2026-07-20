@@ -47,7 +47,7 @@ public sealed class NcmFileProvider : IMediaSourceProvider
 
             item.PlayItem ??= new PlayItem();
             var info = NCMFile.GetNCMMusicInfo(stream);
-            item.PlayItem.CoverBuffer = NCMFile.GetCoverByteArray(stream).AsBuffer();
+            item.PlayItem.CoverBytes = NCMFile.GetCoverByteArray(stream);
             using var encStream = NCMFile.GetEncryptedStream(stream);
             encStream.Seek(0, SeekOrigin.Begin);
 

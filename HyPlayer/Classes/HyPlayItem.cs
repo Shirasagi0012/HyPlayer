@@ -18,7 +18,7 @@ namespace HyPlayer.Classes
         public AudioGraphPlaybackSource AudioGraphPlaybackSource { get; set; }
         public InMemoryRandomAccessStream NcmPlayableStream { get; set; }
         public string NcmPlayableStreamMIMEType { get; set; } = string.Empty;
-        public IBuffer? CoverBuffer { get; set; }
+        public byte[]? CoverBytes { get; set; }
 
         public PlayItem()
         {

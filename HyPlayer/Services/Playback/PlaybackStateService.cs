@@ -1,7 +1,6 @@
 using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HyPlayer.Classes;
-using Windows.Storage.Streams;
 
 namespace HyPlayer.Services.Playback;
 
@@ -58,19 +57,11 @@ public partial class PlaybackStateService : ObservableObject
     [ObservableProperty]
     public partial string QualityTag { get; set; } = string.Empty;
 
-    private InMemoryRandomAccessStream? _coverStream;
-    /// <summary>封面流（异步加载）</summary>
-    public InMemoryRandomAccessStream? CoverStream
+    private byte[]? _coverBytes;
+    /// <summary>当前封面的编码图像字节。</summary>
+    public byte[]? CoverBytes
     {
-        get => _coverStream;
-        set => SetProperty(ref _coverStream, value);
-    }
-
-    private RandomAccessStreamReference? _coverStreamReference;
-    /// <summary>封面流引用（用于 SMTC 等）</summary>
-    public RandomAccessStreamReference? CoverStreamReference
-    {
-        get => _coverStreamReference;
-        set => SetProperty(ref _coverStreamReference, value);
+        get => _coverBytes;
+        set => SetProperty(ref _coverBytes, value);
     }
 }

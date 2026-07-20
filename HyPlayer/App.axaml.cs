@@ -15,6 +15,7 @@ using HyPlayer.Services.Playback.MediaProviders;
 using HyPlayer.Services.Playback.Messages;
 using HyPlayer.Services.Playback.Strategies;
 using HyPlayer.Services.Playback.Transitions;
+using HyPlayer.Services.Platforms.Windows;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using HyPlayer.ViewModels;
@@ -125,6 +126,7 @@ public sealed partial class App : Application
         serviceCollection.AddSingleton<IPlaylistService, PlaylistService>();
         serviceCollection.AddSingleton<ILyricService, LyricService>();
         serviceCollection.AddSingleton<IPlaybackNotificationService, PlaybackNotificationService>();
+        serviceCollection.AddSingleton<ISystemMediaSessionService, WindowsSystemMediaSessionService>();
 
         // ── 应用核心：认证 / 导航 / 通知 / UI 状态 ──
         serviceCollection.AddSingleton<IAuthService, AuthService>();

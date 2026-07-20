@@ -1,4 +1,3 @@
-using AsyncAwaitBestPractices;
 using CommunityToolkit.Mvvm.Messaging;
 using HyPlayer.Classes;
 using HyPlayer.Services.Abstractions;
@@ -9,8 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media;
-using Windows.Media.Playback;
 
 namespace HyPlayer.Services.Playback;
 
@@ -37,11 +34,10 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     private readonly INotificationService _notification;
     private readonly IPlaybackNotificationService _playbackNotification;
     private readonly IBackgroundTaskRunner _taskRunner;
+    private readonly ISystemMediaSessionService _systemMediaSession;
     private readonly IServiceProvider _serviceProvider;
     private bool _resolvingPlaylistService;
     private IPlaylistService? _playlistService;
-    private SystemMediaTransportControls? _smtc;
-
     private readonly SemaphoreSlim _seekerLock = new(1, 1);
     private CancellationTokenSource? _mediaSourceCts;
     private CancellationTokenSource? _lyricCts;
@@ -64,6 +60,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         INotificationService notification,
         IPlaybackNotificationService playbackNotification,
         IBackgroundTaskRunner taskRunner,
+        ISystemMediaSessionService systemMediaSession,
         IServiceProvider serviceProvider)
     {
         _player = player ?? throw new ArgumentNullException(nameof(player));
@@ -74,6 +71,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         _notification = notification ?? throw new ArgumentNullException(nameof(notification));
         _playbackNotification = playbackNotification ?? throw new ArgumentNullException(nameof(playbackNotification));
         _taskRunner = taskRunner ?? throw new ArgumentNullException(nameof(taskRunner));
+        _systemMediaSession = systemMediaSession ?? throw new ArgumentNullException(nameof(systemMediaSession));
         _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
     }
 
@@ -114,55 +112,47 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
             });
         }
 
-        // SMTC must be created on the UI thread after the Avalonia HWND exists.
+        _systemMediaSession.Initialize();
+        _systemMediaSession.CommandRequested += OnSystemMediaCommandRequested;
+        _systemMediaSession.PlaybackPositionChangeRequested += OnSystemMediaPlaybackPositionChangeRequested;
+
         if (_player is AudioGraphPlayer graphPlayer)
         {
-            var smtc = WindowsSystemMediaTransportControls.GetForMainWindow();
-            smtc.IsPlayEnabled = true;
-            smtc.IsPauseEnabled = true;
-            smtc.IsNextEnabled = true;
-            smtc.IsPreviousEnabled = true;
-            smtc.IsEnabled = true;
-            smtc.DisplayUpdater.Type = Windows.Media.MediaPlaybackType.Music;
-            smtc.PlaybackStatus = Windows.Media.MediaPlaybackStatus.Closed;
-            graphPlayer.SMTCManager = new UWP.Chopin.SMTCManager(smtc);
-            _smtc = smtc;
-
             // 订阅播放器事件
             graphPlayer.OnTrackReachesEnd += OnTrackReachesEnd;
             graphPlayer.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
             graphPlayer.OnPositionChanged += OnPositionChanged;
             graphPlayer.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
-            smtc.ButtonPressed += SMTC_ButtonPressed;
-            smtc.PlaybackPositionChangeRequested += SMTC_PlaybackPositionChangeRequested;
         }
 
         _state.Volume = _setting.Volume / 100d;
     }
 
-    private void SMTC_PlaybackPositionChangeRequested(SystemMediaTransportControls sender, PlaybackPositionChangeRequestedEventArgs args)
+    private void OnSystemMediaPlaybackPositionChangeRequested(TimeSpan position)
     {
-        SeekAsync(args.RequestedPlaybackPosition).SafeFireAndForget();
+        _taskRunner.Forget(SeekAsync(position), "seek from system media controls");
     }
 
-    private void SMTC_ButtonPressed(SystemMediaTransportControls sender, SystemMediaTransportControlsButtonPressedEventArgs args)
+    private void OnSystemMediaCommandRequested(SystemMediaCommand command)
     {
-        switch (args.Button)
+        switch (command)
         {
-            case SystemMediaTransportControlsButton.Play:
+            case SystemMediaCommand.Play:
                 Play();
                 break;
 
-            case SystemMediaTransportControlsButton.Pause:
+            case SystemMediaCommand.Pause:
                 Pause();
                 break;
 
-            case SystemMediaTransportControlsButton.Next:
-                _playlistService.MoveNextAsync();
+            case SystemMediaCommand.Next:
+                if (GetPlaylistService() is { } nextPlaylist)
+                    _taskRunner.Forget(nextPlaylist.MoveNextAsync(), "move next from system media controls");
                 break;
 
-            case SystemMediaTransportControlsButton.Previous:
-                _playlistService.MovePreviousAsync();
+            case SystemMediaCommand.Previous:
+                if (GetPlaylistService() is { } previousPlaylist)
+                    _taskRunner.Forget(previousPlaylist.MovePreviousAsync(), "move previous from system media controls");
                 break;
         }
     }
@@ -274,6 +264,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     private void OnPositionChanged(TimeSpan position)
     {
         _state.Position = position;
+        _systemMediaSession.UpdateTimeline(position, _state.Duration);
         _lyricService.Tick(position);
         GetPlaylistService()?.OnPositionTick(position, _state.Duration);
         WeakReferenceMessenger.Default.Send(new PositionTickMessage(position));
@@ -285,6 +276,8 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     private void OnGlobalPlaybackStatusChanged(PlaybackStatus status)
     {
         var playing = status == PlaybackStatus.Playing;
+        _systemMediaSession.UpdatePlaybackState(
+            playing ? SystemMediaPlaybackState.Playing : SystemMediaPlaybackState.Paused);
         _taskRunner.Forget(_notification.InvokeOnUIThread(() =>
         {
             _state.IsPlaying = playing;
@@ -391,8 +384,9 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
             graphPlayer.OnPositionChanged -= OnPositionChanged;
             graphPlayer.OnPrimaryPlaybackSourceChanged -= OnPrimaryPlaybackSourceChanged;
         }
-        _smtc?.ButtonPressed -= SMTC_ButtonPressed;
-        _smtc?.PlaybackPositionChangeRequested -= SMTC_PlaybackPositionChangeRequested;
+        _systemMediaSession.CommandRequested -= OnSystemMediaCommandRequested;
+        _systemMediaSession.PlaybackPositionChangeRequested -= OnSystemMediaPlaybackPositionChangeRequested;
+        _systemMediaSession.Dispose();
         _mediaSourceCts?.Cancel();
         _mediaSourceCts?.Dispose();
         _lyricCts?.Cancel();

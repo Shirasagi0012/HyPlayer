@@ -99,10 +99,8 @@ public partial class PlayBarViewModel : ObservableRecipient
     public int NowPlayingIndex => _playlist.NowPlayingIndex;
     public string PlaySourceId => _playlist.PlaySourceId;
 
-    /// <summary>
-    /// Pass-through to PlaybackStateService.CoverStream for UI cover loading.
-    /// </summary>
-    public Windows.Storage.Streams.InMemoryRandomAccessStream? CoverStream => _state.CoverStream;
+    /// <summary>Encoded cover image bytes for UI loading.</summary>
+    public byte[]? CoverBytes => _state.CoverBytes;
 
     public string SongName => NowPlayingItem?.Name ?? string.Empty;
     public string ArtistName => NowPlayingItem?.ArtistString ?? string.Empty;

@@ -4,7 +4,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.Media;
 using Windows.Media.Audio;
 using Windows.Media.Effects;
 using Timer = System.Timers.Timer;
@@ -69,7 +68,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
         }
 
         public int ConnectedPlaybackSourceCount => _audioInputNodes.Count;
-        public ISMTCManager SMTCManager { get; set; }
 
         #endregion
 
@@ -256,7 +254,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
             _defaultPlayer.Start();
             GlobalPlaybackStatus = PlaybackStatus.Playing;
             OnGlobalPlaybackStatusChanged?.Invoke(PlaybackStatus.Playing);
-            SMTCManager?.OnPlayAll();
         }
 
         public void PauseAll()
@@ -266,7 +263,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
 
             _defaultPlayer.Stop();
             GlobalPlaybackStatus = PlaybackStatus.Paused;
-            SMTCManager?.OnPauseAll();
             OnGlobalPlaybackStatusChanged?.Invoke(PlaybackStatus.Paused);
         }
 
@@ -477,17 +473,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Models
 
             _lastPosition = position.Value;
             OnPositionChanged?.Invoke(position.Value);
-
-            // 更新系统媒体传输控制
-            var positionProperties = new SystemMediaTransportControlsTimelineProperties
-            {
-                Position = position.Value,
-                StartTime = TimeSpan.Zero,
-                MinSeekTime = TimeSpan.Zero,
-                EndTime = track.Duration,
-                MaxSeekTime = track.Duration
-            };
-            SMTCManager?.OnPositionChange(positionProperties);
         }
 
         private void OnMediaSourceCompleted(MediaSourceAudioInputNode sender, object args)

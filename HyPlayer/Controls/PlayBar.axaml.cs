@@ -549,7 +549,7 @@ public sealed partial class PlayBar : UserControl
 
     public async void RefreshPlayBarCover(HyPlayItem playItem)
     {
-        if (ViewModel.CoverStream == null) return;
+        if (ViewModel.CoverBytes is not { Length: > 0 } coverBytes) return;
         _taskRunner.Forget(_notification.InvokeOnUIThread(async () =>
         {
             if (GridSongInfo.IsVisible && Opacity != 0)
@@ -557,8 +557,7 @@ public sealed partial class PlayBar : UserControl
                 try
                 {
                     if (playItem != ViewModel.NowPlayingItem) return;
-                    using var stream = ViewModel.CoverStream.CloneStream();
-                    using var managedStream = stream.AsStreamForRead();
+                    using var managedStream = new MemoryStream(coverBytes, writable: false);
                     var cover = new Bitmap(managedStream);
                     var previousCover = _albumCover;
                     _albumCover = cover;

@@ -629,7 +629,7 @@ public sealed partial class BasePage : UserControl
 
     public async Task RefreshNavItemCover(HyPlayItem playItem)
     {
-        if (_state.CoverStream == null) return;
+        if (_state.CoverBytes is not { Length: > 0 } coverBytes) return;
         _ = _notification.InvokeOnUIThread(async () =>
         {
             if (!Ioc.Default.GetRequiredService<IUIStateService>().IsExpanded && !_setting.noImage)
@@ -637,8 +637,7 @@ public sealed partial class BasePage : UserControl
                 try
                 {
                     if (playItem != _state.NowPlayingItem) return;
-                    using var stream = _state.CoverStream.CloneStream();
-                    using var managedStream = stream.AsStreamForRead();
+                    using var managedStream = new MemoryStream(coverBytes, writable: false);
                     var cover = new Bitmap(managedStream);
                     var previousCover = _navItemCover;
                     _navItemCover = cover;

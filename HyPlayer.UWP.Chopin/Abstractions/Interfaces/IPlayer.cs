@@ -21,7 +21,6 @@ namespace HyPlayer.UWP.Chopin.Abstractions.Interfaces
         void SetOutputVolume(double volume);
         void SetPlaybackSourceOutputVolume(double volume, IPlaybackSource playbackSource);
         Task ChangePlayerServiceImplementation(IAudioSettings settings);
-        ISMTCManager SMTCManager { get; set; }
         int ConnectedPlaybackSourceCount { get; }
         PlaybackStatus GlobalPlaybackStatus { get; }
         IPlaybackSource PrimaryPlaybackSource { get; }

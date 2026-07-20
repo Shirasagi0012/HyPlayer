@@ -67,19 +67,17 @@
         <ProjectReference Include="..\Kawazu\Kawazu\Kawazu.csproj"/>
     </ItemGroup>
 
-    <!-- Stage 1 temporary exclusions: unmigrated UWP UI implementation. -->
+    <!-- Stage 3 deferred: Win2D-based lyric renderer (LyricControl + LyricRenderer + glue code).
+         Restore after the core cross-platform app is stable per Stage 3. -->
     <ItemGroup>
-        <Compile Remove="Behaviors\**\*.cs"/>
         <Compile Remove="Controls\LyricControl\LyricControl.Properties.cs"/>
         <Compile Remove="Controls\LyricControl\LyricControl.xaml.cs"/>
         <Compile Remove="LyricRenderer\**\*.cs"/>
-        <Compile Remove="Resources\Theme.xaml.cs"/>
         <Compile Remove="Classes\LrcConverter.cs"/>
         <Compile Remove="Classes\LyricRenderComposer.cs"/>
-        <Compile Remove="Classes\XamlHelpers.cs"/>
     </ItemGroup>
     <ItemGroup>
         <Folder Include="Themes\"/>
     </ItemGroup>
-    <!-- End Stage 1 temporary exclusions. -->
+    <!-- End Stage 3 deferred exclusions. -->
 </Project>

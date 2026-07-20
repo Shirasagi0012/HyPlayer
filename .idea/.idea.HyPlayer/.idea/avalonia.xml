@@ -3,6 +3,7 @@
   <component name="AvaloniaProject">
     <option name="projectPerEditor">
       <map>
+        <entry key="HyPlayer/App.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Controls/HomePageHeaderImage.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Controls/Primitives/RedirectVisualView.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Controls/SongsList.axaml" value="HyPlayer/HyPlayer.csproj" />
@@ -12,6 +13,8 @@
         <entry key="HyPlayer/Pages/LocalMusicPage.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Pages/Search.axaml" value="HyPlayer/HyPlayer.csproj" />
         <entry key="HyPlayer/Pages/Settings.axaml" value="HyPlayer/HyPlayer.csproj" />
+        <entry key="HyPlayer/Resources/Dark.axaml" value="HyPlayer/HyPlayer.csproj" />
+        <entry key="HyPlayer/Resources/Light.axaml" value="HyPlayer/HyPlayer.csproj" />
       </map>
     </option>
   </component>

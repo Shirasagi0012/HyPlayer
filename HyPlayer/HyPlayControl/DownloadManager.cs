@@ -21,7 +21,6 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TagLib;
 using Windows.Graphics.Imaging;
-using Windows.Storage;
 using Windows.Storage.Streams;
 using File = TagLib.File;
 
@@ -33,16 +32,6 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
 {
     public HyPlayItem PlayItem;
     private bool _downloadStarted;
-
-    private IStorageFile _resultFileBackingField;
-    public IStorageFile ResultFile
-    {
-        get => _resultFileBackingField ?? throw new InvalidOperationException("The download file is not ready.");
-        set
-        {
-            _resultFileBackingField = value;
-        }
-    }
 
     public string FileName
     {
@@ -122,8 +111,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
         _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() => Message = "正在写文件信息");
         return Task.Run(async () =>
         {
-            using var streamAbstraction = new UwpStorageFileAbstraction(ResultFile);
-            using var file = TagLibHelper.Create(streamAbstraction, ResultFile.FileType);
+            using var file = TagLibHelper.Create(FullPath);
             try
             {
                 //写相关信息
@@ -210,11 +198,7 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                     return "[" + t.LyricLine.StartTime.ToString(@"mm\:ss\.ff") + "]" + t.LyricLine.CurrentLyric;
                 }));
                 if (string.IsNullOrWhiteSpace(lrctxt)) return;
-                var sf = await (await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(FullPath)))
-                    .CreateFileAsync(
-                        Path.GetFileName(Path.ChangeExtension(FullPath, "lrc")),
-                        CreationCollisionOption.ReplaceExisting);
-                await FileIO.WriteTextAsync(sf, lrctxt);
+                await System.IO.File.WriteAllTextAsync(Path.ChangeExtension(FullPath, "lrc"), lrctxt);
             }
             else
             {
@@ -393,7 +377,6 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 Wc_DownloadProgressChanged(bytesReceived, totalSize == 0 ? bytesReceived : totalSize);
             }
 
-            ResultFile = await StorageFile.GetFileFromPathAsync(FullPath);
             incompletePath = null;
         }
         finally
@@ -529,61 +512,4 @@ internal static class DownloadManager
         }
     }
 
-}
-
-public partial class UwpStorageFileAbstraction : File.IFileAbstraction, IDisposable
-{
-    private readonly IStorageFile file;
-    private bool disposedValue;
-
-    public UwpStorageFileAbstraction(IStorageFile file)
-    {
-        ArgumentNullException.ThrowIfNull(file);
-
-        this.file = file;
-        Name = file.Name;
-        ReadStream = file.OpenStreamForReadAsync().GetAwaiter().GetResult();
-        WriteStream = file.OpenStreamForWriteAsync().GetAwaiter().GetResult();
-    }
-
-    public UwpStorageFileAbstraction(Stream readStream, Stream writeStream, string name = "HyPlayer Music")
-    {
-        ReadStream = readStream;
-        WriteStream = writeStream;
-        Name = name;
-    }
-
-
-    public string Name { get; }
-
-    public Stream ReadStream { get; }
-
-    public Stream WriteStream { get; }
-
-    public void CloseStream(Stream stream)
-    {
-    }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (!disposedValue)
-        {
-            if (disposing)
-            {
-                ReadStream?.Dispose();
-                WriteStream?.Dispose();
-            }
-            disposedValue = true;
-        }
-    }
-    ~UwpStorageFileAbstraction()
-    {
-        Dispose(disposing: false);
-    }
-
-    public void Dispose()
-    {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
-    }
 }

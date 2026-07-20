@@ -11,11 +11,10 @@ using HyPlayer.Services.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.Storage.Search;
 
 #endregion
 
@@ -91,75 +90,113 @@ public sealed partial class LocalMusicPage : UserControl
         ListBoxLocalMusicContainer.SelectionChanged -= ListBoxLocalMusicContainer_SelectionChanged;
         NotificationText = "正在扫描...";
         LocalHyItems.Clear();
-        var folder = !string.IsNullOrEmpty(_setting.searchingDir)
-            ? await StorageFolder.GetFolderFromPathAsync(_setting.searchingDir)
-            : KnownFolders.MusicLibrary;
-        // Use Query to boost? maybe?
         FileLoadingIndicateRing.IsVisible = true;
         FileLoadingIndicateRing.IsActive = true;
-        var queryOptions = new QueryOptions(CommonFileQuery.DefaultQuery, supportedFormats);
-        queryOptions.FolderDepth = FolderDepth.Deep;
-        var files = await folder.CreateFileQueryWithOptions(queryOptions).GetFilesAsync();
-
-        if (!_setting.localProgressiveLoad)
+        try
         {
-            foreach (var storageFile in files)
+            var rootPath = string.IsNullOrWhiteSpace(_setting.searchingDir)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.MyMusic)
+                : Path.GetFullPath(_setting.searchingDir);
+            if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
             {
-                _cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    var item = await _playlist.LoadStorageFileAsync(storageFile);
-                    LocalHyItems.Add(item);
-                }
-                catch
-                {
-                    //ignore
-                }
+                NotificationText = "本地音乐目录不存在，请在设置中重新选择";
+                return;
             }
 
-        }
-        else
-        {
-            var undeterminedAlbum = new NCAlbum
+            var enumerationOptions = new EnumerationOptions
             {
-                AlbumType = HyPlayItemType.LocalProgressive,
-                Name = "未知专辑 - 播放后加载"
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = true,
+                ReturnSpecialDirectories = false,
+                AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint
             };
-            var undeterminedArtistList = new List<NCArtist>
-            {
-                new()
+            var files = await Task.Run(() => Directory
+                .EnumerateFiles(rootPath, "*", enumerationOptions)
+                .Where(path =>
                 {
-                    Name = "未知歌手 - 播放后加载",
-                    Type = HyPlayItemType.LocalProgressive
+                    _cancellationToken.ThrowIfCancellationRequested();
+                    return supportedFormats.Contains(
+                        Path.GetExtension(path),
+                        StringComparer.OrdinalIgnoreCase);
+                })
+                .ToList(), _cancellationToken);
+
+            var skippedFiles = 0;
+            if (!_setting.localProgressiveLoad)
+            {
+                foreach (var filePath in files)
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        var item = await _playlist.LoadLocalFileAsync(filePath);
+                        LocalHyItems.Add(item);
+                    }
+                    catch (Exception ex)
+                    {
+                        skippedFiles++;
+                        System.Diagnostics.Debug.WriteLine($"Local music scan skipped '{filePath}': {ex.Message}");
+                    }
                 }
-            };
-            foreach (var storageFile in files)
+            }
+            else
             {
-                _cancellationToken.ThrowIfCancellationRequested();
-                var item = new HyPlayItem
+                var undeterminedAlbum = new NCAlbum
                 {
-                    ItemType = HyPlayItemType.LocalProgressive,
-                    Album = undeterminedAlbum,
-                    Artist = undeterminedArtistList,
-                    Bitrate = 0,
-                    LocalStorageFile = storageFile,
-                    IsLocalFile = true,
-                    LengthInMilliseconds = 0,
-                    Name = storageFile.Name,
-                    CDName = "01",
-                    Size = 0,
-                    SubExt = storageFile.FileType,
-                    TrackId = 0,
-                    InfoTag = "本地歌曲",
-                    Url = storageFile.Path
+                    AlbumType = HyPlayItemType.LocalProgressive,
+                    Name = "未知专辑 - 播放后加载"
                 };
-                LocalHyItems.Add(item);
+                var undeterminedArtistList = new List<NCArtist>
+                {
+                    new()
+                    {
+                        Name = "未知歌手 - 播放后加载",
+                        Type = HyPlayItemType.LocalProgressive
+                    }
+                };
+                foreach (var filePath in files)
+                {
+                    _cancellationToken.ThrowIfCancellationRequested();
+                    var fileInfo = new FileInfo(filePath);
+                    LocalHyItems.Add(new HyPlayItem
+                    {
+                        ItemType = HyPlayItemType.LocalProgressive,
+                        Album = undeterminedAlbum,
+                        Artist = undeterminedArtistList,
+                        Bitrate = 0,
+                        IsLocalFile = true,
+                        LengthInMilliseconds = 0,
+                        Name = fileInfo.Name,
+                        CDName = "01",
+                        Size = fileInfo.Length,
+                        SubExt = fileInfo.Extension.ToLowerInvariant(),
+                        TrackId = 0,
+                        InfoTag = "本地歌曲",
+                        Url = fileInfo.FullName
+                    });
+                }
             }
+
+            NotificationText = skippedFiles == 0
+                ? $"扫描完成, 共 {files.Count} 首音乐"
+                : $"扫描完成, 已加载 {files.Count - skippedFiles} 首音乐，跳过 {skippedFiles} 个无法读取的文件";
         }
-        NotificationText = "扫描完成, 共 " + files.Count + " 首音乐";
-        FileLoadingIndicateRing.IsActive = false;
-        FileLoadingIndicateRing.IsVisible = false;
-        ListBoxLocalMusicContainer.SelectionChanged += ListBoxLocalMusicContainer_SelectionChanged;
+        catch (OperationCanceledException)
+        {
+            NotificationText = "本地音乐扫描已取消";
+            throw;
+        }
+        catch (Exception ex)
+        {
+            NotificationText = "本地音乐扫描失败: " + ex.Message;
+        }
+        finally
+        {
+            FileLoadingIndicateRing.IsActive = false;
+            FileLoadingIndicateRing.IsVisible = false;
+            if (!_cancellationToken.IsCancellationRequested)
+                ListBoxLocalMusicContainer.SelectionChanged += ListBoxLocalMusicContainer_SelectionChanged;
+        }
     }
 
 

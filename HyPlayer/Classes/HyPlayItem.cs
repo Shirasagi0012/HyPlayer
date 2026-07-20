@@ -8,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using TagLib;
 using Windows.Media.Core;
-using Windows.Storage;
 using Windows.Storage.Streams;
 
 namespace HyPlayer.Classes
@@ -71,7 +70,6 @@ namespace HyPlayer.Classes
         public int Bitrate { get; set; }
         public string CDName { get; set; }
         public string Translation { get; set; }
-        public StorageFile LocalStorageFile { get; set; } //如非特殊原因请不要设置这个东西!
         public Tag LocalFileTag { get; set; }
         public string Id { get; set; }
         public bool IsLocalFile { get; set; }
@@ -104,7 +102,7 @@ namespace HyPlayer.Classes
                         return "lcl";
                     case HyPlayItemType.Netease:
                     case HyPlayItemType.Radio:
-                        if (LocalStorageFile != null) return "ncm";
+                        if (IsLocalFile && !string.IsNullOrWhiteSpace(Url)) return "ncm";
                         return Ioc.Default.GetRequiredService<Setting>().enableCache ? "nca" : "nst";
                     default:
                         throw new NotImplementedException($"未知的媒体源类型：{ItemType}");
@@ -145,8 +143,9 @@ namespace HyPlayer.Classes
 
         public bool Equals(HyPlayItem other)
         {
+            if (other is null) return false;
             if (ItemType == HyPlayItemType.Local || ItemType == HyPlayItemType.LocalProgressive)
-                return other.LocalStorageFile == LocalStorageFile || Url == other.Url;
+                return string.Equals(other.Url, Url, StringComparison.Ordinal);
             return Id == other.Id;
         }
 
@@ -171,7 +170,9 @@ namespace HyPlayer.Classes
 
         public override int GetHashCode()
         {
-            return Id.GetHashCode();
+            return ItemType is HyPlayItemType.Local or HyPlayItemType.LocalProgressive
+                ? StringComparer.Ordinal.GetHashCode(Url ?? string.Empty)
+                : StringComparer.Ordinal.GetHashCode(Id ?? string.Empty);
         }
     }
 }

@@ -16,7 +16,6 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 using LrcConverter = ALRC.Converters.LrcConverter;
 
 namespace HyPlayer.Services.Playback;
@@ -286,8 +285,7 @@ public sealed class LyricService : ILyricService
         try
         {
             var lrcPath = Path.ChangeExtension(item.Url, "lrc");
-            var file = await StorageFile.GetFileFromPathAsync(lrcPath);
-            var text = await FileIO.ReadTextAsync(file);
+            var text = await File.ReadAllTextAsync(lrcPath);
             return new PureLyricInfo { PureLyrics = text };
         }
         catch (OperationCanceledException) { throw; }

@@ -11,7 +11,6 @@ using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback.Messages;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
-using Windows.Storage;
 
 namespace HyPlayer.Services.Playback;
 
@@ -400,15 +399,6 @@ public sealed partial class PlaylistService : IPlaylistService, IDisposable
         _state.ActiveTransitionId = transitionId;
     }
 
-    // ────────────── 本地文件追加（占位） ──────────────
-
-    /// <inheritdoc />
-    public Task AppendStorageFilesAsync(IEnumerable<StorageFile> files)
-    {
-        // 本地文件加载逻辑由 MediaProvider 层处理，此处仅作接口占位
-        return Task.CompletedTask;
-    }
-
     // ────────────── NCSong 相关 ──────────────
 
     /// <inheritdoc />
@@ -713,9 +703,6 @@ public sealed partial class PlaylistService : IPlaylistService, IDisposable
     public int ShufflingIndex { get; set; } = -1;
 
     /// <inheritdoc />
-    public StorageFile? NowPlayingStorageFile { get; private set; }
-
-    /// <inheritdoc />
     public async Task PickLocalFileAsync()
     {
         var items = await _localFileImport.PickLocalFilesAsync();
@@ -731,9 +718,9 @@ public sealed partial class PlaylistService : IPlaylistService, IDisposable
     }
 
     /// <inheritdoc />
-    public async Task<HyPlayItem> LoadStorageFileAsync(StorageFile sf, bool nocheck163 = false)
+    public Task<HyPlayItem> LoadLocalFileAsync(string filePath, bool nocheck163 = false)
     {
-        return await _localFileImport.LoadStorageFileAsync(sf, nocheck163);
+        return _localFileImport.LoadLocalFileAsync(filePath, nocheck163);
     }
 
     /// <inheritdoc />

@@ -8,7 +8,6 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Media.Core;
-using Windows.Storage;
 using Windows.Storage.Streams;
 
 namespace HyPlayer.Services.Playback.MediaProviders;
@@ -30,22 +29,17 @@ public sealed class NcmFileProvider : IMediaSourceProvider
     {
         ct.ThrowIfCancellationRequested();
 
-        var file = item.LocalStorageFile;
-        if (file == null && !string.IsNullOrEmpty(item.Url))
-        {
-            file = await StorageFile.GetFileFromPathAsync(item.Url);
-            item.LocalStorageFile = file;
-        }
-
-        if (file == null)
+        if (string.IsNullOrWhiteSpace(item.Url) || !File.Exists(item.Url))
             return null;
+
+        var filePath = Path.GetFullPath(item.Url);
 
         // 使用 Polly 重试策略解析 NCM 文件
         await RetryPolicies.NcmFileLoadPolicy.ExecuteAsync(async () =>
         {
             ct.ThrowIfCancellationRequested();
 
-            using var stream = await file.OpenStreamForReadAsync();
+            using var stream = File.OpenRead(filePath);
             if (!NCMFile.IsCorrectNCMFile(stream))
             {
                 throw new InvalidOperationException("NCM 文件格式不正确");
@@ -77,7 +71,7 @@ public sealed class NcmFileProvider : IMediaSourceProvider
                 item.CDName = "01";
                 item.Name = info.musicName;
                 item.Artist = [.. info.artist.Select(t => new NCArtist{ Name = t[0].ToString()!, Id = t[1].ToString()!})];
-                item.InfoTag = file.Provider.DisplayName + " NCM";
+                item.InfoTag = "本地文件 NCM";
             }
 
         });

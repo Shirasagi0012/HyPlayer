@@ -5,6 +5,15 @@ namespace HyPlayer.Classes
 {
     public static class TagLibHelper
     {
+        public static File Create(string filePath)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+            var fullPath = System.IO.Path.GetFullPath(filePath);
+            return Create(
+                new File.LocalFileAbstraction(fullPath),
+                System.IO.Path.GetExtension(fullPath).ToLowerInvariant());
+        }
+
         public static File Create(File.IFileAbstraction abstraction, string extensions)
         {
             return extensions switch

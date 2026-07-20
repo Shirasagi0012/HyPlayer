@@ -1,6 +1,5 @@
 #nullable enable
 using HyPlayer.Classes;
-using HyPlayer.HyPlayControl;
 using HyPlayer.Services.Abstractions;
 using System;
 using System.Linq;
@@ -32,17 +31,11 @@ public sealed class LocalFileProvider : IMediaSourceProvider
     {
         ct.ThrowIfCancellationRequested();
 
-        var file = item.LocalStorageFile;
-        if (file == null && !string.IsNullOrEmpty(item.Url))
-        {
-            file = await StorageFile.GetFileFromPathAsync(item.Url);
-            item.LocalStorageFile = file;
-        }
-
-        if (file == null)
+        if (string.IsNullOrWhiteSpace(item.Url) || !System.IO.File.Exists(item.Url))
             return null;
-        using var abstraction = new UwpStorageFileAbstraction(file);
-        using var tagFile = TagLibHelper.Create(abstraction, file.FileType);
+
+        var filePath = System.IO.Path.GetFullPath(item.Url);
+        using var tagFile = TagLibHelper.Create(filePath);
         if(item.ItemType == HyPlayItemType.LocalProgressive)
         {
             var songPerformersList = tagFile.Tag.Performers
@@ -64,6 +57,7 @@ public sealed class LocalFileProvider : IMediaSourceProvider
         }
         item.PlayItem ??= new PlayItem();
         item.PlayItem.CoverBuffer = tagFile.Tag.Pictures.FirstOrDefault()?.Data?.Data?.AsBuffer();
+        var file = await StorageFile.GetFileFromPathAsync(filePath);
         return MediaSource.CreateFromStorageFile(file);
     }
 }

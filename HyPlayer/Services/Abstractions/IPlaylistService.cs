@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using HyPlayer.Classes;
-using Windows.Storage;
 
 namespace HyPlayer.Services.Abstractions;
 
@@ -50,9 +49,6 @@ public interface IPlaylistService
 
     /// <summary>上一首</summary>
     Task MovePreviousAsync();
-
-    /// <summary>追加本地文件</summary>
-    Task AppendStorageFilesAsync(IEnumerable<StorageFile> files);
 
     /// <summary>
     /// 切换播放策略
@@ -114,14 +110,11 @@ public interface IPlaylistService
     /// <summary>当前随机播放位置</summary>
     int ShufflingIndex { get; set; }
 
-    /// <summary>当前正在播放的本地 StorageFile（可为 null）</summary>
-    StorageFile? NowPlayingStorageFile { get; }
-
     /// <summary>弹出文件选择器并追加本地文件</summary>
     Task PickLocalFileAsync();
 
-    /// <summary>加载单个 StorageFile 为 HyPlayItem</summary>
-    Task<HyPlayItem> LoadStorageFileAsync(StorageFile file, bool nocheck163 = false);
+    /// <summary>加载单个本地路径为 HyPlayItem</summary>
+    Task<HyPlayItem> LoadLocalFileAsync(string filePath, bool nocheck163 = false);
 
     /// <summary>生成随机播放列表</summary>
     void CreateShufflePlayLists();

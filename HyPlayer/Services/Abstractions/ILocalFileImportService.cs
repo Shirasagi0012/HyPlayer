@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using HyPlayer.Classes;
-using Windows.Storage;
 
 namespace HyPlayer.Services.Abstractions;
 
@@ -13,7 +12,7 @@ public interface ILocalFileImportService
     /// <summary>Shows the local audio file picker and returns playable items.</summary>
     Task<IList<HyPlayItem>> PickLocalFilesAsync();
 
-    /// <summary>Loads a single storage file as a playable item.</summary>
-    Task<HyPlayItem> LoadStorageFileAsync(StorageFile file, bool nocheck163 = false);
+    /// <summary>Loads a local file path as a playable item.</summary>
+    Task<HyPlayItem> LoadLocalFileAsync(string filePath, bool nocheck163 = false);
 
 }

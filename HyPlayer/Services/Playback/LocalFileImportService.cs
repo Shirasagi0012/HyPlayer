@@ -7,10 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using HyPlayer.Classes;
-using HyPlayer.HyPlayControl;
 using HyPlayer.Services.Abstractions;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using Windows.Storage;
 
 namespace HyPlayer.Services.Playback;
 
@@ -18,12 +15,10 @@ namespace HyPlayer.Services.Playback;
 public sealed class LocalFileImportService : ILocalFileImportService
 {
     private readonly INotificationService _notification;
-    private readonly Setting _setting;
 
-    public LocalFileImportService(INotificationService notification, Setting setting)
+    public LocalFileImportService(INotificationService notification)
     {
         _notification = notification;
-        _setting = setting;
     }
 
     /// <inheritdoc />
@@ -67,8 +62,7 @@ public sealed class LocalFileImportService : ILocalFileImportService
                 if (string.IsNullOrWhiteSpace(path))
                     throw new NotSupportedException("所选文件没有可访问的本地文件系统路径。");
 
-                var storageFile = await StorageFile.GetFileFromPathAsync(path);
-                items.Add(await LoadStorageFileAsync(storageFile));
+                items.Add(await LoadLocalFileAsync(path));
             }
             catch (Exception ex)
             {
@@ -80,13 +74,24 @@ public sealed class LocalFileImportService : ILocalFileImportService
     }
 
     /// <inheritdoc />
-    public async Task<HyPlayItem> LoadStorageFileAsync(StorageFile sf, bool nocheck163 = false)
+    public Task<HyPlayItem> LoadLocalFileAsync(string filePath, bool nocheck163 = false)
     {
-        if (string.Equals(Path.GetExtension(sf.Path), ".ncm", StringComparison.OrdinalIgnoreCase))
-            return await LoadNcmStorageFileAsync(sf);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        var fullPath = Path.GetFullPath(filePath);
+        if (!File.Exists(fullPath))
+            throw new FileNotFoundException("找不到本地音乐文件。", fullPath);
 
-        using var abstraction = new UwpStorageFileAbstraction(sf);
-        using var tagFile = TagLibHelper.Create(abstraction, sf.FileType);
+        return Task.Run(() => LoadLocalFile(fullPath, nocheck163));
+    }
+
+    private static HyPlayItem LoadLocalFile(string filePath, bool nocheck163)
+    {
+        var extension = Path.GetExtension(filePath).ToLowerInvariant();
+        if (extension == ".ncm")
+            return LoadNcmFile(filePath);
+
+        using var tagFile = TagLibHelper.Create(filePath);
+        var fileInfo = new FileInfo(filePath);
         if (nocheck163 || !The163KeyHelper.TryGetMusicInfo(tagFile.Tag, out var mi))
         {
             var songPerformersList = tagFile.Tag.Performers
@@ -99,33 +104,31 @@ public sealed class LocalFileImportService : ILocalFileImportService
                 IsLocalFile = true,
                 LocalFileTag = tagFile.Tag,
                 Bitrate = tagFile.Properties.AudioBitrate,
-                InfoTag = sf.Provider.DisplayName,
+                InfoTag = "本地文件",
                 Id = null,
                 Name = tagFile.Tag.Title,
                 Artist = songPerformersList,
                 Album = new NCAlbum { Name = tagFile.Tag.Album },
                 TrackId = (int)tagFile.Tag.Track,
                 CDName = "01",
-                Url = sf.Path,
-                SubExt = sf.FileType,
-                Size = 0,
+                Url = filePath,
+                SubExt = extension,
+                Size = fileInfo.Length,
                 LengthInMilliseconds = tagFile.Properties.Duration.TotalMilliseconds,
                 ItemType = HyPlayItemType.Local
             };
-            if (sf.Provider.Id == "network")
-                hyPlayItem.LocalStorageFile = sf;
             return hyPlayItem;
         }
 
         if (string.IsNullOrEmpty(mi.musicName))
-            return await LoadStorageFileAsync(sf, true);
+            return LoadLocalFile(filePath, true);
 
         return new HyPlayItem
         {
             ItemType = HyPlayItemType.Local,
             Album = new NCAlbum { Name = mi.album, Id = mi.albumId.ToString(), Cover = mi.albumPic },
-            Url = sf.Path,
-            SubExt = sf.FileType,
+            Url = filePath,
+            SubExt = extension,
             LocalFileTag = tagFile.Tag,
             Bitrate = mi.bitrate,
             IsLocalFile = true,
@@ -133,20 +136,21 @@ public sealed class LocalFileImportService : ILocalFileImportService
             Id = mi.musicId.ToString(),
             Artist = [.. mi.artist.Select(t => new NCArtist { Name = t[0].ToString(), Id = t[1].ToString() })],
             Name = mi.musicName,
-            LocalStorageFile = sf,
+            Size = fileInfo.Length,
             TrackId = (int)tagFile.Tag.Track,
             CDName = "01",
-            InfoTag = sf.Provider.DisplayName
+            InfoTag = "本地文件"
         };
     }
 
-    private static async Task<HyPlayItem> LoadNcmStorageFileAsync(StorageFile file)
+    private static HyPlayItem LoadNcmFile(string filePath)
     {
-        using var stream = await file.OpenStreamForReadAsync();
+        using var stream = File.OpenRead(filePath);
         if (!NCMFile.IsCorrectNCMFile(stream))
             throw new InvalidDataException("不是有效的 NCM 文件");
 
         var info = NCMFile.GetNCMMusicInfo(stream);
+        var fileInfo = new FileInfo(filePath);
         var hyitem = new HyPlayItem
         {
             ItemType = HyPlayItemType.Netease,
@@ -156,8 +160,7 @@ public sealed class LocalFileImportService : ILocalFileImportService
                 Id = info.albumId.ToString(),
                 Cover = info.albumPic
             },
-            LocalStorageFile = file,
-            Url = file.Path,
+            Url = filePath,
             SubExt = info.format,
             Bitrate = info.bitrate,
             IsLocalFile = true,
@@ -167,7 +170,8 @@ public sealed class LocalFileImportService : ILocalFileImportService
             CDName = "01",
             Artist = null,
             Name = info.musicName,
-            InfoTag = file.Provider.DisplayName + " NCM"
+            Size = fileInfo.Length,
+            InfoTag = "本地文件 NCM"
         };
         hyitem.Artist = [.. info.artist.Select(t => new NCArtist
         { Name = t[0].ToString(), Id = t[1].ToString() })];

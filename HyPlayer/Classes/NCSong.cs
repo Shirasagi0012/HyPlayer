@@ -14,8 +14,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using TagLib;
 using Windows.Media.Core;
-using Windows.Storage;
-using Windows.Storage.Streams;
 
 #endregion
 

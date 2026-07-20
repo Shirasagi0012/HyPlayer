@@ -26,6 +26,8 @@ public sealed partial class MainPage : UserControl
 {
     private bool _isPlaybarOnShow = true;
     private readonly Setting _setting = Ioc.Default.GetRequiredService<Setting>();
+    private readonly IDisplayKeepAwakeService _displayKeepAwake =
+        Ioc.Default.GetRequiredService<IDisplayKeepAwakeService>();
 
     public MainPage()
     {
@@ -42,7 +44,7 @@ public sealed partial class MainPage : UserControl
         UpdateBrushBrightness();
 
         if (_setting.displayMaintain)
-            Ioc.Default.GetRequiredService<IUIStateService>().DisplayRequest.RequestActive();
+            _displayKeepAwake.TrySetActive(true);
 
         MainFrame.Navigate(typeof(BasePage));
     }

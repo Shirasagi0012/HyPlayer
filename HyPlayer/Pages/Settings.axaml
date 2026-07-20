@@ -1013,10 +1013,13 @@
 
                                         </fa:FASettingsExpanderItem.Footer>
                                     </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="保持屏幕常亮">
+                            <fa:FASettingsExpanderItem
+                                Content="保持屏幕常亮"
+                                Description="{Binding #Page.DisplayKeepAwakeDescription}">
                                         <fa:FASettingsExpanderItem.Footer>
                                 <CheckBox
                                     Margin="0,0,-100,0"
+                                    IsEnabled="{Binding #Page.IsDisplayKeepAwakeSupported}"
                                     IsChecked="{Binding #Page.Setting.displayMaintain, Mode=TwoWay}"
                                     IsCheckedChanged="DisplayMaintain_OnIsCheckedChanged" />
 

@@ -9,7 +9,6 @@ using HyPlayer.Services.Abstractions;
 using HyPlayer.Services.Playback.Messages;
 using Kawazu;
 using System.Timers;
-using Windows.System.Display;
 
 namespace HyPlayer.Services;
 
@@ -54,7 +53,6 @@ public class UIStateService : IUIStateService
     public bool NavigatingBack { get; set; }
     public int PlaybarSecondCounter { get; set; }
     public bool PlaybarIsVisible { get; set; } = true;
-    public DisplayRequest DisplayRequest { get; } = new();
     public BrushManagement BrushManagement { get; } = new();
     public List<string> ErrorMessageList { get; } = [];
     public ObservableCollection<string> Logs { get; } = [];

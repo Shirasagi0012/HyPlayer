@@ -16,6 +16,7 @@ using HyPlayer.Services.Playback.Messages;
 using HyPlayer.Services.Playback.Strategies;
 using HyPlayer.Services.Playback.Transitions;
 using HyPlayer.Services.Platforms.Windows;
+using HyPlayer.Services.Platforms;
 using HyPlayer.Playback.BassEngine;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
@@ -102,11 +103,13 @@ public sealed partial class App : Application
         {
             serviceCollection.AddSingleton<AudioGraphPlayer>();
             serviceCollection.AddSingleton<IPlayer>(sp => sp.GetRequiredService<AudioGraphPlayer>());
+            serviceCollection.AddSingleton<IDisplayKeepAwakeService, WindowsDisplayKeepAwakeService>();
         }
         else
         {
             serviceCollection.AddSingleton<BassPlayer>();
             serviceCollection.AddSingleton<IPlayer>(sp => sp.GetRequiredService<BassPlayer>());
+            serviceCollection.AddSingleton<IDisplayKeepAwakeService, UnsupportedDisplayKeepAwakeService>();
         }
 
         // ── 播放核心：状态中心 ──

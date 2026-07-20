@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using HyPlayer.Classes;
 using Kawazu;
-using Windows.System.Display;
 
 using HyPlayer.Services.Abstractions;
 using System.Timers;
@@ -31,7 +30,6 @@ public interface IUIStateService
     bool NavigatingBack { get; set; }
     int PlaybarSecondCounter { get; set; }
     bool PlaybarIsVisible { get; set; }
-    DisplayRequest DisplayRequest { get; }
     BrushManagement BrushManagement { get; }
     List<string> ErrorMessageList { get; }
     ObservableCollection<string> Logs { get; }

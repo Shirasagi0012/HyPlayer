@@ -42,6 +42,8 @@ public sealed partial class Settings : UserControl
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
     private readonly HttpClient _httpClient = Ioc.Default.GetRequiredService<HttpClient>();
+    private readonly IDisplayKeepAwakeService _displayKeepAwake =
+        Ioc.Default.GetRequiredService<IDisplayKeepAwakeService>();
 
     private bool isbyprogram;
     private int _elapse = 10;
@@ -51,6 +53,12 @@ public sealed partial class Settings : UserControl
         AvaloniaProperty.Register<Settings, bool>(nameof(IsAdvancedLyricColorSettingsShow));
 
     public Setting Setting => _setting;
+
+    public bool IsDisplayKeepAwakeSupported => _displayKeepAwake.IsSupported;
+
+    public string DisplayKeepAwakeDescription => _displayKeepAwake.IsSupported
+        ? string.Empty
+        : "当前平台暂不支持保持屏幕常亮";
 
     public bool IsAdvancedLyricColorSettingsShow
     {
@@ -430,11 +438,10 @@ public sealed partial class Settings : UserControl
 
     private void DisplayMaintain_OnIsCheckedChanged(object? sender, RoutedEventArgs e)
     {
-        var displayRequest = Ioc.Default.GetRequiredService<IUIStateService>().DisplayRequest;
-        if (sender is ToggleButton { IsChecked: true })
-            displayRequest.RequestActive();
-        else
-            displayRequest.RequestRelease();
+        if (!_displayKeepAwake.IsSupported)
+            return;
+
+        _displayKeepAwake.TrySetActive(sender is ToggleButton { IsChecked: true });
     }
 
     private async void BtnClearCache_Click(object? sender, RoutedEventArgs e)

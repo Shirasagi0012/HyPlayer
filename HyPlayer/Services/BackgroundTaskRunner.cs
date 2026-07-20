@@ -1,9 +1,7 @@
 using System;
 using System.Diagnostics;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using HyPlayer.Services.Abstractions;
-using Windows.Foundation;
 
 namespace HyPlayer.Services;
 
@@ -13,12 +11,6 @@ public sealed class BackgroundTaskRunner : IBackgroundTaskRunner
     public void Forget(Task task, string operationName)
     {
         _ = ObserveAsync(task, operationName);
-    }
-
-    public void Forget(IAsyncAction action, string operationName)
-    {
-        if (action == null) return;
-        Forget(action.AsTask(), operationName);
     }
 
     public void Forget(Func<Task> taskFactory, string operationName)

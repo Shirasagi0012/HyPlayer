@@ -56,6 +56,9 @@ public sealed partial class Settings : UserControl
 
     public bool IsDisplayKeepAwakeSupported => _displayKeepAwake.IsSupported;
 
+    public bool IsStoreUpdateSupported =>
+        Ioc.Default.GetRequiredService<IStoreUpdateService>().IsSupported;
+
     public string DisplayKeepAwakeDescription => _displayKeepAwake.IsSupported
         ? string.Empty
         : "当前平台暂不支持保持屏幕常亮";

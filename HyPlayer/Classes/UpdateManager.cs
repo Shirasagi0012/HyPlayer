@@ -9,7 +9,6 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
-using Windows.Services.Store;
 
 namespace HyPlayer.Classes;
 
@@ -29,19 +28,14 @@ public static class UpdateManager
 
     public static async Task<RemoteVersionResult> GetVersionFromStore()
     {
-        var storeContext = StoreContext.GetDefault();
-        var packageUpdates = await storeContext.GetAppAndOptionalStorePackageUpdatesAsync();
-        var update = packageUpdates[0];
+        var update = await Ioc.Default.GetRequiredService<IStoreUpdateService>().GetUpdateAsync();
         return new RemoteVersionResult
         {
             UpdateSource = UpdateSource.MicrosoftStore,
-            IsMandatory = update?.Mandatory ?? false,
-            Version = update == null
-                ? null
-                : new Version(update.Package.Id.Version.Major, update.Package.Id.Version.Minor,
-                    update.Package.Id.Version.Build, update.Package.Id.Version.Revision),
-            UpdateLog = update?.Package.Description,
-            DownloadLink = "ms-windows-store://pdp/?productid=9N5TD916686K",
+            IsMandatory = update.IsMandatory,
+            Version = update.Version,
+            UpdateLog = update.UpdateLog,
+            DownloadLink = update.DownloadLink,
         };
     }
 
@@ -147,7 +141,16 @@ public static class UpdateManager
     {
         return Task.Run(async () =>
         {
-            var remoteResult = await GetRemoteVersion((UpdateSource)Ioc.Default.GetRequiredService<Setting>().UpdateSource);
+            var updateSource = (UpdateSource)Ioc.Default.GetRequiredService<Setting>().UpdateSource;
+            if (updateSource == UpdateSource.MicrosoftStore &&
+                !Ioc.Default.GetRequiredService<IStoreUpdateService>().IsSupported)
+            {
+                Ioc.Default.GetRequiredService<INotificationService>()
+                    .ShowMessage("当前平台不支持 Microsoft Store 更新", "请在设置中选择其他更新来源");
+                return;
+            }
+
+            var remoteResult = await GetRemoteVersion(updateSource);
             var localVersion = typeof(UpdateManager).Assembly.GetName().Version ?? new Version();
             var title = "发现新版本";
             if (remoteResult.Version == null || remoteResult.Version <= localVersion)

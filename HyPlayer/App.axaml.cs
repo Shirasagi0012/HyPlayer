@@ -104,12 +104,14 @@ public sealed partial class App : Application
             serviceCollection.AddSingleton<AudioGraphPlayer>();
             serviceCollection.AddSingleton<IPlayer>(sp => sp.GetRequiredService<AudioGraphPlayer>());
             serviceCollection.AddSingleton<IDisplayKeepAwakeService, WindowsDisplayKeepAwakeService>();
+            serviceCollection.AddSingleton<IStoreUpdateService, WindowsStoreUpdateService>();
         }
         else
         {
             serviceCollection.AddSingleton<BassPlayer>();
             serviceCollection.AddSingleton<IPlayer>(sp => sp.GetRequiredService<BassPlayer>());
             serviceCollection.AddSingleton<IDisplayKeepAwakeService, UnsupportedDisplayKeepAwakeService>();
+            serviceCollection.AddSingleton<IStoreUpdateService, UnsupportedStoreUpdateService>();
         }
 
         // ── 播放核心：状态中心 ──

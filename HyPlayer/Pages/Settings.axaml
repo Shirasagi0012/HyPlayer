@@ -1276,7 +1276,9 @@
                                                     x:Name="UpdateSource"
                                                     HorizontalAlignment="Left"
                                                     SelectedIndex="{Binding #Page.Setting.UpdateSource, Mode=TwoWay, Converter={x:Static classes:HyPlayerConverters.UpdateSourceToInt}}">
-                                                    <ComboBoxItem Content="Microsoft Store" />
+                                                    <ComboBoxItem
+                                                        Content="Microsoft Store"
+                                                        IsEnabled="{Binding #Page.IsStoreUpdateSupported}" />
                                                     <ComboBoxItem Content="Release" />
                                                     <ComboBoxItem Content="Canary" IsEnabled="{Binding #Page.Setting.canaryChannelAvailability, Mode=OneWay}" />
                                                     <ComboBoxItem Content="GitHub" />

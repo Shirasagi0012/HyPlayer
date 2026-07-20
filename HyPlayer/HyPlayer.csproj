@@ -61,6 +61,7 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\HyPlayer.Playback.Abstractions\HyPlayer.Playback.Abstractions.csproj"/>
+        <ProjectReference Include="..\HyPlayer.Playback.Bass\HyPlayer.Playback.Bass.csproj"/>
         <ProjectReference Include="..\HyPlayer.Frieren\HyPlayer.Frieren.csproj"/>
         <ProjectReference Include="..\HyPlayer.NeteaseProvider\HyPlayer.NeteaseApi\HyPlayer.NeteaseApi.csproj"/>
         <ProjectReference Include="..\HyPlayer.UWP.Chopin\HyPlayer.UWP.Chopin.csproj"/>

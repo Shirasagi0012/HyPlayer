@@ -259,6 +259,8 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     private void OnPositionChanged(TimeSpan position)
     {
         _state.Position = position;
+        if (_player.PrimaryPlaybackSource is { } source && source.Duration > TimeSpan.Zero)
+            _state.Duration = source.Duration;
         _systemMediaSession.UpdateTimeline(position, _state.Duration);
         _lyricService.Tick(position);
         GetPlaylistService()?.OnPositionTick(position, _state.Duration);

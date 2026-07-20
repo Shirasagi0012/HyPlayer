@@ -16,6 +16,7 @@ using HyPlayer.Services.Playback.Messages;
 using HyPlayer.Services.Playback.Strategies;
 using HyPlayer.Services.Playback.Transitions;
 using HyPlayer.Services.Platforms.Windows;
+using HyPlayer.Playback.BassEngine;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using HyPlayer.ViewModels;
@@ -97,8 +98,16 @@ public sealed partial class App : Application
         serviceCollection.AddSingleton(client);
         serviceCollection.AddSingleton(new NeteaseCloudMusicApiHandler(client));
         serviceCollection.AddSingleton(setting);
-        serviceCollection.AddSingleton<AudioGraphPlayer>();
-        serviceCollection.AddSingleton<IPlayer>(sp => sp.GetRequiredService<AudioGraphPlayer>());
+        if (OperatingSystem.IsWindows())
+        {
+            serviceCollection.AddSingleton<AudioGraphPlayer>();
+            serviceCollection.AddSingleton<IPlayer>(sp => sp.GetRequiredService<AudioGraphPlayer>());
+        }
+        else
+        {
+            serviceCollection.AddSingleton<BassPlayer>();
+            serviceCollection.AddSingleton<IPlayer>(sp => sp.GetRequiredService<BassPlayer>());
+        }
 
         // ── 播放核心：状态中心 ──
         serviceCollection.AddSingleton<PlaybackStateService>();

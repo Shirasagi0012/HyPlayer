@@ -106,6 +106,7 @@ public sealed partial class App : Application
             serviceCollection.AddSingleton<IDisplayKeepAwakeService, WindowsDisplayKeepAwakeService>();
             serviceCollection.AddSingleton<IStoreUpdateService, WindowsStoreUpdateService>();
             serviceCollection.AddSingleton<IShareService, WindowsShareService>();
+            serviceCollection.AddSingleton<ISystemMediaSessionService, WindowsSystemMediaSessionService>();
         }
         else
         {
@@ -114,6 +115,7 @@ public sealed partial class App : Application
             serviceCollection.AddSingleton<IDisplayKeepAwakeService, UnsupportedDisplayKeepAwakeService>();
             serviceCollection.AddSingleton<IStoreUpdateService, UnsupportedStoreUpdateService>();
             serviceCollection.AddSingleton<IShareService, UnsupportedShareService>();
+            serviceCollection.AddSingleton<ISystemMediaSessionService, UnsupportedSystemMediaSessionService>();
         }
 
         // ── 播放核心：状态中心 ──
@@ -142,8 +144,6 @@ public sealed partial class App : Application
         serviceCollection.AddSingleton<IPlaylistService, PlaylistService>();
         serviceCollection.AddSingleton<ILyricService, LyricService>();
         serviceCollection.AddSingleton<IPlaybackNotificationService, PlaybackNotificationService>();
-        serviceCollection.AddSingleton<ISystemMediaSessionService, WindowsSystemMediaSessionService>();
-
         // ── 应用核心：认证 / 导航 / 通知 / UI 状态 ──
         serviceCollection.AddSingleton<IAuthService, AuthService>();
         serviceCollection.AddSingleton<INavigationService, NavigationService>();

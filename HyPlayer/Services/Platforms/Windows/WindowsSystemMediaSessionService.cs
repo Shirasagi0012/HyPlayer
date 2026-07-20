@@ -28,7 +28,7 @@ public sealed class WindowsSystemMediaSessionService : ISystemMediaSessionServic
     private InMemoryRandomAccessStream? thumbnailStream;
     private bool disposed;
 
-    public bool IsSupported => systemMediaControls is not null;
+    public bool IsSupported => true;
 
     public event Action<SystemMediaCommand>? CommandRequested;
 

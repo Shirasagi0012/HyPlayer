@@ -34,7 +34,8 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
     public async Task OnTrackChangedAsync(HyPlayItem item)
     {
         if (item == null) return;
-        _systemMediaSession.UpdateMetadata(item.Name, item.ArtistString, item.AlbumString);
+        if (_systemMediaSession.IsSupported)
+            _systemMediaSession.UpdateMetadata(item.Name, item.ArtistString, item.AlbumString);
         
         WeakReferenceMessenger.Default.Send(new TrackChangedMessage(item));
 
@@ -42,7 +43,7 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
         if (!_setting.noImage)
         {
             await RefreshCoverAsync(item);
-            if (_state.CoverBytes is { Length: > 0 } coverBytes)
+            if (_systemMediaSession.IsSupported && _state.CoverBytes is { Length: > 0 } coverBytes)
                 await _systemMediaSession.UpdateThumbnailAsync(coverBytes);
             WeakReferenceMessenger.Default.Send(new CoverChangedMessage(item));
         }

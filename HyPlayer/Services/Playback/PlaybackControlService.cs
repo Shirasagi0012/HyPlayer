@@ -112,9 +112,12 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
             });
         }
 
-        _systemMediaSession.Initialize();
-        _systemMediaSession.CommandRequested += OnSystemMediaCommandRequested;
-        _systemMediaSession.PlaybackPositionChangeRequested += OnSystemMediaPlaybackPositionChangeRequested;
+        if (_systemMediaSession.IsSupported)
+        {
+            _systemMediaSession.Initialize();
+            _systemMediaSession.CommandRequested += OnSystemMediaCommandRequested;
+            _systemMediaSession.PlaybackPositionChangeRequested += OnSystemMediaPlaybackPositionChangeRequested;
+        }
 
         _player.OnTrackReachesEnd += OnTrackReachesEnd;
         _player.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
@@ -261,7 +264,8 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         _state.Position = position;
         if (_player.PrimaryPlaybackSource is { } source && source.Duration > TimeSpan.Zero)
             _state.Duration = source.Duration;
-        _systemMediaSession.UpdateTimeline(position, _state.Duration);
+        if (_systemMediaSession.IsSupported)
+            _systemMediaSession.UpdateTimeline(position, _state.Duration);
         _lyricService.Tick(position);
         GetPlaylistService()?.OnPositionTick(position, _state.Duration);
         WeakReferenceMessenger.Default.Send(new PositionTickMessage(position));
@@ -273,8 +277,11 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     private void OnGlobalPlaybackStatusChanged(PlaybackStatus status)
     {
         var playing = status == PlaybackStatus.Playing;
-        _systemMediaSession.UpdatePlaybackState(
-            playing ? SystemMediaPlaybackState.Playing : SystemMediaPlaybackState.Paused);
+        if (_systemMediaSession.IsSupported)
+        {
+            _systemMediaSession.UpdatePlaybackState(
+                playing ? SystemMediaPlaybackState.Playing : SystemMediaPlaybackState.Paused);
+        }
         _taskRunner.Forget(_notification.InvokeOnUIThread(() =>
         {
             _state.IsPlaying = playing;
@@ -375,8 +382,11 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         _player.OnGlobalPlaybackStatusChanged -= OnGlobalPlaybackStatusChanged;
         _player.OnPositionChanged -= OnPositionChanged;
         _player.OnPrimaryPlaybackSourceChanged -= OnPrimaryPlaybackSourceChanged;
-        _systemMediaSession.CommandRequested -= OnSystemMediaCommandRequested;
-        _systemMediaSession.PlaybackPositionChangeRequested -= OnSystemMediaPlaybackPositionChangeRequested;
+        if (_systemMediaSession.IsSupported)
+        {
+            _systemMediaSession.CommandRequested -= OnSystemMediaCommandRequested;
+            _systemMediaSession.PlaybackPositionChangeRequested -= OnSystemMediaPlaybackPositionChangeRequested;
+        }
         _systemMediaSession.Dispose();
         _mediaSourceCts?.Cancel();
         _mediaSourceCts?.Dispose();

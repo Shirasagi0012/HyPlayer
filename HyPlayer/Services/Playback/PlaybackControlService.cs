@@ -100,7 +100,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     public async Task InitializeAsync()
     {
         if (_initialized) return;
-        _initialized = true;
 
         if (!_player.IsInitialized)
         {
@@ -125,6 +124,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         _player.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
 
         _state.Volume = _setting.Volume / 100d;
+        _initialized = true;
     }
 
     private void OnSystemMediaPlaybackPositionChangeRequested(TimeSpan position)

@@ -82,9 +82,14 @@ public sealed class BassPlayer : IPlayer, IDisposable
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
+            var nativeLibraryName = OperatingSystem.IsMacOS()
+                ? "libbass.dylib"
+                : OperatingSystem.IsWindows()
+                    ? "bass.dll"
+                    : "libbass.so";
             throw new InvalidOperationException(
-                "The native BASS library could not be loaded. Install the correct libbass.so " +
-                "for this Linux architecture in the application directory or native library search path.",
+                $"The native BASS library could not be loaded. Install the correct {nativeLibraryName} " +
+                "for this architecture in the application directory or native library search path.",
                 ex);
         }
 

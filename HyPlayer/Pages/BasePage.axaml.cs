@@ -95,7 +95,23 @@ public sealed partial class BasePage : UserControl
         _mainWindow.PointerPressed += OnWindowPointerPressed;
 
         if (!_player.IsInitialized)
-            _taskRunner.Forget(_playback.InitializeAsync(), "initialize desktop audio and media controls");
+            _taskRunner.Forget(InitializePlaybackAsync(), "initialize desktop audio and media controls");
+    }
+
+    private async Task InitializePlaybackAsync()
+    {
+        try
+        {
+            await _playback.InitializeAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _notification.ShowMessage("音频初始化失败", ex.Message);
+        }
     }
 
     private void OnUnloaded(object? sender, RoutedEventArgs e)

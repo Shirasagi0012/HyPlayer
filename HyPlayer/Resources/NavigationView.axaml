@@ -6,10 +6,7 @@
     <Thickness x:Key="NavigationViewContentGridBorderThickness">1,1,0,0</Thickness>
     <CornerRadius x:Key="NavigationViewContentGridCornerRadius">8</CornerRadius>
     <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="Transparent" />
-    <StaticResource x:Key="NavigationViewContentBackground"
-                    ResourceKey="LayerOnMicaBaseAltFillColorDefaultBrush" />
 
-    <!-- Use as FANavigationView.Theme when BasePage is migrated. -->
     <ControlTheme x:Key="LeftNavViewDefaultStyle"
                   BasedOn="{StaticResource {x:Type fa:FANavigationView}}"
                   TargetType="fa:FANavigationView">

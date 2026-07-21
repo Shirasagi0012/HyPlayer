@@ -3,6 +3,7 @@
     <!-- PORT-TODO(Stage 1): restore the UWP Backdrop Acrylic effect when the expanded-player visual is migrated. -->
     <SolidColorBrush x:Key="ExpandedPlayerMask" Color="#99AAAAAA" />
     <SolidColorBrush x:Key="FakeMicaBackgroundColor" Color="#F9F9F9FF" />
+    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#B3FFFFFF" />
     <SolidColorBrush x:Key="CardBorderBrush" Color="LightGray" Opacity="0.3" />
     <Color x:Key="CaptionButtonForegroundColor">#000000</Color>
     <Color x:Key="CaptionButtonHoverColor">#F0F0F0</Color>

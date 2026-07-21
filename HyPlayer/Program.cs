@@ -17,7 +17,18 @@ internal static class Program
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
-        .WithDeveloperTools()
-        .UsePlatformDetect();
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var builder = AppBuilder.Configure<App>()
+            .WithDeveloperTools()
+            .UsePlatformDetect();
+
+#if HYPLAYER_LINUX
+        // Keep X11 as the fallback for Linux sessions without Wayland.
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+            builder = builder.UseWayland();
+#endif
+
+        return builder;
+    }
 }

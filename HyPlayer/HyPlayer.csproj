@@ -2,26 +2,44 @@
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
         <TargetFrameworks>net10.0;net10.0-windows10.0.26100.0</TargetFrameworks>
-        <TargetPlatformMinVersion Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'">10.0.19041.0</TargetPlatformMinVersion>
-        <EnableWindowsTargeting Condition="' $(OS)' != 'Windows_NT' ">true</EnableWindowsTargeting>
         <Nullable>annotations</Nullable>
-        <Platforms>x64;arm64</Platforms>
-        <RuntimeIdentifiers Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'">win-x64;win-arm64</RuntimeIdentifiers>
         <DefaultLanguage>zh-CN</DefaultLanguage>
         <LangVersion>preview</LangVersion>
-        <SupportedOSPlatformVersion Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'">10.0.19041.0</SupportedOSPlatformVersion>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <PublishAot>true</PublishAot>
         <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
         <NoWarn>IL2026;IL3050</NoWarn>
+    </PropertyGroup>
 
-        <!-- The repository carries the Linux BASS runtime in ../../basslib.
-             A RID selects the matching native architecture; an unqualified
-             Linux build (for example, dotnet run) follows the current x64
-             development environment. -->
-        <BassNativeArchitecture Condition="'$(RuntimeIdentifier)' == 'linux-arm64' or '$(RuntimeIdentifier)' == 'linux-musl-arm64'">aarch64</BassNativeArchitecture>
-        <BassNativeArchitecture Condition="'$(RuntimeIdentifier)' == 'linux-arm' or '$(RuntimeIdentifier)' == 'linux-musl-arm'">armhf</BassNativeArchitecture>
-        <BassNativeArchitecture Condition="'$(RuntimeIdentifier)' == 'linux-x86'">x86</BassNativeArchitecture>
+    <!-- Windows-only target settings. -->
+    <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'">
+        <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+        <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+        <Platforms>x64;arm64</Platforms>
+        <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+        <EnableWindowsTargeting Condition="'$(OS)' != 'Windows_NT'">true</EnableWindowsTargeting>
+    </PropertyGroup>
+
+    <!-- Linux/macOS-independent target settings. The Linux RID list is kept
+         here so publish/restore can select architecture-specific assets. -->
+    <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+        <Platforms>x64;arm64</Platforms>
+        <RuntimeIdentifiers>linux-x64;linux-arm64;linux-arm;linux-x86</RuntimeIdentifiers>
+    </PropertyGroup>
+
+    <!-- RuntimeIdentifier is set by publish commands. For an unqualified
+         build/run, use the SDK host RID so Linux dotnet run also gets Linux
+         resources without requiring -r linux-x64. -->
+    <PropertyGroup>
+        <HyPlayerRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</HyPlayerRuntimeIdentifier>
+        <HyPlayerRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</HyPlayerRuntimeIdentifier>
+        <IsLinuxBuild Condition="$([System.String]::Copy('$(HyPlayerRuntimeIdentifier)').StartsWith('linux'))">true</IsLinuxBuild>
+        <IsLinuxTarget Condition="'$(TargetFramework)' == 'net10.0' and '$(IsLinuxBuild)' == 'true'">true</IsLinuxTarget>
+        <DefineConstants Condition="'$(IsLinuxTarget)' == 'true'">$(DefineConstants);HYPLAYER_LINUX</DefineConstants>
+
+        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-arm64' or '$(HyPlayerRuntimeIdentifier)' == 'linux-musl-arm64'">aarch64</BassNativeArchitecture>
+        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-arm' or '$(HyPlayerRuntimeIdentifier)' == 'linux-musl-arm'">armhf</BassNativeArchitecture>
+        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-x86'">x86</BassNativeArchitecture>
         <BassNativeArchitecture Condition="'$(BassNativeArchitecture)' == ''">x86_64</BassNativeArchitecture>
     </PropertyGroup>
     <ItemGroup>
@@ -31,10 +49,12 @@
         </Content>
     </ItemGroup>
 
-    <!-- Bundled Linux BASS runtime. BASS_FX and BASSmix are included for the
-         same architecture for future playback work, but are not loaded as
+    <!-- Linux-only Avalonia backend and native BASS runtime. BASS_FX and
+         BASSmix are included for future playback work, but are not loaded as
          format plugins (they are non-plugin add-ons). -->
-    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' and '$(OS)' == 'Unix'">
+    <ItemGroup Condition="'$(IsLinuxTarget)' == 'true'">
+        <PackageReference Include="Avalonia.Wayland" Version="12.1.0" />
+
         <None Include="..\..\basslib\basslib\libs\$(BassNativeArchitecture)\libbass.so" Link="libbass.so">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

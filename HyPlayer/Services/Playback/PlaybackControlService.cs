@@ -36,6 +36,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     private readonly IBackgroundTaskRunner _taskRunner;
     private readonly ISystemMediaSessionService _systemMediaSession;
     private readonly IServiceProvider _serviceProvider;
+    private readonly SemaphoreSlim _initializationLock = new(1, 1);
     private bool _resolvingPlaylistService;
     private IPlaylistService? _playlistService;
     private readonly SemaphoreSlim _seekerLock = new(1, 1);
@@ -99,32 +100,42 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     /// <inheritdoc />
     public async Task InitializeAsync()
     {
-        if (_initialized) return;
+        if (_initialized && _player.IsInitialized) return;
 
-        if (!_player.IsInitialized)
+        await _initializationLock.WaitAsync();
+        try
         {
-            await _player.InitializePlayer(new AudioPlayerSettings
+            if (_initialized && _player.IsInitialized) return;
+
+            if (!_player.IsInitialized)
             {
-                DefaultDeviceId = string.Empty,
-                OutputVolume = _setting.Volume / 100d,
-                AutoFallback = true
-            });
-        }
+                await _player.InitializePlayer(new AudioPlayerSettings
+                {
+                    DefaultDeviceId = string.Empty,
+                    OutputVolume = _setting.Volume / 100d,
+                    AutoFallback = true
+                });
+            }
 
-        if (_systemMediaSession.IsSupported)
+            if (_systemMediaSession.IsSupported)
+            {
+                _systemMediaSession.Initialize();
+                _systemMediaSession.CommandRequested += OnSystemMediaCommandRequested;
+                _systemMediaSession.PlaybackPositionChangeRequested += OnSystemMediaPlaybackPositionChangeRequested;
+            }
+
+            _player.OnTrackReachesEnd += OnTrackReachesEnd;
+            _player.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
+            _player.OnPositionChanged += OnPositionChanged;
+            _player.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
+
+            _state.Volume = _setting.Volume / 100d;
+            _initialized = true;
+        }
+        finally
         {
-            _systemMediaSession.Initialize();
-            _systemMediaSession.CommandRequested += OnSystemMediaCommandRequested;
-            _systemMediaSession.PlaybackPositionChangeRequested += OnSystemMediaPlaybackPositionChangeRequested;
+            _initializationLock.Release();
         }
-
-        _player.OnTrackReachesEnd += OnTrackReachesEnd;
-        _player.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
-        _player.OnPositionChanged += OnPositionChanged;
-        _player.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
-
-        _state.Volume = _setting.Volume / 100d;
-        _initialized = true;
     }
 
     private void OnSystemMediaPlaybackPositionChangeRequested(TimeSpan position)
@@ -159,19 +170,40 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     /// <inheritdoc />
     public void Play()
     {
-        _player.PlayAll();
-        if (_player.PrimaryPlaybackSource is { PlaybackStatus: not PlaybackStatus.Playing } source)
+        if (!_player.IsInitialized)
         {
-            _player.PlayPlaybackSource(source);
+            _notification.ShowMessage("音频尚未初始化", "请确认应用目录中存在与当前架构匹配的 BASS 原生库后重试。");
+            return;
         }
-        _state.IsPlaying = true;
+
+        try
+        {
+            _player.PlayAll();
+            if (_player.PrimaryPlaybackSource is { PlaybackStatus: not PlaybackStatus.Playing } source)
+                _player.PlayPlaybackSource(source);
+            _state.IsPlaying = true;
+        }
+        catch (Exception ex)
+        {
+            _notification.ShowMessage("播放失败", ex.Message);
+        }
     }
 
     /// <inheritdoc />
     public void Pause()
     {
-        _player.PauseAll();
-        _state.IsPlaying = false;
+        if (!_player.IsInitialized)
+            return;
+
+        try
+        {
+            _player.PauseAll();
+            _state.IsPlaying = false;
+        }
+        catch (Exception ex)
+        {
+            _notification.ShowMessage("暂停失败", ex.Message);
+        }
     }
 
     /// <inheritdoc />
@@ -209,6 +241,9 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     /// <inheritdoc />
     public async Task LoadAndPlayAsync(HyPlayItem item, bool setAsPrimary = true, bool autoPlay = true, bool removeCurrentSongs = true)
     {
+        if (!await EnsureInitializedForPlaybackAsync())
+            return;
+
         // 取消上一次加载
         _mediaSourceCts?.Cancel();
         _mediaSourceCts?.Dispose();
@@ -249,6 +284,29 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         catch (OperationCanceledException)
         {
             // 加载被取消，静默忽略
+        }
+        catch (Exception ex)
+        {
+            item.PlayItem?.Dispose();
+            item.PlayItem = null;
+            _notification.ShowMessage("播放失败", ex.Message);
+        }
+    }
+
+    private async Task<bool> EnsureInitializedForPlaybackAsync()
+    {
+        if (_player.IsInitialized)
+            return true;
+
+        try
+        {
+            await InitializeAsync();
+            return _player.IsInitialized;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _notification.ShowMessage("音频初始化失败", ex.Message);
+            return false;
         }
     }
 
@@ -393,6 +451,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         _lyricCts?.Cancel();
         _lyricCts?.Dispose();
         _seekerLock.Dispose();
+        _initializationLock.Dispose();
     }
 
     #endregion

@@ -164,8 +164,9 @@ public sealed partial class BasePage : UserControl
 
         if (args.Key == Key.MediaPlayPause)
             if (_playback.IsPlaying)
-                _player.PauseAll();
-            else if (!_playback.IsPlaying) _player.PlayAll();
+                _playback.Pause();
+            else if (!_playback.IsPlaying)
+                _playback.Play();
 
         if (args.Key == Key.Escape)
             if (Ioc.Default.GetRequiredService<IUIStateService>().IsExpanded)

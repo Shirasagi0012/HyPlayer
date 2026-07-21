@@ -16,8 +16,11 @@ namespace HyPlayer.Playback.BassEngine;
 /// </summary>
 public sealed class BassPlayer : IPlayer, IDisposable
 {
+    private sealed record EndSyncRegistration(int Handle, SyncProcedure Procedure);
+
     private readonly object syncRoot = new();
     private readonly HashSet<BassPlaybackSource> sources = [];
+    private readonly Dictionary<BassPlaybackSource, EndSyncRegistration> endSyncs = [];
     private readonly Timer positionTimer;
     private BassPlaybackSource? primaryPlaybackSource;
     private PlaybackStatus globalPlaybackStatus = PlaybackStatus.Closed;
@@ -129,11 +132,11 @@ public sealed class BassPlayer : IPlayer, IDisposable
         source.OutputVolume = Math.Clamp(options.Volume, 0d, 1d);
         ApplyVolume(source);
 
-        var syncHandle = Bass.ChannelSetSync(
-            source.Handle,
-            SyncFlags.End,
-            0,
-            (_, _, _, _) => HandleTrackEnded(source));
+        // Keep the managed delegate alive for as long as BASS can call it.
+        // This is required for AOT and for runtimes where ManagedBass cannot
+        // use its dynamic-code callback reference table.
+        SyncProcedure endProcedure = (_, _, _, _) => HandleTrackEnded(source);
+        var syncHandle = Bass.ChannelSetSync(source.Handle, SyncFlags.End, 0, endProcedure);
         if (syncHandle == 0)
         {
             source.ReleaseHandle();
@@ -144,6 +147,7 @@ public sealed class BassPlayer : IPlayer, IDisposable
         lock (syncRoot)
         {
             sources.Add(source);
+            endSyncs[source] = new EndSyncRegistration(syncHandle, endProcedure);
             if (primaryPlaybackSource is null || options.SetAsPrimarySource)
             {
                 primaryPlaybackSource = source;
@@ -187,6 +191,7 @@ public sealed class BassPlayer : IPlayer, IDisposable
                 primaryPlaybackSource = null;
                 primaryChanged = true;
             }
+            RemoveEndSync(source);
             source.ReleaseHandle();
         }
 
@@ -206,7 +211,10 @@ public sealed class BassPlayer : IPlayer, IDisposable
             primaryChanged = primaryPlaybackSource is not null;
             primaryPlaybackSource = null;
             foreach (var source in snapshot)
+            {
+                RemoveEndSync(source);
                 source.ReleaseHandle();
+            }
         }
 
         if (primaryChanged)
@@ -418,6 +426,14 @@ public sealed class BassPlayer : IPlayer, IDisposable
         playbackSource as BassPlaybackSource
         ?? throw new ArgumentException("Playback source was not created by BassPlayer.", nameof(playbackSource));
 
+    private void RemoveEndSync(BassPlaybackSource source)
+    {
+        if (!endSyncs.Remove(source, out var registration) || source.Handle == 0)
+            return;
+
+        Bass.ChannelRemoveSync(source.Handle, registration.Handle);
+    }
+
     private static int ParseDeviceId(string deviceId)
     {
         if (string.IsNullOrWhiteSpace(deviceId))
@@ -490,6 +506,9 @@ public sealed class BassPlayer : IPlayer, IDisposable
         {
             if (initialized)
             {
+                foreach (var source in sources)
+                    RemoveEndSync(source);
+                endSyncs.Clear();
                 Bass.Free();
                 foreach (var source in sources)
                     source.InvalidateHandle();

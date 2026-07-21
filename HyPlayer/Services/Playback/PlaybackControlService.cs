@@ -225,9 +225,15 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
             if (_player.PrimaryPlaybackSource is not { } source)
                 return;
 
-            _player.SeekPlaybackSource(target, source);
+            var clampedTarget = target < TimeSpan.Zero ? TimeSpan.Zero : target;
+            if (source.Duration > TimeSpan.Zero && clampedTarget > source.Duration)
+                clampedTarget = source.Duration;
 
-            WeakReferenceMessenger.Default.Send(new SeekRequestedMessage(target));
+            _player.SeekPlaybackSource(clampedTarget, source);
+            _state.Position = clampedTarget;
+
+            WeakReferenceMessenger.Default.Send(new SeekRequestedMessage(clampedTarget));
+            WeakReferenceMessenger.Default.Send(new PositionTickMessage(clampedTarget));
 
             // 与原始实现一致，等待 seek 稳定
             await Task.Delay(500);

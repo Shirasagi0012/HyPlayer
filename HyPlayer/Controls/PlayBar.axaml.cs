@@ -618,12 +618,19 @@ public sealed partial class PlayBar : UserControl
         }
     }
 
-    private void SliderProgress_PointerReleased(object? sender, PointerReleasedEventArgs e)
+    private async void SliderProgress_PointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         var value = TimeSpan.FromMilliseconds(SliderProgress.Value);
         if (Math.Abs((value - StartingTimeSpan).TotalMilliseconds) > 250d)
         {
-            ViewModel.SeekCommand.Execute(value);
+            try
+            {
+                await _control.SeekAsync(value);
+            }
+            catch (Exception ex)
+            {
+                _notification.ShowMessage("跳转失败", ex.Message);
+            }
         }
 
         _isSliding = false;
@@ -631,7 +638,10 @@ public sealed partial class PlayBar : UserControl
 
     private void SliderProgress_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        StartingTimeSpan = TimeSpan.FromMilliseconds(SliderProgress.Value);
+        // The Slider may already have applied a track click by the time this
+        // bubbling handler runs. Use the authoritative playback position as
+        // the start value so a click is not mistaken for a zero-distance seek.
+        StartingTimeSpan = ViewModel.Position;
         _isSliding = true;
     }
 

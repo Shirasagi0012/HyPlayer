@@ -457,7 +457,7 @@
                             PointerReleased="SliderProgress_PointerReleased"
                             PointerPressed="SliderProgress_PointerPressed"
                             Maximum="{Binding ViewModel.DurationMilliseconds}"
-                            Value="{Binding ViewModel.ProgressMilliseconds, Mode=OneWay}">
+                            Value="{Binding ViewModel.ProgressMilliseconds}">
 
                         </Slider>
                     </ThemeVariantScope>

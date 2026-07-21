@@ -9,6 +9,12 @@ output directory or another native-library search path before starting
 HyPlayer. A missing or incompatible native library is reported as an explicit
 playback initialization error.
 
+FLAC decoding is provided by the separate BASS FLAC add-on. Install the
+architecture-appropriate `libbassflac.so` (for example, the `libbassflac`
+package on Arch Linux) in a system library path or beside `libbass.so`.
+`BassPlayer` loads the add-on automatically when it is available; MP3 playback
+does not depend on it.
+
 The Stage 2 backend currently implements speed changes through the base BASS
 frequency attribute, which changes pitch. Pitch-preserving tempo control needs
 the separately distributed BASS_FX native add-on and remains a Stage 3 item.

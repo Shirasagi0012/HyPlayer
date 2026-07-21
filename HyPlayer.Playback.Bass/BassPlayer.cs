@@ -79,6 +79,11 @@ public sealed class BassPlayer : IPlayer, IDisposable
         {
             if (!Bass.Init(device))
                 throw new BassPlaybackException("initialize output device", Bass.LastError);
+
+            // BASS keeps optional decoders out of the core library. Loading the
+            // FLAC add-on here lets the normal CreateStream path handle both
+            // local FLAC files and FLAC URLs when libbassflac is installed.
+            Bass.PluginLoad("bassflac");
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {

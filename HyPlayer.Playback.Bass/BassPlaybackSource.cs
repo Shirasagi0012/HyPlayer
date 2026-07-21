@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
@@ -57,7 +58,16 @@ public sealed class BassPlaybackSource : IPlaybackSource
         };
 
         if (Handle == 0)
+        {
+            if (Bass.LastError == Errors.FileFormat && IsFlacSource())
+            {
+                throw new InvalidOperationException(
+                    "BASS 无法解码 FLAC 音频。请安装与当前架构匹配的 bassflac 插件 " +
+                    "（Linux 通常为 libbassflac.so），或将其放入应用程序目录。");
+            }
+
             throw new BassPlaybackException("create stream", Bass.LastError);
+        }
 
         if (Bass.ChannelGetInfo(Handle, out var info))
             BaseFrequency = info.Frequency;
@@ -65,6 +75,18 @@ public sealed class BassPlaybackSource : IPlaybackSource
         RefreshDuration();
 
         return Task.CompletedTask;
+    }
+
+    private bool IsFlacSource()
+    {
+        var path = MediaSource.Kind switch
+        {
+            PlaybackMediaSourceKind.File => MediaSource.FilePath,
+            PlaybackMediaSourceKind.Uri => MediaSource.Uri?.AbsolutePath,
+            _ => null
+        };
+
+        return string.Equals(Path.GetExtension(path), ".flac", StringComparison.OrdinalIgnoreCase);
     }
 
     internal void RefreshDuration()

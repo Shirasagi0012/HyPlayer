@@ -14,12 +14,51 @@
         <PublishAot>true</PublishAot>
         <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
         <NoWarn>IL2026;IL3050</NoWarn>
+
+        <!-- The repository carries the Linux BASS runtime in ../../basslib.
+             A RID selects the matching native architecture; an unqualified
+             Linux build (for example, dotnet run) follows the current x64
+             development environment. -->
+        <BassNativeArchitecture Condition="'$(RuntimeIdentifier)' == 'linux-arm64' or '$(RuntimeIdentifier)' == 'linux-musl-arm64'">aarch64</BassNativeArchitecture>
+        <BassNativeArchitecture Condition="'$(RuntimeIdentifier)' == 'linux-arm' or '$(RuntimeIdentifier)' == 'linux-musl-arm'">armhf</BassNativeArchitecture>
+        <BassNativeArchitecture Condition="'$(RuntimeIdentifier)' == 'linux-x86'">x86</BassNativeArchitecture>
+        <BassNativeArchitecture Condition="'$(BassNativeArchitecture)' == ''">x86_64</BassNativeArchitecture>
     </PropertyGroup>
     <ItemGroup>
         <AvaloniaResource Include="Assets\**"/>
         <Content Include="Shaders\BackgroundShader.bin">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </Content>
+    </ItemGroup>
+
+    <!-- Bundled Linux BASS runtime. BASS_FX and BASSmix are included for the
+         same architecture for future playback work, but are not loaded as
+         format plugins (they are non-plugin add-ons). -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0' and '$(OS)' == 'Unix'">
+        <None Include="..\..\basslib\basslib\libs\$(BassNativeArchitecture)\libbass.so" Link="libbass.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bassflac\libs\$(BassNativeArchitecture)\libbassflac.so" Link="libbassflac.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bass_aac\libs\$(BassNativeArchitecture)\libbass_aac.so" Link="libbass_aac.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bassape\libs\$(BassNativeArchitecture)\libbassape.so" Link="libbassape.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bass_fx\libs\$(BassNativeArchitecture)\libbass_fx.so" Link="libbass_fx.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bassmix\libs\$(BassNativeArchitecture)\libbassmix.so" Link="libbassmix.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
     </ItemGroup>
     <ItemGroup>
         <PackageReference Include="ALRC.Abstraction">

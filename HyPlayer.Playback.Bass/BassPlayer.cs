@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -80,10 +81,10 @@ public sealed class BassPlayer : IPlayer, IDisposable
             if (!Bass.Init(device))
                 throw new BassPlaybackException("initialize output device", Bass.LastError);
 
-            // BASS keeps optional decoders out of the core library. Loading the
-            // FLAC add-on here lets the normal CreateStream path handle both
-            // local FLAC files and FLAC URLs when libbassflac is installed.
-            Bass.PluginLoad("bassflac");
+            // BASS keeps optional decoders out of the core library. Prefer
+            // files shipped beside the application so a launch directory or a
+            // system package is not required for FLAC/AAC/APE playback.
+            LoadOptionalPlugins();
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
@@ -424,6 +425,42 @@ public sealed class BassPlayer : IPlayer, IDisposable
         if (int.TryParse(deviceId, out var device))
             return device;
         throw new ArgumentException("A BASS device ID must be an integer.", nameof(deviceId));
+    }
+
+    private static void LoadOptionalPlugins()
+    {
+        // bass_fx and bassmix are non-plugin add-ons and must not be passed to
+        // BASS_PluginLoad. They are distributed with the app for later use by
+        // the playback engine, while these three libraries extend CreateStream.
+        var plugins = new[]
+        {
+            (Name: "bassflac", FileName: "libbassflac.so"),
+            (Name: "bass_aac", FileName: "libbass_aac.so"),
+            (Name: "bassape", FileName: "libbassape.so")
+        };
+
+        foreach (var plugin in plugins)
+        {
+            var bundledPath = Path.Combine(AppContext.BaseDirectory, GetNativePluginFileName(plugin));
+            if (File.Exists(bundledPath))
+            {
+                if (Bass.PluginLoad(bundledPath) != 0)
+                    continue;
+            }
+
+            // Preserve the existing system/search-path fallback for Windows
+            // and installations that provide their own BASS add-ons.
+            Bass.PluginLoad(plugin.Name);
+        }
+    }
+
+    private static string GetNativePluginFileName((string Name, string FileName) plugin)
+    {
+        if (OperatingSystem.IsWindows())
+            return plugin.Name + ".dll";
+        if (OperatingSystem.IsMacOS())
+            return plugin.FileName.Replace(".so", ".dylib", StringComparison.Ordinal);
+        return plugin.FileName;
     }
 
     private void SetGlobalPlaybackStatus(PlaybackStatus status)

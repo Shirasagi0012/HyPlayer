@@ -15,4 +15,18 @@
         <Setter Property="IsPaneToggleButtonVisible" Value="False" />
         <Setter Property="OpenPaneLength" Value="256" />
     </ControlTheme>
+
+    <!-- Title bar pane toggle button (hamburger) — WinUI-aligned 40×36 with pointerover/pressed/disabled states -->
+    <ControlTheme x:Key="TitleBarPaneButtonStyle"
+                  TargetType="Button"
+                  BasedOn="{StaticResource PaneToggleButtonStyle}">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </ControlTheme>
+
+    <!-- Title bar back button — WinUI-aligned 40×36 with pointerover/pressed/disabled states -->
+    <ControlTheme x:Key="TitleBarBackButtonStyle"
+                  TargetType="Button"
+                  BasedOn="{StaticResource NavigationBackButtonNormalStyle}">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </ControlTheme>
 </ResourceDictionary>

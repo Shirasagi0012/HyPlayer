@@ -20,26 +20,18 @@
             <Button
                 x:Name="PaneButton"
                 Grid.Column="0"
-                Width="48"
-                Height="48"
-                Padding="0"
                 Click="OnPaneButtonClick"
                 ToolTip.Tip="导航"
-                WindowDecorationProperties.ElementRole="User">
-                <ui:FAFontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE700;" />
-            </Button>
+                Theme="{StaticResource TitleBarPaneButtonStyle}"
+                WindowDecorationProperties.ElementRole="User" />
             <Button
                 x:Name="BackButton"
                 Grid.Column="1"
-                Width="48"
-                Height="48"
-                Padding="0"
                 Click="OnBackButtonClick"
                 IsVisible="False"
                 ToolTip.Tip="返回"
-                WindowDecorationProperties.ElementRole="User">
-                <ui:FAFontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72B;" />
-            </Button>
+                Theme="{StaticResource TitleBarBackButtonStyle}"
+                WindowDecorationProperties.ElementRole="User" />
             <StackPanel
                 Grid.Column="2"
                 Margin="12,0,24,0"

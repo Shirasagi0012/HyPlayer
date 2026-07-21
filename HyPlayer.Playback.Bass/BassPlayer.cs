@@ -360,7 +360,9 @@ public sealed class BassPlayer : IPlayer, IDisposable
             if (!initialized || disposed || globalPlaybackStatus != PlaybackStatus.Playing)
                 return;
             source = primaryPlaybackSource;
-            if (source?.Handle is not > 0)
+            // BASS handles are opaque 32-bit values and may appear negative when
+            // represented by a signed int. Only zero denotes an invalid handle.
+            if (source is null || source.Handle == 0)
                 return;
 
             source.RefreshDuration();

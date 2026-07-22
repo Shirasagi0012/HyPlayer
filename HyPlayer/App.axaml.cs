@@ -51,15 +51,25 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            var mainPage = new MainPage();
             var mainWindow = new MainWindow
             {
-                MainContent = new MainPage()
+                MainContent = mainPage
             };
             desktop.MainWindow = mainWindow;
             desktop.Exit += OnDesktopExit;
+            mainWindow.Opened += (_, _) => HandleStartupShortcut(mainPage, desktop.Args);
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static void HandleStartupShortcut(MainPage mainPage, string[]? args)
+    {
+        var shortcut = args?.FirstOrDefault(argument => argument is
+            "search" or "account" or "likedsongs" or "local");
+        if (shortcut is not null)
+            mainPage.HandleActivationParameter(shortcut);
     }
 
     private static void InitializeServices()
@@ -192,7 +202,6 @@ public sealed partial class App : Application
         await HistoryManagement.SetcurPlayingListHistory([.. neteaseItems.Select(t => t.Id)], currentIndex);
     }
 
-    // PORT-TODO(Stage 1): Reintroduce file, protocol, toast and jump-list activation
-    // through the Avalonia Windows desktop host. These paths currently depend on the
-    // UWP application lifecycle and package identity retained by HyPlayer.Package.
+    // PORT-TODO(Stage 2): Restore Windows toast and jump-list activation through the
+    // unpackaged Avalonia desktop host when Windows validation resumes.
 }

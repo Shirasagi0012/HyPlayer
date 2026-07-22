@@ -54,6 +54,15 @@
          format plugins (they are non-plugin add-ons). -->
     <ItemGroup Condition="'$(IsLinuxTarget)' == 'true'">
         <PackageReference Include="Avalonia.Wayland" Version="12.1.0" />
+        <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.2" />
+        <PackageReference Include="Tmds.DBus.Generator" Version="0.94.2" PrivateAssets="all" />
+
+        <AdditionalFiles Include="Services\Platforms\Linux\DBus\org.mpris.MediaPlayer2.xml"
+                         Namespace="HyPlayer.Services.Platforms.Linux.DBus"
+                         DBusGeneratorMode="Handler" />
+        <AdditionalFiles Include="Services\Platforms\Linux\DBus\org.mpris.MediaPlayer2.Player.xml"
+                         Namespace="HyPlayer.Services.Platforms.Linux.DBus"
+                         DBusGeneratorMode="Handler" />
 
         <None Include="..\..\basslib\basslib\libs\$(BassNativeArchitecture)\libbass.so" Link="libbass.so">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

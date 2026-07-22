@@ -10,6 +10,7 @@ internal static partial class PlatformServiceRegistration
     static partial void AddPlatformOverrides(IServiceCollection services)
     {
         services.AddSingleton<ISystemMediaSessionService, LinuxMprisMediaSessionService>();
+        services.AddSingleton<ISystemNotificationService, LinuxSystemNotificationService>();
     }
 }
 #endif

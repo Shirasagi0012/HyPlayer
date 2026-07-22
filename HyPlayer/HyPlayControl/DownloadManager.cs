@@ -100,6 +100,13 @@ internal sealed partial class DownloadObject(NCSong song) : INotifyPropertyChang
                 await WriteInfoToFile().ConfigureAwait(false);
             DownloadManager.WritingTasks.RemoveAll(t => t.IsCompleted);
             Status = DownloadStatus.Finished;
+            var systemNotification = Ioc.Default.GetRequiredService<ISystemNotificationService>();
+            if (systemNotification.IsSupported)
+            {
+                await systemNotification.ShowAsync(
+                    "下载完成",
+                    $"歌曲 {NcSong.SongName} 已保存").ConfigureAwait(false);
+            }
         }));
         _ = Ioc.Default.GetRequiredService<INotificationService>().InvokeOnUIThread(() => Message = "下载完成");
     }

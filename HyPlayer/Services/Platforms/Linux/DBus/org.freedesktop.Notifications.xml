@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<node>
+  <interface name="org.freedesktop.Notifications">
+    <method name="Notify">
+      <arg direction="in" type="s" name="AppName" />
+      <arg direction="in" type="u" name="ReplacesId" />
+      <arg direction="in" type="s" name="AppIcon" />
+      <arg direction="in" type="s" name="Summary" />
+      <arg direction="in" type="s" name="Body" />
+      <arg direction="in" type="as" name="Actions" />
+      <arg direction="in" type="a{sv}" name="Hints" />
+      <arg direction="in" type="i" name="ExpireTimeout" />
+      <arg direction="out" type="u" name="Id" />
+    </method>
+  </interface>
+</node>

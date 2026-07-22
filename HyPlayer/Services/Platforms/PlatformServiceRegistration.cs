@@ -15,6 +15,7 @@ internal static partial class PlatformServiceRegistration
         services.AddSingleton<IStoreUpdateService, UnsupportedStoreUpdateService>();
         services.AddSingleton<IShareService, UnsupportedShareService>();
         services.AddSingleton<ISystemMediaSessionService, UnsupportedSystemMediaSessionService>();
+        services.AddSingleton<ISystemNotificationService, UnsupportedSystemNotificationService>();
 
         AddPlatformOverrides(services);
     }

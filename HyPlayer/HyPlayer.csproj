@@ -63,6 +63,9 @@
         <AdditionalFiles Include="Services\Platforms\Linux\DBus\org.mpris.MediaPlayer2.Player.xml"
                          Namespace="HyPlayer.Services.Platforms.Linux.DBus"
                          DBusGeneratorMode="Handler" />
+        <AdditionalFiles Include="Services\Platforms\Linux\DBus\org.freedesktop.Notifications.xml"
+                         Namespace="HyPlayer.Services.Platforms.Linux.DBus"
+                         DBusGeneratorMode="Proxy" />
 
         <None Include="..\..\basslib\basslib\libs\$(BassNativeArchitecture)\libbass.so" Link="libbass.so">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

@@ -35,6 +35,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     private readonly IPlaybackNotificationService _playbackNotification;
     private readonly IBackgroundTaskRunner _taskRunner;
     private readonly ISystemMediaSessionService _systemMediaSession;
+    private readonly ISystemNotificationService _systemNotification;
     private readonly IServiceProvider _serviceProvider;
     private readonly SemaphoreSlim _initializationLock = new(1, 1);
     private bool _resolvingPlaylistService;
@@ -62,6 +63,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         IPlaybackNotificationService playbackNotification,
         IBackgroundTaskRunner taskRunner,
         ISystemMediaSessionService systemMediaSession,
+        ISystemNotificationService systemNotification,
         IServiceProvider serviceProvider)
     {
         _player = player ?? throw new ArgumentNullException(nameof(player));
@@ -73,6 +75,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         _playbackNotification = playbackNotification ?? throw new ArgumentNullException(nameof(playbackNotification));
         _taskRunner = taskRunner ?? throw new ArgumentNullException(nameof(taskRunner));
         _systemMediaSession = systemMediaSession ?? throw new ArgumentNullException(nameof(systemMediaSession));
+        _systemNotification = systemNotification ?? throw new ArgumentNullException(nameof(systemNotification));
         _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
     }
 
@@ -172,7 +175,9 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
     {
         if (!_player.IsInitialized)
         {
-            _notification.ShowMessage("音频尚未初始化", "请确认应用目录中存在与当前架构匹配的 BASS 原生库后重试。");
+            ReportPlaybackFailure(
+                "音频尚未初始化",
+                "请确认应用目录中存在与当前架构匹配的 BASS 原生库后重试。");
             return;
         }
 
@@ -185,7 +190,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         }
         catch (Exception ex)
         {
-            _notification.ShowMessage("播放失败", ex.Message);
+            ReportPlaybackFailure("播放失败", ex.Message);
         }
     }
 
@@ -202,7 +207,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         }
         catch (Exception ex)
         {
-            _notification.ShowMessage("暂停失败", ex.Message);
+            ReportPlaybackFailure("暂停失败", ex.Message);
         }
     }
 
@@ -289,7 +294,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         {
             item.PlayItem?.Dispose();
             item.PlayItem = null;
-            _notification.ShowMessage("播放失败", ex.Message);
+            ReportPlaybackFailure("播放失败", ex.Message);
         }
     }
 
@@ -305,8 +310,19 @@ public sealed partial class PlaybackControlService : IPlaybackControlService, ID
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _notification.ShowMessage("音频初始化失败", ex.Message);
+            ReportPlaybackFailure("音频初始化失败", ex.Message);
             return false;
+        }
+    }
+
+    private void ReportPlaybackFailure(string title, string message)
+    {
+        _notification.ShowMessage(title, message);
+        if (_systemNotification.IsSupported)
+        {
+            _taskRunner.Forget(
+                _systemNotification.ShowAsync(title, message, SystemNotificationUrgency.Critical),
+                "show playback failure system notification");
         }
     }
 

@@ -454,10 +454,7 @@
                             x:Name="SliderProgress"
                             Margin="-5,0,-5,0"
                             Foreground="{Binding BrushManagement.AccentBrush}"
-                            PointerReleased="SliderProgress_PointerReleased"
-                            PointerPressed="SliderProgress_PointerPressed"
-                            Maximum="{Binding ViewModel.DurationMilliseconds}"
-                            Value="{Binding ViewModel.ProgressMilliseconds}">
+                            Maximum="{Binding ViewModel.DurationMilliseconds}">
 
                         </Slider>
                     </ThemeVariantScope>

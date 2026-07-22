@@ -61,6 +61,8 @@ public sealed partial class PlayBar : UserControl
     private SolidColorBrush BackgroundElayBrush = new(Colors.Transparent);
     private bool _isSliding = false;
     private TimeSpan StartingTimeSpan = TimeSpan.Zero;
+    private TimeSpan? _pendingSeekPosition;
+    private const double SeekConfirmationToleranceMilliseconds = 1000d;
     public ObservableCollection<HyPlayItem> PlayItems => ViewModel.PlaylistItems;
     private Bitmap? _albumCover;
 
@@ -69,6 +71,21 @@ public sealed partial class PlayBar : UserControl
         _uiState.BarPlayBar = this;
         InitializeComponent();
         DataContext = this;
+        SliderProgress.AddHandler(
+            PointerPressedEvent,
+            SliderProgress_PointerPressed,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        SliderProgress.AddHandler(
+            PointerReleasedEvent,
+            SliderProgress_PointerReleased,
+            RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+        SliderProgress.AddHandler(
+            PointerCaptureLostEvent,
+            SliderProgress_PointerCaptureLost,
+            RoutingStrategies.Tunnel | RoutingStrategies.Bubble,
+            handledEventsToo: true);
         _player.OnGlobalPlaybackStatusChanged += Player_OnGlobalPlaybackStatusChanged;
         SizeChanged += PlayBar_SizeChanged;
     }
@@ -108,9 +125,11 @@ public sealed partial class PlayBar : UserControl
         {
             try
             {
+                if (!_isSliding && ShouldApplyPlaybackPosition(ts))
+                    SliderProgress.Value = ts.TotalMilliseconds;
                 if (ViewModel.NowPlayingItem?.PlayItem == null) return;
                 var _lyricIsOnShowTimespan = ts;
-                // Text/progress values are provided by PlayBarViewModel x:Bind.
+                // Text values are provided by PlayBarViewModel bindings.
             }
             catch
             {
@@ -155,8 +174,10 @@ public sealed partial class PlayBar : UserControl
                 _isSliding = false;
             }
 
+            _pendingSeekPosition = null;
+
             SliderProgress.Minimum = 0;
-            // Maximum/value/current time are provided by PlayBarViewModel x:Bind.
+            // Maximum and text values are provided by PlayBarViewModel bindings.
 
         });
         var isLiked = _auth.LikedSongs.Contains(mpi.Id);
@@ -499,6 +520,7 @@ public sealed partial class PlayBar : UserControl
         ViewModel.SetVolumeCommand.Execute((double)_setting.Volume);
         SliderAudioRate.Value = (double)_setting.Volume;
         ViewModel.SyncFromState();
+        SliderProgress.Value = ViewModel.ProgressMilliseconds;
         RefreshPlayModeDisplay();
 
         // --- Messenger-based event subscriptions ---
@@ -620,19 +642,52 @@ public sealed partial class PlayBar : UserControl
 
     private void SliderProgress_PointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (!_isSliding || e.InitialPressMouseButton != MouseButton.Left)
+            return;
+
         var value = TimeSpan.FromMilliseconds(SliderProgress.Value);
+        _isSliding = false;
         if (Math.Abs((value - StartingTimeSpan).TotalMilliseconds) > 250d)
         {
+            _pendingSeekPosition = value;
             ViewModel.SeekCommand.Execute(value);
         }
-
-        _isSliding = false;
+        else
+        {
+            _pendingSeekPosition = null;
+            SliderProgress.Value = ViewModel.ProgressMilliseconds;
+        }
     }
 
     private void SliderProgress_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        if (!e.GetCurrentPoint(SliderProgress).Properties.IsLeftButtonPressed)
+            return;
+
         StartingTimeSpan = TimeSpan.FromMilliseconds(SliderProgress.Value);
         _isSliding = true;
+    }
+
+    private void SliderProgress_PointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (!_isSliding)
+            return;
+
+        _isSliding = false;
+        _pendingSeekPosition = null;
+        SliderProgress.Value = ViewModel.ProgressMilliseconds;
+    }
+
+    private bool ShouldApplyPlaybackPosition(TimeSpan position)
+    {
+        if (_pendingSeekPosition is not { } pendingPosition)
+            return true;
+
+        if (Math.Abs((position - pendingPosition).TotalMilliseconds) > SeekConfirmationToleranceMilliseconds)
+            return false;
+
+        _pendingSeekPosition = null;
+        return true;
     }
 
     private async void CopySongDetailFlyoutItem_Click(object sender, RoutedEventArgs e)

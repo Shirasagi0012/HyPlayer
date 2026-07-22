@@ -21,6 +21,7 @@ using Kawazu;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Toolkit.Uwp.UI;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -58,18 +59,74 @@ public sealed partial class App : Application
             };
             desktop.MainWindow = mainWindow;
             desktop.Exit += OnDesktopExit;
-            mainWindow.Opened += (_, _) => HandleStartupShortcut(mainPage, desktop.Args);
+            mainWindow.Opened += (_, _) => Ioc.Default.GetRequiredService<IBackgroundTaskRunner>()
+                .Forget(
+                    HandleStartupArgumentsAsync(mainPage, desktop.Args),
+                    "handle desktop startup arguments");
         }
 
         base.OnFrameworkInitializationCompleted();
     }
 
-    private static void HandleStartupShortcut(MainPage mainPage, string[]? args)
+    private static async Task HandleStartupArgumentsAsync(MainPage mainPage, string[]? args)
     {
         var shortcut = args?.FirstOrDefault(argument => argument is
             "search" or "account" or "likedsongs" or "local");
         if (shortcut is not null)
             mainPage.HandleActivationParameter(shortcut);
+
+        var filePaths = args?
+            .Select(TryResolveActivationFilePath)
+            .Where(path => path is not null)
+            .Cast<string>()
+            .ToArray() ?? [];
+        if (filePaths.Length == 0)
+            return;
+
+        var importer = Ioc.Default.GetRequiredService<ILocalFileImportService>();
+        var notification = Ioc.Default.GetRequiredService<INotificationService>();
+        var items = new List<HyPlayItem>(filePaths.Length);
+        foreach (var filePath in filePaths)
+        {
+            try
+            {
+                items.Add(await importer.LoadLocalFileAsync(filePath));
+            }
+            catch (Exception ex)
+            {
+                notification.ShowMessage($"加载文件 {Path.GetFileName(filePath)} 失败", ex.Message);
+            }
+        }
+
+        if (items.Count == 0)
+            return;
+
+        var playlist = Ioc.Default.GetRequiredService<IPlaylistService>();
+        playlist.Clear();
+        playlist.PlaySourceId = "local";
+        playlist.AppendItems(items);
+        playlist.NotifyAppendDone();
+        Ioc.Default.GetRequiredService<IUIStateService>().IsExpanded = true;
+        await playlist.MoveToAsync(items[0]);
+    }
+
+    private static string? TryResolveActivationFilePath(string argument)
+    {
+        if (string.IsNullOrWhiteSpace(argument) || argument is
+            "search" or "account" or "likedsongs" or "local")
+            return null;
+
+        try
+        {
+            var path = Uri.TryCreate(argument, UriKind.Absolute, out var uri) && uri.IsFile
+                ? uri.LocalPath
+                : Path.GetFullPath(argument);
+            return File.Exists(path) ? path : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or UriFormatException)
+        {
+            return null;
+        }
     }
 
     private static void InitializeServices()

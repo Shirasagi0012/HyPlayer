@@ -10,6 +10,8 @@ namespace HyPlayer.Controls;
 
 public sealed partial class ArtistSelectDialog : FAContentDialog
 {
+    protected override System.Type StyleKeyOverride => typeof(FAContentDialog);
+
     public IReadOnlyList<NCArtist> Artists { get; }
 
     public ArtistSelectDialog() : this([])

@@ -10,6 +10,8 @@ namespace HyPlayer.Controls;
 
 public sealed partial class CreateSonglistDialog : FAContentDialog
 {
+    protected override System.Type StyleKeyOverride => typeof(FAContentDialog);
+
     public CreateSonglistDialog()
     {
         InitializeComponent();

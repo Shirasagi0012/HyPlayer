@@ -12,6 +12,8 @@ namespace HyPlayer.Controls;
 
 public sealed partial class SongListSelect : FAContentDialog
 {
+    protected override System.Type StyleKeyOverride => typeof(FAContentDialog);
+
     private readonly string _songId;
 
     public IReadOnlyList<NCPlayList> Playlists { get; }

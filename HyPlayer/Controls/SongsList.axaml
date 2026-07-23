@@ -186,7 +186,8 @@
                             IsVisible="{Binding #SongListRoot.ItemBackgroundAcrylicBlur}"
                             RadiusX="10"
                             RadiusY="10" />
-                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal"
+                                    ClipToBounds="True" >
                             <frieren:ImageEx
                                 x:Name="ImageRect"
                                 Width="50"
@@ -216,13 +217,15 @@
                                         x:Name="TextBlockSongname"
                                         FontSize="19"
                                         FontWeight="Bold"
-                                        Text="{Binding SongName}" />
+                                        Text="{Binding SongName}"
+                                        TextTrimming="CharacterEllipsis" />
                                     <TextBlock
                                         x:Name="TextBlockTransName"
                                         Margin="0,2,0,0"
                                         FontSize="14"
                                         Foreground="Gray"
-                                        Text="{Binding TranslatedName}" />
+                                        Text="{Binding TranslatedName}"
+                                        TextTrimming="CharacterEllipsis" />
                                     <Image
                                         Width="20"
                                         Height="20"
@@ -239,15 +242,17 @@
                         </StackPanel>
                         <StackPanel
                             Grid.Column="2"
+                            ClipToBounds="True"
                             VerticalAlignment="Center">
                             <TextBlock
                                 x:Name="TextBlockAlia"
                                 Margin="0,0,0,2"
                                 VerticalAlignment="Center"
                                 FontSize="12"
-                                Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 IsVisible="{Binding Alias, Converter={x:Static classes:HyPlayerConverters.EmptyStringToIsVisible}}"
-                                Text="{Binding Alias}" />
+                                Text="{Binding Alias}"
+                                TextTrimming="CharacterEllipsis" />
                             <StackPanel
                                 Margin="0,1,0,0"
                                 VerticalAlignment="Center"
@@ -256,13 +261,15 @@
                                     x:Name="TextBlockArtist"
                                     Margin="0,0,20,0"
                                     FontSize="13"
-                                    Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
-                                    Text="{Binding ArtistString}" />
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding ArtistString}"
+                                    TextTrimming="CharacterEllipsis" />
                                 <TextBlock
                                     x:Name="TextBlockAlbum"
                                     FontSize="13"
-                                    Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
-                                    Text="{Binding Album.Name}" />
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding Album.Name}"
+                                    TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </StackPanel>
                         <StackPanel

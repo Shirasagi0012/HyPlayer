@@ -80,12 +80,16 @@
                             IsCacheEnabled="False"
                             Source="{Binding CoverUri}"
                             Stretch="UniformToFill" />
-                        <Grid Margin="7,0,0,0" RowDefinitions="*,*,*,*">
+                        <Grid
+                            Margin="7,0,0,0"
+                            ClipToBounds="True"
+                            RowDefinitions="Auto,Auto,Auto,Auto">
                             <TextBlock
                                 Grid.Row="0"
                                 FontSize="20"
                                 FontWeight="Bold"
                                 Text="{Binding Title}"
+                                TextTrimming="CharacterEllipsis"
                                 ToolTip.Tip="{Binding Title}" />
                             <TextBlock
                                 x:Name="TextBlockAlia"
@@ -95,15 +99,17 @@
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                 MaxLines="1"
                                 Text="{Binding LineOne}"
+                                TextTrimming="CharacterEllipsis"
                                 ToolTip.Tip="{Binding LineOne}" />
                             <TextBlock
                                 x:Name="TextBlockArtist"
                                 Grid.Row="2"
                                 Margin="0,7,0,-6"
                                 FontSize="12"
-                                Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                 MaxLines="1"
                                 Text="{Binding LineTwo}"
+                                TextTrimming="CharacterEllipsis"
                                 ToolTip.Tip="{Binding LineTwo}" />
                             <TextBlock
                                 x:Name="TextBlockAlbum"
@@ -113,6 +119,7 @@
                                 Foreground="Gray"
                                 MaxLines="1"
                                 Text="{Binding LineThree}"
+                                TextTrimming="CharacterEllipsis"
                                 ToolTip.Tip="{Binding LineThree}" />
                         </Grid>
                     </StackPanel>

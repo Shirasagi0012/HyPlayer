@@ -74,6 +74,7 @@
             <DataTemplate x:DataType="classes:NCSong">
                 <Grid
                     Background="Transparent"
+                    ClipToBounds="True"
                     ColumnDefinitions="*,60"
                     PointerPressed="Grid_PointerPressed"
                     Tag="{Binding Order}"
@@ -99,13 +100,15 @@
                                 <TextBlock
                                     x:Name="TextBlockSongname"
                                     FontSize="20"
-                                    Foreground="{DynamicResource ApplicationForegroundThemeBrush}"
-                                    Text="{Binding SongName}" />
+                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                    Text="{Binding SongName}"
+                                    TextTrimming="CharacterEllipsis" />
                                 <TextBlock
                                     x:Name="TextBlockTransName"
                                     FontSize="20"
                                     Foreground="Gray"
-                                    Text="{Binding TranslatedName}" />
+                                    Text="{Binding TranslatedName}"
+                                    TextTrimming="CharacterEllipsis" />
                                 <Image
                                     Width="20"
                                     Height="20"
@@ -123,21 +126,24 @@
                                 Margin="0,2,0,-6"
                                 FontSize="12"
                                 Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                Text="{Binding Alias}" />
+                                Text="{Binding Alias}"
+                                TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 x:Name="TextBlockArtist"
                                 Grid.Row="2"
                                 Margin="0,7,0,-6"
                                 FontSize="12"
-                                Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
-                                Text="{Binding ArtistString}" />
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding ArtistString}"
+                                TextTrimming="CharacterEllipsis" />
                             <TextBlock
                                 x:Name="TextBlockAlbum"
                                 Grid.Row="3"
                                 Margin="0,7,0,0"
                                 FontSize="13"
                                 Foreground="Gray"
-                                Text="{Binding Album.Name}" />
+                                Text="{Binding Album.Name}"
+                                TextTrimming="CharacterEllipsis" />
                         </Grid>
                     </StackPanel>
                     <StackPanel

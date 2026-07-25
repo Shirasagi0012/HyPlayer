@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFrameworks>net10.0;net10.0-windows10.0.26100.0</TargetFrameworks>
+        <TargetPlatformMinVersion Condition="'$(TargetFramework)' == 'net10.0-windows10.0.26100.0'">10.0.19041.0</TargetPlatformMinVersion>
+        <EnableWindowsTargeting Condition="' $(OS)' != 'Windows_NT' ">true</EnableWindowsTargeting>
+        <Nullable>disable</Nullable>
+        <DefaultLanguage>zh-CN</DefaultLanguage>
+        <IsAotCompatible>true</IsAotCompatible>
+        <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <Platforms>x64;arm64</Platforms>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Avalonia" Version="12.1.0"/>
+    </ItemGroup>
+
+    <!-- Legacy Toolkit helpers whose public contracts expose WinRT types. -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+        <Compile Remove="Platforms\Windows\**\*.cs"/>
+    </ItemGroup>
+
+    <!-- ============================================================ -->
+    <!-- TEMPORARY STAGE 1 COMPILE EXCLUSIONS (must only shrink)      -->
+    <!-- UWP XAML dependent files (Windows.UI.Xaml.* / Composition).  -->
+    <!-- They cannot compile without <UseUwp>true</UseUwp> and are    -->
+    <!-- excluded until replaced by Avalonia counterparts during      -->
+    <!-- Stage 1 control migration. Re-include each file (or delete   -->
+    <!-- it once its Avalonia replacement lands) as migration         -->
+    <!-- progresses.                                                  -->
+    <!-- ============================================================ -->
+    <ItemGroup>
+        <!-- Loading UWP XAML control and its template -->
+        <Compile Remove="Controls\Loading\Loading.cs"/>
+        <Compile Remove="Controls\Loading\Loading.Properties.cs"/>
+        <None Remove="Controls\Loading\Loading.xaml"/>
+        <!-- UWP visual/logical tree and title bar extensions -->
+        <Compile Remove="Extensions\DependencyObjectExtensions.cs"/>
+        <Compile Remove="Extensions\FrameworkElementExtensions.LogicalTree.cs"/>
+        <Compile Remove="Extensions\FrameworkElementExtensions.RelativeAncestor.cs"/>
+        <Compile Remove="Extensions\TitleBarExtensions.cs"/>
+        <!-- XAML-dependent predicates and alpha mask contract -->
+        <Compile Remove="Classes\PredicateByName.cs"/>
+        <Compile Remove="Classes\IAlphaMaskProvider.cs"/>
+    </ItemGroup>
+</Project>

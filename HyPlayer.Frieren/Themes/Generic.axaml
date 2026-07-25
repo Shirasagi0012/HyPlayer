@@ -1,0 +1,7 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://HyPlayer.Frieren/Controls/ImageEx/ImageEx.axaml" />
+        <!-- PORT-TODO (Stage 1): Loading 控件的样式合入待 Controls/Loading 迁移完成后恢复。 -->
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

@@ -1,0 +1,61 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="using:Microsoft.Toolkit.Uwp.UI.Controls">
+
+    <ControlTheme x:Key="{x:Type controls:ImageEx}" TargetType="controls:ImageEx">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Template">
+            <ControlTemplate TargetType="controls:ImageEx">
+                <!-- 与 UWP 不同，Avalonia 的 Border.CornerRadius 默认不裁剪子内容，
+                     必须显式 ClipToBounds 才会按圆角裁剪内部的图片。 -->
+                <Border
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    ClipToBounds="True">
+                    <Panel>
+                        <Image
+                            Name="PlaceholderImage"
+                            HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalAlignment}"
+                            Opacity="1.0"
+                            Source="{TemplateBinding PlaceholderSource}"
+                            Stretch="{TemplateBinding PlaceholderStretch}">
+                            <Image.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:1" />
+                                </Transitions>
+                            </Image.Transitions>
+                        </Image>
+                        <Image
+                            Name="Image"
+                            HorizontalAlignment="{TemplateBinding HorizontalAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalAlignment}"
+                            Opacity="0.0"
+                            Stretch="{TemplateBinding Stretch}">
+                            <Image.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:1" />
+                                </Transitions>
+                            </Image.Transitions>
+                        </Image>
+                    </Panel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <!-- Avalonia 没有 VisualStateManager，原 CommonStates 视觉状态由伪类承载。 -->
+        <Style Selector="^:loaded /template/ Image#Image">
+            <Setter Property="Opacity" Value="1.0" />
+        </Style>
+        <Style Selector="^:loaded /template/ Image#PlaceholderImage">
+            <Setter Property="Opacity" Value="0.0" />
+        </Style>
+        <Style Selector="^:failed /template/ Image#Image">
+            <Setter Property="Opacity" Value="0.0" />
+        </Style>
+        <Style Selector="^:failed /template/ Image#PlaceholderImage">
+            <Setter Property="Opacity" Value="1.0" />
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>

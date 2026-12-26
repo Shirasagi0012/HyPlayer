@@ -1,9 +1,10 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Media;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Threading;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 
 namespace HyPlayer.Features.ListenTogether;
 
@@ -30,14 +31,14 @@ internal sealed class ListenTogetherPrompt(IUIThreadDispatcher ui) : IListenToge
 
     private static async Task<ListenTogetherTakeoverChoice> ShowAsync(ListenTogetherPromptRequest request)
     {
-        var dialog = new ContentDialog
+        var dialog = new FAContentDialog
         {
             Title = request.Title,
             Content = new TextBlock { Text = request.Description, TextWrapping = TextWrapping.Wrap },
             PrimaryButtonText = request.ContinueText,
             SecondaryButtonText = request.EndText,
             CloseButtonText = request.IgnoreText,
-            DefaultButton = ContentDialogButton.Primary
+            DefaultButton = FAContentDialogButton.Primary
         };
         for (var attempt = 0; attempt < MaxAttempts; attempt++)
         {
@@ -45,8 +46,8 @@ internal sealed class ListenTogetherPrompt(IUIThreadDispatcher ui) : IListenToge
             {
                 return await dialog.ShowAsync() switch
                 {
-                    ContentDialogResult.Primary => ListenTogetherTakeoverChoice.TakeOver,
-                    ContentDialogResult.Secondary => ListenTogetherTakeoverChoice.End,
+                    FAContentDialogResult.Primary => ListenTogetherTakeoverChoice.TakeOver,
+                    FAContentDialogResult.Secondary => ListenTogetherTakeoverChoice.End,
                     _ => ListenTogetherTakeoverChoice.Cancel
                 };
             }

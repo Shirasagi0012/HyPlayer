@@ -39,6 +39,10 @@
         <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
         <PackageReference Include="Tmds.DBus.Generator" Version="0.95.2" PrivateAssets="all" />
 
+        <AdditionalFiles Include="Platform\System\Linux\DBus\org.mpris.MediaPlayer2.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Handler" />
+        <AdditionalFiles Include="Platform\System\Linux\DBus\org.mpris.MediaPlayer2.Player.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Handler" />
+        <AdditionalFiles Include="Platform\System\Linux\DBus\org.freedesktop.Notifications.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Proxy" />
+
         <None Include="..\..\basslib\basslib\libs\$(BassNativeArchitecture)\libbass.so" Link="libbass.so">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
@@ -101,8 +105,14 @@
     <!-- Restore selectively after M3 core cross-platform app is stable.        -->
     <!-- ====================================================================== -->
     <ItemGroup>
+        <Compile Remove="Domain\Lyrics\LrcConverter.cs" />
+        <Compile Remove="Domain\Lyrics\LyricEaseFunctions.cs" />
+        <Compile Remove="Domain\Lyrics\LyricRenderComposer.cs" />
+        <Compile Remove="Domain\Lyrics\LyricRenderOption.cs" />
         <Compile Remove="LyricRenderer\**\*.cs" />
         <Compile Remove="UI\Effects\**\*.cs" />
+        <Compile Remove="Features\Lyrics\Effects\**\*.cs" />
+        <Compile Remove="Features\Netease\Legacy\CloudUpload.cs" />
         <Compile Remove="Features\Playback\Analysis\**\*.cs" />
         <Compile Remove="Features\Playback\AutoMix\**\*.cs" />
         <Compile Remove="Features\Playback\Models\**\*.cs" />
@@ -113,6 +123,14 @@
         <Compile Remove="Features\Playback\Transitions\GaplessTransition.cs" />
         <Compile Remove="Features\Playback\Services\ToastLyricService.cs" />
         <Compile Remove="Features\Playback\Services\ToastLyricContent.cs" />
+        <Compile Remove="Features\Settings\Services\DolbyDecodeTest.cs" />
+        <Compile Remove="Platform\Playback\AudioServices\ChopinAudioService.cs" />
+        <Compile Remove="Platform\Playback\AudioServices\ChopinAudioTicket.cs" />
+        <Compile Remove="Platform\Playback\AudioServices\IChopinPlaybackSourceResource.cs" />
+        <Compile Remove="Platform\Playback\MediaSources\RechunkedAudioSource.cs" />
+        <Compile Remove="Platform\Playback\MediaSources\FlacFrameLocator.cs" />
+        <Compile Remove="Platform\Playback\MediaSources\DecodeAheadPump.cs" />
+        <Compile Remove="Platform\Playback\MediaSources\DeferredStreamCleanup.cs" />
         <Compile Remove="Shell\ExpandedPlayer\ExpandedCanvas\**\*.cs" />
         <Compile Remove="Shell\ExpandedPlayer\ExpandedPlayerDynamicCover.cs" />
         <Compile Remove="Shell\CompactPlayerPage.xaml.cs" />
@@ -120,21 +138,31 @@
     <!-- End M4 deferred exclusions. -->
 
     <!-- ====================================================================== -->
-    <!-- TEMPORARY M1/M2/M3 MIGRATION EXCLUSIONS (must strictly shrink)         -->
-    <!-- Remaining UWP XAML / WinRT files awaiting M1 (platform & Bass),        -->
-    <!-- M2 (shell & shared UI), and M3 (feature pages).                        -->
+    <!-- TEMPORARY M2/M3 MIGRATION EXCLUSIONS (must strictly shrink)            -->
+    <!-- Remaining UWP XAML / UI-coupled files awaiting M2 (shell & shared UI)  -->
+    <!-- and M3 (feature pages & view models).                                  -->
     <!-- ====================================================================== -->
     <ItemGroup>
         <Compile Remove="App.xaml.cs" />
         <Compile Remove="MainPage.xaml.cs" />
-        <Compile Remove="Composition\**\*.cs" />
-        <Compile Remove="Application\**\*.cs" />
-        <Compile Remove="Domain\**\*.cs" />
-        <Compile Remove="Platform\**\*.cs" />
-        <Compile Remove="Features\**\*.cs" />
+        <Compile Remove="Composition\HyPlayerComposition.cs" />
+        <Compile Remove="Platform\Xaml\AppearanceCustomizer.cs" />
+        <Compile Remove="Platform\Xaml\XamlHelpers.cs" />
+        <Compile Remove="Features\**\*.xaml.cs" />
+        <Compile Remove="Features\Album\AlbumPageViewModel.cs" />
+        <Compile Remove="Features\Artist\ArtistPageViewModel.cs" />
+        <Compile Remove="Features\Home\HomeViewModel.cs" />
+        <Compile Remove="Features\Library\FavoriteViewModel.cs" />
+        <Compile Remove="Features\Playlist\SongListViewModel.cs" />
         <Compile Remove="Shell\**\*.cs" />
         <Compile Remove="UI\**\*.cs" />
-        <Compile Remove="Classes\JsonDefaultContext.cs" />
+
+        <!-- Pure C# shell/UI contracts and adapters needed by M1 Application & Feature services. -->
+        <Compile Include="Shell\Playback\IPlaybackSurfaceCoordinator.cs" />
+        <Compile Include="Shell\Playback\PlaybackShellStateMachine.cs" />
+        <Compile Include="UI\Lists\ContainerItemsAdapter.cs" />
+        <Compile Include="UI\Playback\PlayBar\IPlayBarAutoHideService.cs" />
+        <Compile Include="UI\TeachingTips\ITeachingTipService.cs" />
     </ItemGroup>
-    <!-- End temporary M1/M2/M3 exclusions. -->
+    <!-- End temporary M2/M3 exclusions. -->
 </Project>

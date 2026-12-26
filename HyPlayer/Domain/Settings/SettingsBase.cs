@@ -3,7 +3,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Windows.Storage;
+using HyPlayer.Platform.AppData;
 
 namespace HyPlayer.Domain.Settings;
 
@@ -20,31 +20,28 @@ public abstract partial class SettingsBase : ObservableObject
 
     protected string GetStorageKey(string propertyName) => $"{SectionName}.{propertyName}";
 
-    private static object ReadStored(string storageKey) =>
-        Cache.GetOrAdd(storageKey, static key =>
-            ApplicationData.Current.LocalSettings.Values.TryGetValue(key, out var stored) && stored is not null
-                ? stored
-                : MissingValue);
-
     protected T GetSettings<T>(string propertyName, T defaultValue)
     {
         try
         {
-            var value = ReadStored(GetStorageKey(propertyName));
-            if (ReferenceEquals(value, MissingValue))
+            var storageKey = GetStorageKey(propertyName);
+            if (Cache.TryGetValue(storageKey, out var cached))
+            {
+                if (ReferenceEquals(cached, MissingValue))
+                    return defaultValue;
+
+                if (cached is T typedCached)
+                    return typedCached;
+            }
+
+            if (!AppData.Current.LocalSettings.TryGet<T>(storageKey, out var value))
+            {
+                Cache[storageKey] = MissingValue;
                 return defaultValue;
+            }
 
-            if (value is T typedValue)
-                return typedValue;
-
-            var targetType = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
-            if (targetType.IsEnum)
-                return (T)Enum.ToObject(targetType, value);
-
-            if (targetType == typeof(bool) && value is string text && bool.TryParse(text, out var boolean))
-                return (T)(object)boolean;
-
-            return (T)Convert.ChangeType(value, targetType);
+            Cache[storageKey] = value is null ? MissingValue : value;
+            return value;
         }
         catch
         {
@@ -56,21 +53,30 @@ public abstract partial class SettingsBase : ObservableObject
     {
         try
         {
-            var stored = ReadStored(GetStorageKey(propertyName));
-            if (!ReferenceEquals(stored, MissingValue))
+            var storageKey = GetStorageKey(propertyName);
+            if (Cache.TryGetValue(storageKey, out var cached))
             {
-                if (stored is T typed)
+                if (ReferenceEquals(cached, MissingValue))
                 {
-                    value = typed;
-                    return true;
+                    value = default;
+                    return false;
                 }
 
-                var targetType = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
-                value = targetType.IsEnum
-                    ? (T)Enum.ToObject(targetType, stored)
-                    : (T)Convert.ChangeType(stored, targetType);
+                if (cached is T typedCached)
+                {
+                    value = typedCached;
+                    return true;
+                }
+            }
+
+            if (AppData.Current.LocalSettings.TryGet<T>(storageKey, out var stored))
+            {
+                Cache[storageKey] = stored is null ? MissingValue : stored;
+                value = stored;
                 return true;
             }
+
+            Cache[storageKey] = MissingValue;
         }
         catch
         {
@@ -84,21 +90,20 @@ public abstract partial class SettingsBase : ObservableObject
     protected bool SetSettings<T>(string propertyName, T value,
         [CallerMemberName] string? notifyingPropertyName = null)
     {
-        var values = ApplicationData.Current.LocalSettings.Values;
+        var store = AppData.Current.LocalSettings;
         var storageKey = GetStorageKey(propertyName);
-        object? storedValue = value is Enum ? Convert.ToInt32(value) : value;
 
-        var currentValue = ReadStored(storageKey);
-        if (!ReferenceEquals(currentValue, MissingValue)
-            && EqualityComparer<object?>.Default.Equals(currentValue, storedValue))
+        if (Cache.TryGetValue(storageKey, out var currentValue)
+            && !ReferenceEquals(currentValue, MissingValue)
+            && EqualityComparer<object?>.Default.Equals(currentValue, value))
             return false;
 
-        if (storedValue is null)
-            values.Remove(storageKey);
+        if (value is null)
+            store.Remove(storageKey);
         else
-            values[storageKey] = storedValue;
+            store.Set(storageKey, value);
 
-        Cache[storageKey] = storedValue ?? MissingValue;
+        Cache[storageKey] = value is null ? MissingValue : value;
 
         OnPropertyChanged(notifyingPropertyName);
         return true;

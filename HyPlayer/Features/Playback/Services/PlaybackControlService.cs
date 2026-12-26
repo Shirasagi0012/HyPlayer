@@ -5,9 +5,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media;
-using Windows.Media.Audio;
-using Windows.Media.Devices;
 using AsyncAwaitBestPractices;
 using Depository.Abstraction.Interfaces;
 using Depository.Abstraction.Interfaces.NotificationHub;
@@ -26,12 +23,12 @@ using HyPlayer.Platform.Playback.AudioServices;
 using HyPlayer.Platform.Playback.MediaSources;
 using HyPlayer.Platform.Runtime;
 using HyPlayer.Platform.Runtime.Background;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.PlayCore.Abstraction;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models.AudioServiceComponents;
 using HyPlayer.PlayCore.Abstraction.Models.Notifications;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using HyPlayer.UWP.Chopin;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using LocalPlaybackProvider = HyPlayer.Platform.Playback.LocalProvider.LocalProvider;
@@ -49,7 +46,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     IDisposable,
     IAsyncDisposable
 {
-    private readonly ChopinAudioService _audioService;
+    private readonly BassAudioService _audioService;
 
     private static readonly TimeSpan _progressiveSeekWait = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan _resumeFadeIn = TimeSpan.FromMilliseconds(220);
@@ -75,9 +72,10 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     private readonly INotificationHub _playCoreNotificationHub;
 
     private readonly IPlayer _player;
+    private readonly ISystemMediaSessionService _mediaSession;
     private readonly PlaybackSettings _playbackSettings;
     private readonly SmtcPlaybackCommandDispatcher _smtcCommandDispatcher;
-    private readonly SmtcTimelineSynchronizer? _smtcTimelineSynchronizer;
+    private readonly SmtcTimelineSynchronizer _smtcTimelineSynchronizer;
     private readonly IGlobalTimerService _globalTimer;
     private readonly PlaybackStateService _state;
     private readonly IBackgroundTaskRunner _taskRunner;
@@ -98,23 +96,18 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     private OwnedCancellation? _playbackCts;
     private OwnedCancellation? _prefetchCts;
     private long _playbackGeneration;
-    private (long Generation, int Revision)? _directNext;
     private const long PrepareRetryDelayMilliseconds = 8000;
     private long _prepareRetryAfter;
     private bool _loadTimedOut;
     private int _trackLoadingDepth;
-    private SystemMediaTransportControls? _smtc;
-    private bool _smtcSubscribed;
+    private bool _mediaSessionSubscribed;
 
     /// <summary>
     ///     创建 <see cref="PlaybackControlService" /> 实例。
     /// </summary>
-    /// <param name="player">底层音频播放器（AudioGraphPlayer）</param>
-    /// <param name="mediaSourceService">媒体源路由服务</param>
-    /// <param name="state">播放状态中心</param>
-    /// <param name="setting">应用设置</param>
     public PlaybackControlService(
         IPlayer player,
+        ISystemMediaSessionService mediaSession,
         PlayCoreBase playCore,
         INotificationHub playCoreNotificationHub,
         PlaybackStateService state,
@@ -124,7 +117,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         IPlaybackNotificationService playbackNotification,
         IBackgroundTaskRunner taskRunner,
         IEnumerable<IMusicResourceProvidable> musicResourceProviders,
-        ChopinAudioService audioService,
+        BassAudioService audioService,
         IEnumerable<ITrackTransition> transitions,
         IMediaSourceService mediaSourceService,
         INotificationService notification,
@@ -136,6 +129,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         _mediaSourceService = mediaSourceService ?? throw new ArgumentNullException(nameof(mediaSourceService));
         _notification = notification ?? throw new ArgumentNullException(nameof(notification));
         _player = player ?? throw new ArgumentNullException(nameof(player));
+        _mediaSession = mediaSession ?? throw new ArgumentNullException(nameof(mediaSession));
         _playCore = playCore ?? throw new ArgumentNullException(nameof(playCore));
         _playCoreNotificationHub =
             playCoreNotificationHub ?? throw new ArgumentNullException(nameof(playCoreNotificationHub));
@@ -160,23 +154,16 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
             MovePreviousAndPlayAsync);
         _state.ActiveTransitionId = _activeTransition.Id;
 
-        if (_player is AudioGraphPlayer graphPlayer)
-        {
-            graphPlayer.AutoUpdateSmtcTimeline = !_playbackSettings.LowPrecisionSmtcTimelineSync;
-            _smtcTimelineSynchronizer = new SmtcTimelineSynchronizer(
-                () => !_disposed && _playbackSettings.LowPrecisionSmtcTimelineSync &&
-                      graphPlayer.GlobalPlaybackStatus == PlaybackStatus.Playing,
-                graphPlayer.UpdateSmtcTimeline);
-            _globalTimer.SecondTick += OnGlobalTimerSecondTick;
-            _playbackSettings.PropertyChanged += OnPlaybackSettingsPropertyChanged;
-            graphPlayer.OnTrackReachesEnd += OnTrackReachesEnd;
-            graphPlayer.OnPlaybackSourceFailed += OnPlaybackSourceFailed;
-            graphPlayer.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
-            graphPlayer.OnPositionChanged += OnPositionChanged;
-            graphPlayer.OnIdlePositionChanged += OnIdlePositionChanged;
-            graphPlayer.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
-            graphPlayer.OnDeviceLost += OnAudioDeviceLost;
-        }
+        _smtcTimelineSynchronizer = new SmtcTimelineSynchronizer(
+            () => !_disposed && _mediaSession.IsSupported &&
+                  _playbackSettings.LowPrecisionSmtcTimelineSync &&
+                  _player.GlobalPlaybackStatus == PlaybackStatus.Playing,
+            () => _mediaSession.UpdateTimeline(_state.Position, _state.Duration));
+        _globalTimer.SecondTick += OnGlobalTimerSecondTick;
+        _player.OnTrackReachesEnd += OnTrackReachesEnd;
+        _player.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
+        _player.OnPositionChanged += OnPositionChanged;
+        _player.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
 
         _state.PropertyChanged += OnPlaybackStatePropertyChanged;
     }
@@ -318,7 +305,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     {
         if (!IsCurrentGeneration(context.Source, context.Generation)
             || !context.CanPreload
-            || _directNext == (context.Generation, _state.QueueRevision)
             || Environment.TickCount64 < Interlocked.Read(ref _prepareRetryAfter))
             return null;
 
@@ -388,11 +374,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
                     ct)
                 .ConfigureAwait(false);
             incomingSource = _audioService.TakeLastPreparedSource();
-        }
-        catch (DirectPlaybackRequiredException)
-        {
-            _directNext = (context.Generation, queueRevision);
-            return null;
         }
         finally
         {
@@ -777,37 +758,19 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
             await _player.InitializePlayer(CreateAudioSetting()).ConfigureAwait(false);
 
-            if (_player is AudioGraphPlayer graphPlayer)
+            if (_mediaSession.IsSupported)
             {
-                SystemMediaTransportControls? smtc = null;
-                var uiInitialized = await _uiThreadDispatcher.TryRunAsync(() =>
+                _mediaSession.Initialize();
+                _mediaSession.UpdatePlaybackState(SystemMediaPlaybackState.Closed);
+                if (!_mediaSessionSubscribed)
                 {
-                    smtc = SystemMediaTransportControls.GetForCurrentView();
-                    smtc.IsPlayEnabled = true;
-                    smtc.IsPauseEnabled = true;
-                    smtc.IsNextEnabled = true;
-                    smtc.IsPreviousEnabled = true;
-                    smtc.IsEnabled = true;
-                    smtc.DisplayUpdater.Type = MediaPlaybackType.Music;
-                    smtc.PlaybackStatus = MediaPlaybackStatus.Closed;
-                    graphPlayer.SMTCManager = new SMTCManager(smtc);
-                    _smtc = smtc;
-
-                    if (!_smtcSubscribed)
-                    {
-                        smtc.ButtonPressed += SMTC_ButtonPressed;
-                        smtc.PlaybackPositionChangeRequested += SMTC_PlaybackPositionChangeRequested;
-                        _smtcSubscribed = true;
-                    }
-                });
-                if (!uiInitialized)
-                    throw new InvalidOperationException("SMTC initialization requires an active UI view.");
-                if (smtc is null)
-                    throw new InvalidOperationException("SMTC initialization did not return a control instance.");
+                    _mediaSession.CommandRequested += OnMediaSessionCommandRequested;
+                    _mediaSession.PlaybackPositionChangeRequested += OnMediaSessionPositionChangeRequested;
+                    _mediaSessionSubscribed = true;
+                }
             }
 
             _state.Volume = _playbackSettings.Volume / 100d;
-            MediaDevice.DefaultAudioRenderDeviceChanged += OnDefaultAudioRenderDeviceChanged;
             _initialized = true;
         }
         finally
@@ -816,17 +779,13 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         }
     }
 
-    private AudioGraphAudioSetting CreateAudioSetting()
+    private AudioPlayerSettings CreateAudioSetting()
     {
-        return new AudioGraphAudioSetting
+        return new AudioPlayerSettings
         {
             DefaultDeviceId = _playbackSettings.AudioRenderDevice,
-            ExclusiveMode = _playbackSettings.WasapiExclusive,
-            FollowSourceRate = _playbackSettings.FollowSourceRate,
-            BitPerfect = _playbackSettings.BitPerfect,
             OutputVolume = _playbackSettings.Volume / 100d,
-            AutoFallback = true,
-            EnableFFTProcessing = _playbackSettings.EnableFFT || _playbackSettings.ShowSpectrum
+            AutoFallback = true
         };
     }
 
@@ -841,18 +800,11 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
                 _activeTransition = next;
                 _state.ActiveTransitionId = next.Id;
             }
-            if (_player is not AudioGraphPlayer { PlayerCreated: true } graph) return;
-            if (_playbackSettings.UseBitPerfect && !graph.BitPerfectRequested)
-            {
-                // Opting into unity gain must never turn a quiet live session into
-                // full-scale playback without an explicit Play action.
-                if (graph.GlobalPlaybackStatus == PlaybackStatus.Playing)
-                {
-                    await _playCore.PauseAsync().ConfigureAwait(false);
-                    _state.IsPlaying = false;
-                }
+
+            if (!_player.IsInitialized) return;
+            if (_playbackSettings.UseBitPerfect)
                 _state.PlaybackSpeed = _audioService.PlaybackSpeed = 1;
-            }
+
             await _player.ChangePlayerServiceImplementation(CreateAudioSetting()).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -865,55 +817,16 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         }
     }
 
-    private void OnDefaultAudioRenderDeviceChanged(object? sender, DefaultAudioRenderDeviceChangedEventArgs args)
+    private void OnMediaSessionPositionChangeRequested(TimeSpan position)
     {
-        if (args.Role != AudioDeviceRole.Default || !string.IsNullOrEmpty(_playbackSettings.AudioRenderDevice))
-            return;
-
-        ScheduleAudioDeviceRefresh();
+        SeekAsync(position).SafeFireAndForget();
     }
 
-    private void OnAudioDeviceLost(AudioGraphUnrecoverableError error)
+    private void OnMediaSessionCommandRequested(SystemMediaCommand command)
     {
-        ScheduleAudioDeviceRefresh();
-    }
-
-    private void ScheduleAudioDeviceRefresh()
-    {
-        OwnedCancellation? previous;
-        lock (_disposeGate)
-        {
-            if (_disposed) return;
-            previous = _deviceRefreshCts;
-            var cts = new OwnedCancellation();
-            _deviceRefreshCts = cts;
-            var task = RunOwnedJobAsync(cts, RefreshAudioDeviceAsync, false);
-            _ownedJobs.RemoveAll(static job => job.IsCompleted);
-            _ownedJobs.Add(task);
-            _taskRunner.Forget(task, "refresh audio render device");
-        }
-        CancelPrevious(previous);
-    }
-
-    private async Task RefreshAudioDeviceAsync(CancellationToken ct)
-    {
-        await Task.Delay(300, ct).ConfigureAwait(false);
-        await ApplyAudioDeviceAsync().ConfigureAwait(false);
-    }
-
-    private void SMTC_PlaybackPositionChangeRequested(SystemMediaTransportControls sender,
-        PlaybackPositionChangeRequestedEventArgs args)
-    {
-        SeekAsync(args.RequestedPlaybackPosition).SafeFireAndForget();
-    }
-
-    private void SMTC_ButtonPressed(SystemMediaTransportControls sender,
-        SystemMediaTransportControlsButtonPressedEventArgs args)
-    {
-        var button = args.Button;
         _taskRunner.Forget(
-            Task.Run(() => _smtcCommandDispatcher.DispatchAsync(button)),
-            $"SMTC {button}");
+            Task.Run(() => _smtcCommandDispatcher.DispatchAsync(command)),
+            $"SystemMedia {command}");
     }
 
     /// <inheritdoc />
@@ -1007,12 +920,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         await _transitionGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_playbackSettings.PlaybackFade && !_playbackSettings.UseBitPerfect)
-            {
-                _state.IsPlaying = false;
-                await _player.PauseAllAsync(_pauseFadeOut).ConfigureAwait(false);
-            }
-
+            // PORT-TODO(M4): Support fade-out pause ramp on BASS when advanced transitions are restored.
             await _playCore.PauseAsync().ConfigureAwait(false);
             _state.IsPlaying = false;
         }
@@ -1187,15 +1095,8 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
     private void OnGlobalTimerSecondTick(object? sender, EventArgs e)
     {
-        if (!_disposed && _smtcTimelineSynchronizer is { } synchronizer)
-            _taskRunner.Forget(synchronizer.OnSecondTickAsync(), "synchronize SMTC timeline");
-    }
-
-    private void OnPlaybackSettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(PlaybackSettings.LowPrecisionSmtcTimelineSync) &&
-            _player is AudioGraphPlayer graphPlayer)
-            graphPlayer.AutoUpdateSmtcTimeline = !_playbackSettings.LowPrecisionSmtcTimelineSync;
+        if (!_disposed)
+            _taskRunner.Forget(_smtcTimelineSynchronizer.OnSecondTickAsync(), "synchronize system media timeline");
     }
 
     /// <summary>
@@ -1208,7 +1109,9 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
         _state.Position = position;
         _lyricService.Tick(position);
-        if (_currentSource is { } source and not AudioGraphPlaybackSource { UseNativeMediaPlayer: true })
+        if (_mediaSession.IsSupported && !_playbackSettings.LowPrecisionSmtcTimelineSync)
+            _mediaSession.UpdateTimeline(position, _state.Duration);
+        if (_currentSource is { } source)
         {
             var generation = _playbackGeneration;
             _taskRunner.Forget(
@@ -1217,18 +1120,22 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         }
     }
 
-    private void OnIdlePositionChanged(TimeSpan position)
-    {
-        _state.Position = position;
-        _lyricService.Tick(position);
-    }
-
     /// <summary>
     ///     全局播放状态变化回调
     /// </summary>
     private void OnGlobalPlaybackStatusChanged(PlaybackStatus status)
     {
         var playing = status == PlaybackStatus.Playing;
+        if (_mediaSession.IsSupported)
+        {
+            _mediaSession.UpdatePlaybackState(status switch
+            {
+                PlaybackStatus.Playing => SystemMediaPlaybackState.Playing,
+                PlaybackStatus.Paused => SystemMediaPlaybackState.Paused,
+                _ => SystemMediaPlaybackState.Closed
+            });
+            _mediaSession.UpdateTimeline(_state.Position, _state.Duration);
+        }
         _taskRunner.Forget(_uiThreadDispatcher.TryRunAsync(() => { _state.IsPlaying = playing; }),
             "publish playback status changed");
     }
@@ -1298,26 +1205,29 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     /// <summary>
     ///     主播放源切换回调
     /// </summary>
-    private void OnPrimaryPlaybackSourceChanged(IPlaybackSource source)
+    private void OnPrimaryPlaybackSourceChanged(IPlaybackSource? source)
     {
-        if (source is AudioGraphPlaybackSource agSource)
-        {
-            _loadedSong = _state.NowPlayingProviderItem;
-            if (_state.NowPlayingProviderItem is null) return;
+        if (source is null)
+            return;
 
-            _state.Duration = agSource.PlaybackSource.Duration ?? TimeSpan.Zero;
-            _lyricCts?.Cancel();
-            _lyricCts?.Dispose();
-            _lyricCts = new CancellationTokenSource();
-            _taskRunner.Forget(LoadLyricsSafeAsync(_state.NowPlayingProviderItem, _lyricCts.Token),
-                "load lyrics for primary source");
+        _loadedSong = _state.NowPlayingProviderItem;
+        if (_state.NowPlayingProviderItem is null) return;
 
-            if (_state.NowPlayingProviderItem is not null)
-                _taskRunner.Forget(_playbackNotification.OnTrackChangedAsync(_state.NowPlayingProviderItem),
-                    "update playback notification on track changed");
+        _state.Duration = source.Duration > TimeSpan.Zero ? source.Duration : _state.Duration;
+        if (_mediaSession.IsSupported)
+            _mediaSession.UpdateTimeline(TimeSpan.Zero, _state.Duration);
 
-            SchedulePrefetch(_state.NowPlayingProviderItem);
-        }
+        _lyricCts?.Cancel();
+        _lyricCts?.Dispose();
+        _lyricCts = new CancellationTokenSource();
+        _taskRunner.Forget(LoadLyricsSafeAsync(_state.NowPlayingProviderItem, _lyricCts.Token),
+            "load lyrics for primary source");
+
+        if (_state.NowPlayingProviderItem is not null)
+            _taskRunner.Forget(_playbackNotification.OnTrackChangedAsync(_state.NowPlayingProviderItem),
+                "update playback notification on track changed");
+
+        SchedulePrefetch(_state.NowPlayingProviderItem);
     }
 
     private void SchedulePrefetch(SingleSongBase? current)
@@ -1436,12 +1346,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
                 return;
 
             if (_restriction.HandlesTrackCompleted(_state.NowPlayingProviderItem)) return;
-
-            if (endedSource is AudioGraphPlaybackSource { UseNativeMediaPlayer: true })
-            {
-                await MoveNextAndPlayCoreAsync(false, true, CancellationToken.None).ConfigureAwait(false);
-                return;
-            }
 
             await _activeTransition
                 .OnTrackCompletedAsync(
@@ -1654,18 +1558,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
             DescribePlaybackSource(song));
     }
 
-    private ChopinAudioTicket? FindIdleProgressiveTicket()
-    {
-        return _playCore.CurrentPlayingTicket is ChopinAudioTicket
-        {
-            PlaybackSource: AudioGraphPlaybackSource
-            {
-                PlaybackStatus: not PlaybackStatus.Playing
-            } source
-        } ticket && MediaSourceTraits.IsProgressive(source.PlaybackSource)
-            ? ticket
-            : null;
-    }
+    private BassAudioTicket? FindIdleProgressiveTicket() => null;
 
     private async Task<bool> EnsureSeekableAsync(CancellationToken ct = default)
     {
@@ -1684,12 +1577,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         }
         else
         {
-            if (FindIdleProgressiveTicket() is not { } idle)
-                return true;
-            if (idle.MusicResource is not NeteaseMediaResource resource)
-                return false;
-
-            song = resource.Song;
+            return true;
         }
 
         var deadline = Stopwatch.GetTimestamp() + _progressiveSeekWait.Ticks * Stopwatch.Frequency / TimeSpan.TicksPerSecond;
@@ -1700,9 +1588,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
             await Task.Delay(250, ct).ConfigureAwait(false);
             var current = _playCore.CurrentPlayingTicket;
-            if (ticket is not null && !ReferenceEquals(current, ticket))
-                return false;
-            if (current is ChopinAudioTicket { PlaybackSource.PlaybackStatus: PlaybackStatus.Playing })
+            if (current is BassAudioTicket { PlaybackSource.PlaybackStatus: PlaybackStatus.Playing })
                 return true;
         }
 
@@ -1714,7 +1600,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     private bool IsCurrentTicketSource(IPlaybackSource? source)
     {
         return source is not null
-               && _playCore.CurrentPlayingTicket is ChopinAudioTicket ticket
+               && _playCore.CurrentPlayingTicket is BassAudioTicket ticket
                && ReferenceEquals(ticket.PlaybackSource, source);
     }
 
@@ -1764,7 +1650,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
     private void CaptureCurrentPlaybackIdentity()
     {
-        _currentSource = _playCore.CurrentPlayingTicket is ChopinAudioTicket ticket
+        _currentSource = _playCore.CurrentPlayingTicket is BassAudioTicket ticket
             ? ticket.PlaybackSource
             : _player.PrimaryPlaybackSource;
         _loadedSong = _state.NowPlayingProviderItem;
@@ -1782,7 +1668,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         long generation,
         TimeSpan position)
     {
-        var duration = _player is AudioGraphPlayer graph ? graph.PrimaryDuration : TimeSpan.Zero;
+        var duration = _player.PrimaryPlaybackSource?.Duration is { } d && d > TimeSpan.Zero ? d : _state.Duration;
         return new TrackTransitionContext
         {
             Host = new TransitionHost(this),
@@ -1790,8 +1676,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
             Generation = generation,
             Position = position,
             Duration = duration,
-            CanPreload = source is not AudioGraphPlaybackSource { UseNativeMediaPlayer: true }
-                         && _playCore.ActivePlayModeId is not ("sgl" or "ltg")
+            CanPreload = _playCore.ActivePlayModeId is not ("sgl" or "ltg")
                          && duration > _minimumPreloadDuration,
             PlaybackRate = _player.GetPlaybackSourceSpeed(source),
             CrossFadeDuration = TimeSpan.FromSeconds(Math.Clamp(_playbackSettings.CrossFadeTime, 2d, 10d)),
@@ -1969,24 +1854,18 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
         _disposed = true;
         _globalTimer.SecondTick -= OnGlobalTimerSecondTick;
-        _playbackSettings.PropertyChanged -= OnPlaybackSettingsPropertyChanged;
-        if (_player is AudioGraphPlayer graphPlayer)
-        {
-            graphPlayer.OnTrackReachesEnd -= OnTrackReachesEnd;
-            graphPlayer.OnPlaybackSourceFailed -= OnPlaybackSourceFailed;
-            graphPlayer.OnGlobalPlaybackStatusChanged -= OnGlobalPlaybackStatusChanged;
-            graphPlayer.OnPositionChanged -= OnPositionChanged;
-            graphPlayer.OnIdlePositionChanged -= OnIdlePositionChanged;
-            graphPlayer.OnPrimaryPlaybackSourceChanged -= OnPrimaryPlaybackSourceChanged;
-            graphPlayer.OnDeviceLost -= OnAudioDeviceLost;
-        }
+        _player.OnTrackReachesEnd -= OnTrackReachesEnd;
+        _player.OnGlobalPlaybackStatusChanged -= OnGlobalPlaybackStatusChanged;
+        _player.OnPositionChanged -= OnPositionChanged;
+        _player.OnPrimaryPlaybackSourceChanged -= OnPrimaryPlaybackSourceChanged;
 
-        if (_initialized)
-            MediaDevice.DefaultAudioRenderDeviceChanged -= OnDefaultAudioRenderDeviceChanged;
         _state.PropertyChanged -= OnPlaybackStatePropertyChanged;
-        _smtc?.ButtonPressed -= SMTC_ButtonPressed;
-        _smtc?.PlaybackPositionChangeRequested -= SMTC_PlaybackPositionChangeRequested;
-
+        if (_mediaSessionSubscribed)
+        {
+            _mediaSession.CommandRequested -= OnMediaSessionCommandRequested;
+            _mediaSession.PlaybackPositionChangeRequested -= OnMediaSessionPositionChangeRequested;
+            _mediaSessionSubscribed = false;
+        }
     }
 
     private void CancelOwnedWork()

@@ -3,20 +3,16 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media.Core;
-using Windows.Networking.BackgroundTransfer;
-using Windows.Storage;
 using HyPlayer.Domain.Settings;
 using HyPlayer.NeteaseProvider.Models;
-using HyPlayer.Platform.Network;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Platform.Playback.MediaSources;
 
@@ -25,19 +21,12 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider, IMediaPrefetch
 {
     public const string ProviderId = "nca";
     private const string CacheFileNameFormat = "{0}.{1}";
-    private const string StreamBufferFolderName = "StreamBuffer";
-
-    private static readonly ConcurrentDictionary<string, bool> _randomAccessSupportByHost =
-        new(StringComparer.OrdinalIgnoreCase);
-
     private static readonly string[] _offlineExtensions = ["flac", "mp3", "m4a", "ogg", "mp4"];
 
-    private readonly BackgroundDownloader _downloader = new();
-    private readonly ConcurrentDictionary<string, DownloadOperation> _downloadOperations = new();
     private readonly HttpClient _httpClient;
     private readonly IBackgroundTaskRunner _taskRunner;
     private readonly PlaybackSettings _playbackSettings;
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> _transferCancellations = new();
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> _transfers = new();
 
     public CachedNeteaseProvider(
         HttpClient httpClient,
@@ -49,65 +38,46 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider, IMediaPrefetch
         _playbackSettings = playbackSettings ?? throw new ArgumentNullException(nameof(playbackSettings));
     }
 
-    private bool UsesStreamBuffer => !_playbackSettings.EnableCache;
-
     public string Id => ProviderId;
 
-    public async Task<MediaSource?> CreateAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct)
+    public async Task<PlaybackMediaSource?> CreateAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var playUri = resource.Uri;
-        if (_downloadOperations.TryGetValue(NeteaseTrack.IdOf(song), out var pendingOperation))
-        {
-            if (playUri is not null && !MatchesContainer(pendingOperation, resource))
-                return MediaSource.CreateFromUri(playUri);
-            Prioritize(pendingOperation);
-            return pendingOperation.IsRandomAccessRequired || playUri is null
-                ? await CreateFromDownloadAsync(resource, pendingOperation)
-                : MediaSource.CreateFromUri(playUri);
-        }
+        var cachedPath = await GetCacheFilePathAsync(song, resource, ct).ConfigureAwait(false);
+        if (cachedPath is not null)
+            return PlaybackMediaSource.FromFile(cachedPath);
 
-        var cacheFile = await GetCacheFileAsync(song, resource, ct);
-        if (cacheFile is not null)
-            return await MediaSourceFiles.CreateAsync(cacheFile, GetExtension(resource));
-
-        if (playUri is null)
+        if (resource.Uri is not { } playUri)
             return null;
 
-        var result = await RetryPolicies.FastFailPolicy.ExecuteAndCaptureAsync(
-            () => DownloadAndCreateMediaSourceAsync(song, resource, playUri, ct));
-        ct.ThrowIfCancellationRequested();
-        return result.Result ?? MediaSource.CreateFromUri(playUri);
+        if (_playbackSettings.EnableCache)
+            StartBackgroundCache(song, resource, playUri);
+
+        return PlaybackMediaSource.FromUri(playUri);
     }
 
     public async Task PrefetchAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct)
     {
-        if (resource.Uri is not { } playUri || _downloadOperations.ContainsKey(NeteaseTrack.IdOf(song)))
+        if (!_playbackSettings.EnableCache || resource.Uri is not { } playUri)
             return;
-        if (await GetCacheFileAsync(song, resource, ct) is not null)
-            return;
-
-        var supportsRandomAccess = await SupportsRandomAccessAsync(playUri, ct);
-        var destinationFile = await CreateCacheFileAsync(song, resource);
-        var operation = _downloader.CreateDownload(playUri, destinationFile);
-        operation.IsRandomAccessRequired = supportsRandomAccess;
-        operation.Priority = BackgroundTransferPriority.Low;
-        if (!_downloadOperations.TryAdd(NeteaseTrack.IdOf(song), operation))
+        if (await GetCacheFilePathAsync(song, resource, ct).ConfigureAwait(false) is not null)
             return;
 
-        StartTransfer(NeteaseTrack.IdOf(song), operation);
+        StartBackgroundCache(song, resource, playUri);
     }
 
     public bool IsTransferring(SingleSongBase song)
     {
-        return _downloadOperations.ContainsKey(NeteaseTrack.IdOf(song));
+        var id = NeteaseTrack.IdOf(song);
+        return !string.IsNullOrEmpty(id) && _transfers.ContainsKey(id);
     }
 
     public void CancelTransfersExcept(SingleSongBase keep)
     {
-        foreach (var pair in _transferCancellations)
+        var keepId = NeteaseTrack.IdOf(keep);
+        foreach (var pair in _transfers)
         {
-            if (pair.Key == NeteaseTrack.IdOf(keep))
+            if (pair.Key == keepId)
                 continue;
 
             try
@@ -118,74 +88,35 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider, IMediaPrefetch
             {
             }
         }
-
-        _taskRunner.Forget(ClearStreamBufferAsync(NeteaseTrack.IdOf(keep)), "clear streaming buffer");
-    }
-
-    private async Task ClearStreamBufferAsync(string keepId)
-    {
-        if (await ApplicationData.Current.TemporaryFolder.TryGetItemAsync(StreamBufferFolderName) is not StorageFolder
-            folder)
-            return;
-
-        foreach (var file in await folder.GetFilesAsync())
-        {
-            if (!ShouldClearBufferFile(file.Name, keepId, _downloadOperations.Keys))
-                continue;
-
-            try
-            {
-                await file.DeleteAsync(StorageDeleteOption.PermanentDelete);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Debug.WriteLine($"Streaming buffer file {file.Name} kept for now: {ex.Message}");
-            }
-        }
-    }
-
-    internal static bool ShouldClearBufferFile(string fileName, string keepId, IEnumerable<string> activeIds)
-    {
-        var id = Path.GetFileNameWithoutExtension(fileName);
-        return id != keepId && !activeIds.Contains(id);
-    }
-
-    private async Task<StorageFolder> GetStorageFolderAsync()
-    {
-        return UsesStreamBuffer
-            ? await ApplicationData.Current.TemporaryFolder.CreateFolderAsync(StreamBufferFolderName,
-                CreationCollisionOption.OpenIfExists)
-            : await StorageMaintenance.GetCacheFolderAsync();
     }
 
     public async Task<bool> IsCachedAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct)
     {
-        return !_downloadOperations.ContainsKey(NeteaseTrack.IdOf(song))
-               && await GetCacheFileAsync(song, resource, ct) is not null;
+        var id = NeteaseTrack.IdOf(song);
+        return (string.IsNullOrEmpty(id) || !_transfers.ContainsKey(id))
+               && await GetCacheFilePathAsync(song, resource, ct).ConfigureAwait(false) is not null;
     }
 
-    public Task<StorageFile?> FindCachedFileAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct)
+    public Task<string?> FindCachedFilePathAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct)
     {
-        return GetCacheFileAsync(song, resource, ct);
+        return GetCacheFilePathAsync(song, resource, ct);
     }
 
-    public async Task<StorageFile?> FindOfflineFileAsync(SingleSongBase song)
+    public async Task<string?> FindOfflineFilePathAsync(SingleSongBase song)
     {
         try
         {
-            if (_downloadOperations.ContainsKey(NeteaseTrack.IdOf(song)))
+            var id = NeteaseTrack.IdOf(song);
+            if (string.IsNullOrEmpty(id) || _transfers.ContainsKey(id))
                 return null;
 
-            var cacheFolder = await StorageMaintenance.GetCacheFolderAsync();
+            var cacheDir = await StorageMaintenance.GetCacheDirectoryAsync().ConfigureAwait(false);
             foreach (var extension in _offlineExtensions)
             {
-                var fileName = string.Format(CacheFileNameFormat, NeteaseTrack.IdOf(song), extension);
-                if (await cacheFolder.TryGetItemAsync(fileName) is not StorageFile file)
-                    continue;
-                if ((await file.GetBasicPropertiesAsync()).Size == 0)
-                    continue;
-
-                return file;
+                var path = Path.Combine(cacheDir, string.Format(CacheFileNameFormat, id, extension));
+                var info = new FileInfo(path);
+                if (info.Exists && info.Length > 0)
+                    return info.FullName;
             }
         }
         catch
@@ -195,39 +126,72 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider, IMediaPrefetch
         return null;
     }
 
-    private void StartTransfer(string id, DownloadOperation operation)
+    private void StartBackgroundCache(SingleSongBase song, MusicResourceBase resource, Uri playUri)
     {
-        var cancellation = new CancellationTokenSource();
-        _transferCancellations[id] = cancellation;
+        var id = NeteaseTrack.IdOf(song);
+        if (string.IsNullOrEmpty(id))
+            return;
+
+        var cts = new CancellationTokenSource();
+        if (!_transfers.TryAdd(id, cts))
+        {
+            cts.Dispose();
+            return;
+        }
+
         _taskRunner.Forget(
-            RunTransferAsync(id, operation, cancellation),
+            DownloadToCacheAsync(id, resource, playUri, cts),
             "download and cache NetEase media");
     }
 
-    private async Task RunTransferAsync(string id, DownloadOperation operation, CancellationTokenSource cancellation)
+    private async Task DownloadToCacheAsync(string id, MusicResourceBase resource, Uri playUri, CancellationTokenSource cts)
     {
+        string? tempPath = null;
         try
         {
-            await operation.StartAsync().AsTask(cancellation.Token);
+            var cacheDir = await StorageMaintenance.GetCacheDirectoryAsync().ConfigureAwait(false);
+            Directory.CreateDirectory(cacheDir);
+            var targetPath = Path.Combine(cacheDir, string.Format(CacheFileNameFormat, id, GetExtension(resource)));
+            tempPath = $"{targetPath}.{Guid.NewGuid():N}.part";
+
+            using var response = await _httpClient
+                .GetAsync(playUri, HttpCompletionOption.ResponseHeadersRead, cts.Token)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+
+            await using var input = await response.Content.ReadAsStreamAsync(cts.Token).ConfigureAwait(false);
+            await using (var output = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            {
+                await input.CopyToAsync(output, cts.Token).ConfigureAwait(false);
+            }
+
+            File.Move(tempPath, targetPath, overwrite: true);
+            tempPath = null;
+            StorageMaintenance.ScheduleTrim();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Cache download failed for {id}: {ex.Message}");
         }
         finally
         {
-            _downloadOperations.TryRemove(new KeyValuePair<string, DownloadOperation>(id, operation));
-            _transferCancellations.TryRemove(new KeyValuePair<string, CancellationTokenSource>(id, cancellation));
-            cancellation.Dispose();
-            StorageMaintenance.ScheduleTrim();
-        }
-    }
+            if (tempPath is not null)
+            {
+                try
+                {
+                    if (File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
+                catch
+                {
+                }
+            }
 
-    private static void Prioritize(DownloadOperation operation)
-    {
-        try
-        {
-            if (operation.Priority != BackgroundTransferPriority.High)
-                operation.Priority = BackgroundTransferPriority.High;
-        }
-        catch
-        {
+            _transfers.TryRemove(new KeyValuePair<string, CancellationTokenSource>(id, cts));
+            cts.Dispose();
         }
     }
 
@@ -238,30 +202,7 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider, IMediaPrefetch
             : resource.ExtensionName.TrimStart('.').ToLowerInvariant();
     }
 
-    // A Dolby transfer may still be running when the decoder requests a FLAC fallback.
-    private static bool MatchesContainer(DownloadOperation operation, MusicResourceBase resource) =>
-        string.Equals(Path.GetExtension(operation.ResultFile.Name), "." + GetExtension(resource),
-            StringComparison.OrdinalIgnoreCase);
-
-    private static async Task<MediaSource> CreateFromDownloadAsync(
-        MusicResourceBase resource,
-        DownloadOperation operation)
-    {
-        var source = GetExtension(resource) == "flac"
-            ? await RechunkedAudioSource.FromDownloadAsync(operation)
-            : MediaSource.CreateFromDownloadOperation(operation);
-        source.CustomProperties[MediaSourceTraits.Progressive] = true;
-        return source;
-    }
-
-    private async Task<StorageFile> CreateCacheFileAsync(SingleSongBase song, MusicResourceBase resource)
-    {
-        var cacheFolder = await GetStorageFolderAsync();
-        var fileName = string.Format(CacheFileNameFormat, NeteaseTrack.IdOf(song), GetExtension(resource));
-        return await cacheFolder.CreateFileAsync(fileName, CreationCollisionOption.ReplaceExisting);
-    }
-
-    private async Task<StorageFile?> GetCacheFileAsync(
+    private async Task<string?> GetCacheFilePathAsync(
         SingleSongBase song,
         MusicResourceBase resource,
         CancellationToken ct)
@@ -269,20 +210,21 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider, IMediaPrefetch
         try
         {
             ct.ThrowIfCancellationRequested();
-            if (_downloadOperations.ContainsKey(NeteaseTrack.IdOf(song)))
+            var id = NeteaseTrack.IdOf(song);
+            if (string.IsNullOrEmpty(id) || _transfers.ContainsKey(id))
                 return null;
 
-            var cacheFolder = await GetStorageFolderAsync();
-            var fileName = string.Format(CacheFileNameFormat, NeteaseTrack.IdOf(song), GetExtension(resource));
-            if (await cacheFolder.TryGetItemAsync(fileName) is not StorageFile cacheFile)
+            var cacheDir = await StorageMaintenance.GetCacheDirectoryAsync().ConfigureAwait(false);
+            var path = Path.Combine(cacheDir, string.Format(CacheFileNameFormat, id, GetExtension(resource)));
+            var info = new FileInfo(path);
+            if (!info.Exists)
                 return null;
 
-            var properties = await cacheFile.GetBasicPropertiesAsync();
             var expectedSize = resource is NeteaseMusicResource neteaseResource ? neteaseResource.Size : 0;
-            if (expectedSize > 0 && properties.Size == (ulong)expectedSize)
-                return cacheFile;
+            if ((expectedSize > 0 && info.Length == expectedSize) || (expectedSize <= 0 && info.Length > 0))
+                return info.FullName;
 
-            await cacheFile.DeleteAsync();
+            info.Delete();
             return null;
         }
         catch (OperationCanceledException)
@@ -293,45 +235,5 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider, IMediaPrefetch
         {
             return null;
         }
-    }
-
-    private async Task<bool> SupportsRandomAccessAsync(Uri playUri, CancellationToken ct)
-    {
-        if (_randomAccessSupportByHost.TryGetValue(playUri.Host, out var cached))
-            return cached;
-
-        using var message = new HttpRequestMessage(HttpMethod.Head, playUri);
-        using var preflightResponse = await _httpClient.SendAsync(message, ct);
-        var supported = preflightResponse.Content.Headers.LastModified is not null;
-        if (preflightResponse.IsSuccessStatusCode)
-            _randomAccessSupportByHost[playUri.Host] = supported;
-        return supported;
-    }
-
-    private async Task<MediaSource?> DownloadAndCreateMediaSourceAsync(
-        SingleSongBase song,
-        MusicResourceBase resource,
-        Uri playUri,
-        CancellationToken ct)
-    {
-        if (_downloadOperations.TryGetValue(NeteaseTrack.IdOf(song), out var existingOperation))
-        {
-            if (!MatchesContainer(existingOperation, resource))
-                return MediaSource.CreateFromUri(playUri);
-            Prioritize(existingOperation);
-            return await CreateFromDownloadAsync(resource, existingOperation);
-        }
-
-        var supportsRandomAccess = await SupportsRandomAccessAsync(playUri, ct);
-        var destinationFile = await CreateCacheFileAsync(song, resource);
-        var operation = _downloader.CreateDownload(playUri, destinationFile);
-        operation.IsRandomAccessRequired = supportsRandomAccess;
-        operation.Priority = BackgroundTransferPriority.High;
-        _downloadOperations[NeteaseTrack.IdOf(song)] = operation;
-        StartTransfer(NeteaseTrack.IdOf(song), operation);
-
-        return supportsRandomAccess
-            ? await CreateFromDownloadAsync(resource, operation)
-            : MediaSource.CreateFromUri(playUri);
     }
 }

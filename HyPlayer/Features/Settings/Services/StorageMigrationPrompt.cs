@@ -1,12 +1,13 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
+using Avalonia.Controls;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Platform.Downloads;
 using HyPlayer.Platform.Storage;
@@ -21,17 +22,16 @@ public static class StorageMigrationPrompt
     public static async Task<bool> OfferAsync(
         string what,
         string? oldPath,
-        StorageFolder destination,
+        string destinationPath,
         StorageContentKind kind)
     {
-        if (string.IsNullOrEmpty(oldPath) || FolderAccess.IsSamePath(oldPath, destination.Path)) return true;
+        if (string.IsNullOrEmpty(oldPath) || FolderAccess.IsSamePath(oldPath, destinationPath)) return true;
 
-        StorageFolder source;
         List<StorageItemInfo> items;
         try
         {
-            source = await StorageFolder.GetFolderFromPathAsync(oldPath);
-            items = await StorageMaintenance.CollectAsync(source, kind, destination.Path);
+            if (!Directory.Exists(oldPath)) return true;
+            items = await StorageMaintenance.CollectAsync(oldPath, kind, destinationPath);
         }
         catch
         {
@@ -44,19 +44,19 @@ public static class StorageMigrationPrompt
         foreach (var item in items) totalBytes += item.Size;
 
         var notification = Ioc.Default.GetRequiredService<INotificationService>();
-        var choice = await ShowAsync(new ContentDialog
+        var choice = await ShowAsync(new FAContentDialog
         {
             Title = $"迁移{what}",
             Content = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
                 Text = $"原位置有 {items.Count} 个{what}文件（共 {StorageMaintenance.FormatSize(totalBytes)}），" +
-                       $"是否迁移到新位置？\n\n{source.Path}\n→ {destination.Path}"
+                       $"是否迁移到新位置？\n\n{oldPath}\n→ {destinationPath}"
             },
             PrimaryButtonText = "迁移",
             SecondaryButtonText = "不迁移",
             CloseButtonText = "取消",
-            DefaultButton = ContentDialogButton.Primary
+            DefaultButton = FAContentDialogButton.Primary
         });
         if (choice is null)
         {
@@ -64,10 +64,10 @@ public static class StorageMigrationPrompt
             return false;
         }
 
-        if (choice == ContentDialogResult.None) return false;
-        if (choice == ContentDialogResult.Secondary) return true;
+        if (choice == FAContentDialogResult.None) return false;
+        if (choice == FAContentDialogResult.Secondary) return true;
 
-        var deleteOriginal = await ShowAsync(new ContentDialog
+        var deleteOriginal = await ShowAsync(new FAContentDialog
         {
             Title = "删除原位置的文件",
             Content = new TextBlock
@@ -77,10 +77,10 @@ public static class StorageMigrationPrompt
             },
             PrimaryButtonText = "删除",
             CloseButtonText = "保留",
-            DefaultButton = ContentDialogButton.Close
-        }) == ContentDialogResult.Primary;
+            DefaultButton = FAContentDialogButton.Close
+        }) == FAContentDialogResult.Primary;
 
-        var result = await RunAsync(what, source, destination, items, deleteOriginal, notification);
+        var result = await RunAsync(what, oldPath, destinationPath, items, deleteOriginal, notification);
         if (kind == StorageContentKind.Music && result.Moved > 0)
             DownloadedTrackIndex.ScheduleScan(RescanDelay);
 
@@ -90,8 +90,8 @@ public static class StorageMigrationPrompt
 
     private static async Task<StorageMigrationResult> RunAsync(
         string what,
-        StorageFolder source,
-        StorageFolder destination,
+        string sourcePath,
+        string destinationPath,
         IReadOnlyList<StorageItemInfo> items,
         bool deleteOriginal,
         INotificationService notification)
@@ -110,7 +110,7 @@ public static class StorageMigrationPrompt
         using var cancellation = new CancellationTokenSource();
         var finished = false;
         var stopping = false;
-        var dialog = new ContentDialog
+        var dialog = new FAContentDialog
         {
             Title = $"正在迁移{what}",
             Content = panel,
@@ -144,7 +144,7 @@ public static class StorageMigrationPrompt
         var token = cancellation.Token;
         try
         {
-            return await StorageMaintenance.MigrateAsync(source, destination, items, deleteOriginal, progress, token);
+            return await StorageMaintenance.MigrateAsync(sourcePath, destinationPath, items, deleteOriginal, progress, token);
         }
         finally
         {
@@ -172,7 +172,7 @@ public static class StorageMigrationPrompt
             : detail + "；已迁移文件的原件已删除";
     }
 
-    private static async Task<ContentDialogResult?> ShowAsync(ContentDialog dialog)
+    private static async Task<FAContentDialogResult?> ShowAsync(FAContentDialog dialog)
     {
         try
         {

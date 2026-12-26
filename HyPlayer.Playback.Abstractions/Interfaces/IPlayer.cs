@@ -33,5 +33,7 @@ public interface IPlayer
     double GetPlaybackSourceSpeed(IPlaybackSource playbackSource);
     void SetOutputVolume(double volume);
     void SetPlaybackSourceOutputVolume(double volume, IPlaybackSource playbackSource);
+    double GetPlaybackSourceOutputVolume(IPlaybackSource playbackSource);
+    void SetPrimaryPlaybackSource(IPlaybackSource playbackSource);
     Task ChangePlayerServiceImplementation(IAudioSettings settings);
 }

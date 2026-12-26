@@ -1,7 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
-using Windows.ApplicationModel.DataTransfer;
 using HyPlayer.Application.Loading;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.Application.Notifications;
 
@@ -23,20 +23,25 @@ internal static partial class ErrorNotification
 
         notification.ShowAction(title, message, "复制错误详情", () =>
         {
-            try
+            _ = CopyDetailsAsync(notification, FormatDetails(title, message, detail));
+        });
+    }
+
+    private static async System.Threading.Tasks.Task CopyDetailsAsync(INotificationService notification, string text)
+    {
+        try
+        {
+            if (await AvaloniaPlatformBridge.TryCopyTextAsync(text))
             {
-                var data = new DataPackage();
-                data.SetText(FormatDetails(title, message, detail));
-                Clipboard.SetContent(data);
-            }
-            catch (Exception)
-            {
-                notification.ShowMessage("复制错误详情失败", "无法写入剪贴板，请稍后重试");
+                notification.ShowMessage("已复制错误详情");
                 return;
             }
+        }
+        catch (Exception)
+        {
+        }
 
-            notification.ShowMessage("已复制错误详情");
-        });
+        notification.ShowMessage("复制错误详情失败", "无法写入剪贴板，请稍后重试");
     }
 
     internal static string FormatDetails(string title, string message, string detail)

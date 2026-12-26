@@ -1,30 +1,27 @@
 using System;
 using System.Diagnostics;
 using System.Net.Http;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage.Streams;
 using HyPlayer.Domain.Settings;
 using HyPlayer.NeteaseProvider.Models;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Features.Playback.Services;
 
 /// <summary>
-///     播放通知服务 — 负责系统媒体显示更新和封面下载。
+///     播放通知服务 — 负责系统媒体会话显示更新（如 Linux MPRIS）与封面下载。
 /// </summary>
 public sealed class PlaybackNotificationService : IPlaybackNotificationService
 {
     private const int CoverPixels = 1024;
     private readonly object _coverPublishGate = new();
     private readonly HttpClient _http;
-    private readonly IPlayer _player;
+    private readonly ISystemMediaSessionService _mediaSession;
     private readonly UISettings _uiSettings;
     private readonly PlaybackStateService _state;
     private int _coverRequestVersion;
@@ -35,12 +32,12 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
         PlaybackStateService state,
         UISettings uiSettings,
         HttpClient http,
-        IPlayer player)
+        ISystemMediaSessionService mediaSession)
     {
         _state = state;
         _uiSettings = uiSettings;
         _http = http;
-        _player = player;
+        _mediaSession = mediaSession;
     }
 
     /// <inheritdoc />
@@ -48,21 +45,20 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
     {
         if (providerItem == null) return;
         var version = Interlocked.Increment(ref _trackChangeVersion);
-        UpdateSmtcDisplayInfo(providerItem);
+        UpdateSystemMediaDisplayInfo(providerItem);
 
         if (!_uiSettings.NoImage)
         {
-            await RefreshCoverAsync(providerItem);
+            await RefreshCoverAsync(providerItem).ConfigureAwait(false);
             if (version != Volatile.Read(ref _trackChangeVersion)) return;
-            UpdateSmtcThumbnail();
+            await UpdateSystemMediaThumbnailAsync().ConfigureAwait(false);
         }
         else
         {
             lock (_coverPublishGate)
             {
                 Interlocked.Increment(ref _coverRequestVersion);
-                _state.CoverStream = null;
-                _state.CoverStreamReference = null;
+                _state.CoverBytes = null;
             }
         }
     }
@@ -76,7 +72,7 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
             if (_uiSettings.NoImage || !ReferenceEquals(providerItem, _state.NowPlayingProviderItem)) return;
             requestVersion = Interlocked.Increment(ref _coverRequestVersion);
         }
-        InMemoryRandomAccessStream newStream = null;
+
         try
         {
             byte[]? bytes = null;
@@ -84,38 +80,25 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
             if (preload is not null && preload.Matches(providerItem))
             {
                 Interlocked.CompareExchange(ref _preloadedCover, null, preload);
-                if (!forceRefresh) bytes = await preload.Bytes;
+                if (!forceRefresh) bytes = await preload.Bytes.ConfigureAwait(false);
             }
 
-            bytes ??= await DownloadCoverAsync(providerItem);
-            if (bytes is null) return;
+            bytes ??= await DownloadCoverAsync(providerItem).ConfigureAwait(false);
+            if (bytes is null || bytes.Length == 0) return;
             if (requestVersion != Volatile.Read(ref _coverRequestVersion)) return;
 
-            // 替换封面流
-            newStream = new InMemoryRandomAccessStream();
-            var buffer = bytes.AsBuffer();
-            await newStream.WriteAsync(buffer);
-            newStream.Seek(0);
-            var newRef = RandomAccessStreamReference.CreateFromStream(newStream);
             lock (_coverPublishGate)
             {
                 if (requestVersion != Volatile.Read(ref _coverRequestVersion) || _uiSettings.NoImage ||
                     !ReferenceEquals(providerItem, _state.NowPlayingProviderItem)) return;
-                _state.CoverStreamReference = newRef;
-                _state.CoverStream = newStream;
-                newStream = null;
+                _state.CoverBytes = bytes;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Debug.WriteLine($"Cover load failed: {ex.Message}");
         }
-        finally
-        {
-            newStream?.Dispose();
-        }
     }
-
 
     public void PreloadCover(SingleSongBase providerItem)
     {
@@ -141,22 +124,35 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
         }
     }
 
-    private void UpdateSmtcDisplayInfo(SingleSongBase providerItem)
+    private void UpdateSystemMediaDisplayInfo(SingleSongBase providerItem)
     {
-        if (_player is AudioGraphPlayer { SMTCManager: not null } graphPlayer)
-        {
-            var title = providerItem.Name;
-            var artist = providerItem.CreatorList is { Count: > 0 } creators
-                ? string.Join(" / ", creators)
-                : string.Empty;
-            var album = providerItem.Album?.Name ?? string.Empty;
-            var trackIdentity = SmtcTrackIdentity.Create(providerItem.ProviderId, providerItem.ActualId);
+        if (!_mediaSession.IsSupported)
+            return;
 
-            graphPlayer.SMTCManager.UpdateDisplayInfo(
-                title,
-                artist,
-                album,
-                trackIdentity);
+        var title = providerItem.Name ?? string.Empty;
+        var artist = providerItem.CreatorList is { Count: > 0 } creators
+            ? string.Join(" / ", creators)
+            : string.Empty;
+        var album = providerItem.Album?.Name ?? string.Empty;
+        _mediaSession.UpdateMetadata(title, artist, album);
+    }
+
+    private async Task UpdateSystemMediaThumbnailAsync()
+    {
+        if (!_mediaSession.IsSupported)
+            return;
+
+        var bytes = _state.CoverBytes;
+        if (bytes is { Length: > 0 })
+        {
+            try
+            {
+                await _mediaSession.UpdateThumbnailAsync(bytes).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug.WriteLine($"System media thumbnail update failed: {ex.Message}");
+            }
         }
     }
 
@@ -164,11 +160,13 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
     {
         if (providerItem is not IHasCover coverProvider) return null;
 
-        var coverResult = await coverProvider.GetCoverAsync(new NeteaseImageResourceQualityTag(CoverPixels, CoverPixels));
+        var coverResult = await coverProvider
+            .GetCoverAsync(new NeteaseImageResourceQualityTag(CoverPixels, CoverPixels))
+            .ConfigureAwait(false);
         if (coverResult is IResourceResultOf<Uri?> nullableUriResult)
-            return await nullableUriResult.GetResourceAsync();
+            return await nullableUriResult.GetResourceAsync().ConfigureAwait(false);
         if (coverResult is IResourceResultOf<Uri> uriResult)
-            return await uriResult.GetResourceAsync();
+            return await uriResult.GetResourceAsync().ConfigureAwait(false);
         return null;
     }
 
@@ -181,13 +179,5 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
                    && !string.IsNullOrEmpty(song.ActualId)
                    && Song.ActualId == song.ActualId;
         }
-    }
-
-    private void UpdateSmtcThumbnail()
-    {
-        if (_state.CoverStreamReference is null) return;
-
-        if (_player is AudioGraphPlayer { SMTCManager: not null } graphPlayer)
-            graphPlayer.SMTCManager.UpdateThumbnail(_state.CoverStreamReference);
     }
 }

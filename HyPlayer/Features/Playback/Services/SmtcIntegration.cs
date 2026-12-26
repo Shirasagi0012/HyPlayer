@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.Features.Playback.Services;
 
@@ -24,14 +24,14 @@ internal sealed class SmtcPlaybackCommandDispatcher
         _movePreviousAsync = movePreviousAsync ?? throw new ArgumentNullException(nameof(movePreviousAsync));
     }
 
-    public Task DispatchAsync(SystemMediaTransportControlsButton button)
+    public Task DispatchAsync(SystemMediaCommand command)
     {
-        return button switch
+        return command switch
         {
-            SystemMediaTransportControlsButton.Play => _playAsync(),
-            SystemMediaTransportControlsButton.Pause => _pauseAsync(),
-            SystemMediaTransportControlsButton.Next => _moveNextAsync(),
-            SystemMediaTransportControlsButton.Previous => _movePreviousAsync(),
+            SystemMediaCommand.Play => _playAsync(),
+            SystemMediaCommand.Pause => _pauseAsync(),
+            SystemMediaCommand.Next => _moveNextAsync(),
+            SystemMediaCommand.Previous => _movePreviousAsync(),
             _ => Task.CompletedTask
         };
     }
@@ -67,7 +67,6 @@ internal sealed class SmtcTimelineSynchronizer(Func<bool> isEnabled, Action sync
 
         try
         {
-            // Keep a slow SMTC call off the shared clock, without queueing more work.
             await Task.Run(() =>
             {
                 if (isEnabled())

@@ -2,16 +2,11 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media.Core;
-using Windows.Storage;
-using Windows.Storage.Streams;
 using HyPlayer.NeteaseProvider.LocalMusic;
 using HyPlayer.Platform.Network;
 using HyPlayer.Platform.Playback.AudioServices;
-using HyPlayer.Platform.Playback.MediaSources;
 using HyPlayer.PlayCore.Abstraction;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
@@ -29,22 +24,18 @@ public sealed class LocalProvider : ProviderBase, IMusicResourceProvidable
 
     private static readonly SemaphoreSlim _ncmDecryptGate = new(1, 1);
 
-    private static readonly ConcurrentDictionary<string, WeakReference<AudioGraphPlaybackSource>> _ncmSources =
+    private static readonly ConcurrentDictionary<string, WeakReference<byte[]>> _ncmBuffers =
         new(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly ConditionalWeakTable<AudioGraphPlaybackSource, InMemoryRandomAccessStream> _ncmStreams = new();
-
-    internal static IRandomAccessStream? TryOpenDecryptedNcm(string path)
+    internal static Stream? TryOpenDecryptedNcm(string path)
     {
-        if (!_ncmSources.TryGetValue(path, out var reference))
+        if (!_ncmBuffers.TryGetValue(path, out var reference))
             return null;
 
-        if (reference.TryGetTarget(out var source)
-            && source.PlaybackSource is not null
-            && _ncmStreams.TryGetValue(source, out var stream))
-            return stream.CloneStream();
+        if (reference.TryGetTarget(out var bytes))
+            return new MemoryStream(bytes, writable: false);
 
-        _ncmSources.TryRemove(new KeyValuePair<string, WeakReference<AudioGraphPlaybackSource>>(path, reference));
+        _ncmBuffers.TryRemove(new KeyValuePair<string, WeakReference<byte[]>>(path, reference));
         return null;
     }
 
@@ -82,7 +73,7 @@ public sealed class LocalProvider : ProviderBase, IMusicResourceProvidable
                 TypeId = song.TypeId
             };
 
-            return Task.FromResult(resource);
+            return Task.FromResult<MusicResourceBase?>(resource);
         }
         catch (Exception)
         {
@@ -90,7 +81,7 @@ public sealed class LocalProvider : ProviderBase, IMusicResourceProvidable
         }
     }
 
-    private sealed class LocalMusicResource : MusicResourceBase, IChopinPlaybackSourceResource
+    private sealed class LocalMusicResource : MusicResourceBase, IPlaybackSourceResource
     {
         public required string TypeId { get; init; }
 
@@ -98,32 +89,28 @@ public sealed class LocalProvider : ProviderBase, IMusicResourceProvidable
 
         public double? SuggestedVolume => 1d;
 
-        public async Task<AudioGraphPlaybackSource?> CreatePlaybackSourceAsync(CancellationToken ctk = default)
+        public async Task<PlaybackMediaSource?> CreateMediaSourceAsync(CancellationToken ctk = default)
         {
             ctk.ThrowIfCancellationRequested();
-            if (Uri?.IsFile != true)
+            if (!File.Exists(SourcePath))
                 return null;
 
-            var file = await StorageFile.GetFileFromPathAsync(Uri.LocalPath);
-            MediaSource mediaSource;
-            InMemoryRandomAccessStream? decrypted = null;
-            var isDolby = false;
-            if (TypeId == "ncm")
+            if (TypeId == LocalNcmSongTypeId)
             {
-                using var stream = await file.OpenStreamForReadAsync();
+                await using var stream = File.OpenRead(SourcePath);
                 if (!NCMFile.IsCorrectNCMFile(stream))
                     return null;
 
-                var playableStream = new InMemoryRandomAccessStream();
+                byte[] decryptedBytes;
                 string mimeType;
-                await _ncmDecryptGate.WaitAsync(ctk);
+                await _ncmDecryptGate.WaitAsync(ctk).ConfigureAwait(false);
                 try
                 {
                     var info = NCMFile.GetNCMMusicInfo(stream);
                     NCMFile.GetCoverByteArray(stream);
-                    var target = playableStream.AsStreamForWrite();
-                    await NCMFile.CopyDecryptedContentToAsync(stream, target, ctk);
-                    await target.FlushAsync(ctk);
+                    using var memory = new MemoryStream();
+                    await NCMFile.CopyDecryptedContentToAsync(stream, memory, ctk).ConfigureAwait(false);
+                    decryptedBytes = memory.ToArray();
                     mimeType = MIMEHelper.GetNCMFileMimeType(info.Format);
                 }
                 finally
@@ -131,31 +118,11 @@ public sealed class LocalProvider : ProviderBase, IMusicResourceProvidable
                     _ncmDecryptGate.Release();
                 }
 
-                playableStream.Seek(0);
-                mediaSource = await RechunkedAudioSource.FromStreamAsync(
-                    playableStream,
-                    () => MediaSource.CreateFromStream(playableStream, mimeType));
-                decrypted = playableStream;
-            }
-            else
-            {
-                isDolby = await MediaSourceFiles.IsDolbyAtmosFileAsync(file, file.FileType, ctk).ConfigureAwait(false);
-                mediaSource = string.Equals(file.FileType, ".flac", StringComparison.OrdinalIgnoreCase)
-                    ? await RechunkedAudioSource.FromFileAsync(file)
-                    : MediaSource.CreateFromStorageFile(file);
+                _ncmBuffers[SourcePath] = new WeakReference<byte[]>(decryptedBytes);
+                return PlaybackMediaSource.FromMemory(decryptedBytes, mimeType);
             }
 
-            var source = new AudioGraphPlaybackSource(mediaSource)
-            {
-                UseNativeMediaPlayer = isDolby
-            };
-            if (decrypted is not null)
-            {
-                _ncmStreams.Add(source, decrypted);
-                _ncmSources[SourcePath] = new WeakReference<AudioGraphPlaybackSource>(source);
-            }
-
-            return source;
+            return PlaybackMediaSource.FromFile(SourcePath);
         }
 
         public override Task<ResourceResultBase> GetResourceAsync(
@@ -164,11 +131,11 @@ public sealed class LocalProvider : ProviderBase, IMusicResourceProvidable
         {
             ctk.ThrowIfCancellationRequested();
 
-            var exists = Uri?.IsFile == true && File.Exists(Uri.LocalPath);
+            var exists = File.Exists(SourcePath);
             return Task.FromResult<ResourceResultBase>(new LocalMusicResourceResult
             {
                 ExternalException =
-                    exists ? null : new FileNotFoundException("Local music file was not found.", Uri?.LocalPath),
+                    exists ? null : new FileNotFoundException("Local music file was not found.", SourcePath),
                 ResourceStatus = exists ? ResourceStatus.Success : ResourceStatus.Fail
             });
         }

@@ -1,5 +1,3 @@
-using Windows.Storage;
-
 namespace HyPlayer.Domain.Settings;
 
 /// <summary>

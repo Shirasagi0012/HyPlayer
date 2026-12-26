@@ -1,7 +1,6 @@
 using System;
 using HyPlayer.Application.Threading;
 using HyPlayer.UI.TeachingTips;
-using Microsoft.UI.Xaml.Controls;
 
 namespace HyPlayer.Application.Notifications;
 
@@ -36,8 +35,7 @@ public class NotificationService : INotificationService
         _teachingTip.Items.Enqueue(item);
         _ = _uiThreadDispatcher.TryRunAsync(() =>
         {
-            var tip = _teachingTip.Tip as TeachingTip;
-            if (tip != null && !tip.IsOpen)
+            if (_teachingTip.Tip != null && !_teachingTip.IsOpen)
                 _teachingTip.Roll(false);
         });
     }

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 using HyPlayer.Domain.Lyrics;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 
@@ -34,7 +33,7 @@ public interface ILyricService
     /// <summary>
     ///     导入本地歌词并写入当前播放歌曲的歌词状态/缓存。
     /// </summary>
-    Task<HyLyricInfo?> ImportLyricsAsync(StorageFile lyricFile, SingleSongBase? currentSong,
+    Task<HyLyricInfo?> ImportLyricsAsync(string lyricFilePath, SingleSongBase? currentSong,
         CancellationToken ct = default);
 
     /// <summary>

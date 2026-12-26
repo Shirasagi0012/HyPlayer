@@ -1,8 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
-using Windows.ApplicationModel.Core;
-using Windows.UI.Core;
+using Avalonia.Threading;
 using HyPlayer.Application.State;
 using HyPlayer.Application.Threading;
 
@@ -18,48 +17,49 @@ public sealed class UIThreadDispatcher : IUIThreadDispatcher
         _lifecycle = lifecycle;
     }
 
-    public Task<bool> TryRunAsync(Action action)
+    public async Task<bool> TryRunAsync(Action action)
     {
-        return TryRunCoreAsync(action);
-    }
-
-    public Task<bool> TryRunAsync(Func<Task> action)
-    {
-        return TryRunCoreAsync(action);
-    }
-
-    private async Task<bool> TryRunCoreAsync(Action action)
-    {
-        var dispatcher = TryGetMainDispatcher();
-        if (dispatcher is null) return false;
-
-        await dispatcher.RunOnUIThreadAsync(action);
-        return true;
-    }
-
-    private async Task<bool> TryRunCoreAsync(Func<Task> action)
-    {
-        var dispatcher = TryGetMainDispatcher();
-        if (dispatcher is null) return false;
-
-        await dispatcher.RunOnUIThreadAsync(action);
-        return true;
-    }
-
-    private CoreDispatcher? TryGetMainDispatcher()
-    {
-        if (_lifecycle.IsInBackground) return null;
+        ArgumentNullException.ThrowIfNull(action);
+        if (_lifecycle.IsInBackground) return false;
 
         try
         {
-            return CoreApplication.Views.Count > 0
-                ? CoreApplication.MainView.Dispatcher
-                : null;
+            if (Dispatcher.UIThread.CheckAccess())
+            {
+                action();
+                return true;
+            }
+
+            await Dispatcher.UIThread.InvokeAsync(action);
+            return true;
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"UI dispatch failed: {ex.Message}");
-            return null;
+            return false;
+        }
+    }
+
+    public async Task<bool> TryRunAsync(Func<Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (_lifecycle.IsInBackground) return false;
+
+        try
+        {
+            if (Dispatcher.UIThread.CheckAccess())
+            {
+                await action();
+                return true;
+            }
+
+            await Dispatcher.UIThread.InvokeAsync(action);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"UI dispatch failed: {ex.Message}");
+            return false;
         }
     }
 }

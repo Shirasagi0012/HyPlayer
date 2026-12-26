@@ -1,10 +1,9 @@
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media.Core;
-using Windows.Storage;
-using Windows.Storage.Streams;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Platform.Playback.MediaSources;
 
@@ -12,7 +11,7 @@ public interface IMediaSourceProvider
 {
     string Id { get; }
 
-    Task<MediaSource?> CreateAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct);
+    Task<PlaybackMediaSource?> CreateAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct);
 }
 
 public interface IMediaPrefetchProvider
@@ -28,30 +27,21 @@ public interface IMediaTransferProvider
 
     Task<bool> IsCachedAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct);
 
-    Task<StorageFile?> FindCachedFileAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct);
+    Task<string?> FindCachedFilePathAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct);
 }
 
 public interface IMediaOfflineProvider
 {
-    Task<StorageFile?> FindOfflineFileAsync(SingleSongBase song);
+    Task<string?> FindOfflineFilePathAsync(SingleSongBase song);
 }
 
 public static class MediaSourceTraits
 {
     public const string Progressive = "progressive";
 
-    public static bool IsProgressive(MediaSource? source)
+    public static bool IsProgressive(PlaybackMediaSource? source)
     {
-        try
-        {
-            return source is not null
-                   && source.CustomProperties.TryGetValue(Progressive, out var value)
-                   && value is true;
-        }
-        catch
-        {
-            return false;
-        }
+        return source?.Tag is string tag && tag == Progressive;
     }
 }
 
@@ -65,7 +55,7 @@ public interface IMediaSourceService
 
     Task<bool> CanSeekBeforePlaybackAsync(SingleSongBase song, CancellationToken ct);
 
-    Task<IRandomAccessStream?> OpenLocalAudioAsync(SingleSongBase song, CancellationToken ct);
+    Task<Stream?> OpenLocalAudioAsync(SingleSongBase song, CancellationToken ct);
 
-    Task<MediaSource?> CreateMediaSourceAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct);
+    Task<PlaybackMediaSource?> CreateMediaSourceAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct);
 }

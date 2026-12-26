@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Windows.Storage;
+using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Features.Settings.Services;
 
@@ -54,7 +54,7 @@ public partial class LocalLibrarySettings(DownloadSettings downloadSettings) : S
     {
         get
         {
-            var folders = GetSettings(nameof(ScanLocalFolders), KnownFolders.MusicLibrary.Path);
+            var folders = GetSettings(nameof(ScanLocalFolders), AppData.Current.GetDefaultMusicDirectory());
             return [.. folders.Split("\r\n")];
         }
         set => SetSettings(nameof(ScanLocalFolders), string.Join("\r\n", value));

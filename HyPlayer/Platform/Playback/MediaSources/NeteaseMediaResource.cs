@@ -9,7 +9,7 @@ using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Platform.Playback.MediaSources;
 
-public sealed class NeteaseMediaResource : NeteaseMusicResource, IChopinPlaybackSourceResource
+public sealed class NeteaseMediaResource : NeteaseMusicResource, IPlaybackSourceResource
 {
     private readonly IMediaSourceService _service;
 
@@ -27,12 +27,8 @@ public sealed class NeteaseMediaResource : NeteaseMusicResource, IChopinPlayback
 
     public double? SuggestedVolume => null;
 
-    public async Task<AudioGraphPlaybackSource?> CreatePlaybackSourceAsync(CancellationToken ctk = default)
+    public Task<PlaybackMediaSource?> CreateMediaSourceAsync(CancellationToken ctk = default)
     {
-        var mediaSource = await _service.CreateMediaSourceAsync(Song, this, ctk).ConfigureAwait(false);
-        return mediaSource is null ? null : new AudioGraphPlaybackSource(mediaSource)
-        {
-            UseNativeMediaPlayer = Level == "dolby"
-        };
+        return _service.CreateMediaSourceAsync(Song, this, ctk);
     }
 }

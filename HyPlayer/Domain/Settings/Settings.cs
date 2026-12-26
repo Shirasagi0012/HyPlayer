@@ -2,9 +2,10 @@ using CommunityToolkit.Mvvm.DependencyInjection;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.CompilerServices;
-using Windows.Storage;
-using Windows.UI;
+using Avalonia.Media;
+using HyPlayer.Platform.AppData;
 using HyPlayerUISettings = HyPlayer.Domain.Settings.UISettings;
 
 namespace HyPlayer.Domain.Settings
@@ -163,7 +164,7 @@ namespace HyPlayer.Domain.Settings
             get => GetSettings(nameof(writedownloadFileInfo), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(writedownloadFileInfo)] = value;
+                AppData.Current.LocalSettings.Set(nameof(writedownloadFileInfo), value);
                 OnPropertyChanged();
             }
         }
@@ -173,7 +174,7 @@ namespace HyPlayer.Domain.Settings
             get => GetSettings(nameof(write163Info), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(write163Info)] = value;
+                AppData.Current.LocalSettings.Set(nameof(write163Info), value);
                 OnPropertyChanged();
             }
         }
@@ -181,7 +182,7 @@ namespace HyPlayer.Domain.Settings
         public OccupySolution downloadNameOccupySolution
         {
             get => GetSettings(nameof(downloadNameOccupySolution), OccupySolution.Skip);
-            set { ApplicationData.Current.LocalSettings.Values[nameof(downloadNameOccupySolution)] = (int)value; OnPropertyChanged(); }
+            set { AppData.Current.LocalSettings.Set(nameof(downloadNameOccupySolution), (int)value); OnPropertyChanged(); }
         }
 
         public string downloadDir
@@ -190,18 +191,18 @@ namespace HyPlayer.Domain.Settings
             {
                 try
                 {
-                    return GetSettings(nameof(downloadDir), KnownFolders.MusicLibrary
-                        .CreateFolderAsync(nameof(HyPlayer), CreationCollisionOption.OpenIfExists).AsTask().Result
-                        .Path);
+                    var path = Path.Combine(AppData.Current.GetDefaultMusicDirectory(), nameof(HyPlayer));
+                    Directory.CreateDirectory(path);
+                    return GetSettings(nameof(downloadDir), path);
                 }
                 catch
                 {
-                    return ApplicationData.Current.LocalCacheFolder.Path;
+                    return AppData.Current.GetRootPath(AppDataArea.Cache);
                 }
             }
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(downloadDir)] = value;
+                AppData.Current.LocalSettings.Set(nameof(downloadDir), value);
                 OnPropertyChanged();
             }
         }
@@ -211,7 +212,7 @@ namespace HyPlayer.Domain.Settings
             get => GetSettings(nameof(downloadFileName), "{$SINGER} - {$SONGNAME}");
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(downloadFileName)] = value;
+                AppData.Current.LocalSettings.Set(nameof(downloadFileName), value);
                 OnPropertyChanged();
             }
         }
@@ -221,7 +222,7 @@ namespace HyPlayer.Domain.Settings
             get => GetSettings(nameof(downloadAudioRate), "hires");
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(downloadAudioRate)] = value;
+                AppData.Current.LocalSettings.Set(nameof(downloadAudioRate), value);
                 OnPropertyChanged();
             }
         }
@@ -236,12 +237,12 @@ namespace HyPlayer.Domain.Settings
                 }
                 catch
                 {
-                    return ApplicationData.Current.LocalCacheFolder.Path;
+                    return AppData.Current.GetRootPath(AppDataArea.Cache);
                 }
             }
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(searchingDir)] = value;
+                AppData.Current.LocalSettings.Set(nameof(searchingDir), value);
                 OnPropertyChanged();
             }
         }
@@ -251,7 +252,7 @@ namespace HyPlayer.Domain.Settings
             get => GetSettings(nameof(maxDownloadCount), 1);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(maxDownloadCount)] = value;
+                AppData.Current.LocalSettings.Set(nameof(maxDownloadCount), value);
                 OnPropertyChanged();
             }
         }
@@ -260,12 +261,12 @@ namespace HyPlayer.Domain.Settings
         {
             get
             {
-                var folders = GetSettings(nameof(scanLocalFolder), KnownFolders.MusicLibrary.Path);
+                var folders = GetSettings(nameof(scanLocalFolder), AppData.Current.GetDefaultMusicDirectory());
                 return [.. folders.Split("\r\n")];
             }
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(scanLocalFolder)] = string.Join("\r\n", value);
+                AppData.Current.LocalSettings.Set(nameof(scanLocalFolder), string.Join("\r\n", value));
                 OnPropertyChanged();
             }
         }
@@ -275,7 +276,7 @@ namespace HyPlayer.Domain.Settings
             get => GetSettings(nameof(advancedMusicHistoryStorage), true);
             set
             {
-                ApplicationData.Current.LocalSettings.Values[nameof(advancedMusicHistoryStorage)] = value;
+                AppData.Current.LocalSettings.Set(nameof(advancedMusicHistoryStorage), value);
                 OnPropertyChanged();
             }
         }
@@ -286,7 +287,7 @@ namespace HyPlayer.Domain.Settings
             set
             {
                 if (lyricFontFamily == value) return;
-                ApplicationData.Current.LocalSettings.Values[nameof(lyricFontFamily)] = value;
+                AppData.Current.LocalSettings.Set(nameof(lyricFontFamily), value);
                 OnPropertyChanged();
             }
         }
@@ -297,39 +298,30 @@ namespace HyPlayer.Domain.Settings
 
         public static bool SaveCookies(IReadOnlyDictionary<string, string> sessionValues)
         {
-            var container = ApplicationData.Current.LocalSettings.CreateContainer("LoginedUser", ApplicationDataCreateDisposition.Always);
-            container.Values.Clear();
+            var container = AppData.Current.LocalSettings.GetOrCreateContainer("LoginedUser");
+            container.Clear();
             foreach (var item in sessionValues)
             {
-                container.Values[item.Key] = item.Value;
+                container.Set(item.Key, item.Value);
             }
             return true;
         }
 
         public static IReadOnlyDictionary<string, string> LoadCookies()
         {
-            if (ApplicationData.Current.LocalSettings.Containers.TryGetValue("LoginedUser", out var container))
+            if (AppData.Current.LocalSettings.TryGetContainer("LoginedUser", out var container))
             {
-                if (container.Values.Count == 0)
+                var values = new Dictionary<string, string>();
+                foreach (var key in container.Keys)
                 {
-                    return new Dictionary<string, string>();
+                    if (container.TryGet<string>(key, out var value))
+                        values[key] = value;
                 }
-                else
-                {
-                    var values = new Dictionary<string, string>();
-                    foreach (var item in container.Values)
-                    {
-                        if (item.Value is string value)
-                            values[item.Key] = value;
-                    }
 
-                    return values;
-                }
+                return values;
             }
-            else
-            {
-                return new Dictionary<string, string>();
-            }
+
+            return new Dictionary<string, string>();
         }
 
         // ===================================================================
@@ -343,7 +335,7 @@ namespace HyPlayer.Domain.Settings
         {
             try
             {
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName)); ;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
             }
             catch
             {
@@ -355,13 +347,7 @@ namespace HyPlayer.Domain.Settings
         {
             try
             {
-                var success = ApplicationData.Current.LocalSettings.Values.TryGetValue(propertyName, out object value);
-                if (success)
-                {
-                    return (T)value;
-                }
-
-                return defaultValue;
+                return AppData.Current.LocalSettings.Get(propertyName, defaultValue);
             }
             catch
             {

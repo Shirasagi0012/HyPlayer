@@ -6,7 +6,6 @@ using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Platform.Serialization;
@@ -15,17 +14,15 @@ namespace HyPlayer.Platform.Storage.Cache;
 
 public static class SimpleCacher
 {
-    private static StorageFolder? _cacheFolder;
+    private static string? _cacheFolderPath;
     private static int _folderVersion;
     private static readonly object _folderSync = new();
     private static readonly SemaphoreSlim _initializeLock = new(1, 1);
     private static readonly ConcurrentDictionary<Type, bool> _jsonSupportedTypes = new();
 
-
     public static async Task InitializeAsync()
     {
-        await GetFolderAsync().ConfigureAwait(false);
-        // cacheFolder = await ApplicationData.Current.LocalCacheFolder.CreateFolderAsync("cache", CreationCollisionOption.OpenIfExists);
+        await GetFolderPathAsync().ConfigureAwait(false);
     }
 
     public static void Reset()
@@ -33,13 +30,13 @@ public static class SimpleCacher
         lock (_folderSync)
         {
             _folderVersion++;
-            _cacheFolder = null;
+            _cacheFolderPath = null;
         }
     }
 
-    private static async Task<StorageFolder> GetFolderAsync()
+    private static async Task<string> GetFolderPathAsync()
     {
-        if (_cacheFolder is { } current) return current;
+        if (_cacheFolderPath is { } current) return current;
 
         await _initializeLock.WaitAsync().ConfigureAwait(false);
         try
@@ -47,14 +44,15 @@ public static class SimpleCacher
             int version;
             lock (_folderSync)
             {
-                if (_cacheFolder is { } initialized) return initialized;
+                if (_cacheFolderPath is { } initialized) return initialized;
                 version = _folderVersion;
             }
 
-            var folder = await StorageMaintenance.GetCacheFolderAsync().ConfigureAwait(false);
+            var folder = await StorageMaintenance.GetCacheDirectoryAsync().ConfigureAwait(false);
+            Directory.CreateDirectory(folder);
             lock (_folderSync)
             {
-                if (version == _folderVersion) _cacheFolder = folder;
+                if (version == _folderVersion) _cacheFolderPath = folder;
             }
 
             return folder;
@@ -73,11 +71,11 @@ public static class SimpleCacher
 
         var type = cacheType.ToString();
 
-        // create new type dir
-        StorageFolder dir;
+        string dir;
         try
         {
-            dir = await (await GetFolderAsync()).CreateFolderAsync(type, CreationCollisionOption.OpenIfExists);
+            dir = Path.Combine(await GetFolderPathAsync().ConfigureAwait(false), type);
+            Directory.CreateDirectory(dir);
         }
         catch
         {
@@ -87,22 +85,19 @@ public static class SimpleCacher
 
         cancellationToken.ThrowIfCancellationRequested();
         restart:
-        var fileName = $"{id}.cache";
+        var filePath = Path.Combine(dir, $"{id}.cache");
         var hasCache = false;
         var supportsJsonCache = SupportsJsonCache<T>();
-        if (supportsJsonCache && await dir.TryGetItemAsync(fileName) is StorageFile cacheFile && !forceRefresh)
+        if (supportsJsonCache && File.Exists(filePath) && !forceRefresh)
         {
             hasCache = true;
-            // Check for expiration
-            var properties = await cacheFile.GetBasicPropertiesAsync();
+            var modified = new DateTimeOffset(File.GetLastWriteTimeUtc(filePath), TimeSpan.Zero);
             cancellationToken.ThrowIfCancellationRequested();
-            if (forceUseCache || !expiration.HasValue ||
-                DateTimeOffset.Now - properties.DateModified < expiration.Value)
+            if (forceUseCache || !expiration.HasValue || DateTimeOffset.UtcNow - modified < expiration.Value)
             {
-                // Cache is still valid, read from it
                 try
                 {
-                    using var stream = await cacheFile.OpenStreamForReadAsync();
+                    await using var stream = File.OpenRead(filePath);
                     var rst = await JsonSerializer.DeserializeAsync<T>(
                         stream,
                         JsonDefaults.TypeInfo<T>(),
@@ -124,7 +119,6 @@ public static class SimpleCacher
             }
         }
 
-        // Cache is either not found or expired, create a new one
         T? data = default;
         try
         {
@@ -135,34 +129,35 @@ public static class SimpleCacher
         {
             if (hasCache)
             {
-                // If we had a cache but the creator failed, use the existing cache
                 forceUseCache = true;
                 goto restart;
             }
         }
 
         if (data == null) return default;
-
         if (!supportsJsonCache) return data;
 
+        var tempPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var file = await dir.CreateFileAsync(fileName, CreationCollisionOption.OpenIfExists);
-            using var stream = await file.OpenStreamForWriteAsync();
-            stream.SetLength(0);
-            await JsonSerializer.SerializeAsync(stream, data, JsonDefaults.TypeInfo<T>(), cancellationToken)
-                .ConfigureAwait(false);
+            await using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                await JsonSerializer.SerializeAsync(stream, data, JsonDefaults.TypeInfo<T>(), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            File.Move(tempPath, filePath, overwrite: true);
         }
         catch (NotSupportedException)
         {
             _jsonSupportedTypes[typeof(T)] = false;
+            TryDeleteFile(tempPath);
         }
         catch
         {
-            //ignore
+            TryDeleteFile(tempPath);
         }
-
 
         return data;
     }
@@ -207,30 +202,60 @@ public static class SimpleCacher
 
     public static async Task ResetCacheAsync(CacheType type, string id, bool isPrefix = false)
     {
-        var root = await GetFolderAsync();
-        var dir = await root.CreateFolderAsync(type.ToString()!, CreationCollisionOption.OpenIfExists);
-        var files = await dir.GetFilesAsync();
-        foreach (var file in files)
-            if (isPrefix && file.Name.StartsWith(id))
-                await file.DeleteAsync();
-            else if (!isPrefix && file.Name == $"{id}.cache") await file.DeleteAsync();
+        var dir = Path.Combine(await GetFolderPathAsync().ConfigureAwait(false), type.ToString());
+        if (!Directory.Exists(dir)) return;
+
+        foreach (var path in Directory.EnumerateFiles(dir))
+        {
+            var name = Path.GetFileName(path);
+            if ((isPrefix && name.StartsWith(id, StringComparison.Ordinal))
+                || (!isPrefix && name == $"{id}.cache"))
+            {
+                TryDeleteFile(path);
+            }
+        }
     }
 
     public static async Task ClearCacheAsync(CacheType type)
     {
-        var root = await GetFolderAsync();
-        var dir = await root.CreateFolderAsync(type.ToString()!, CreationCollisionOption.OpenIfExists);
-        var files = await dir.GetFilesAsync();
-        foreach (var file in files) await file.DeleteAsync();
+        var dir = Path.Combine(await GetFolderPathAsync().ConfigureAwait(false), type.ToString());
+        if (!Directory.Exists(dir)) return;
+
+        foreach (var path in Directory.EnumerateFiles(dir))
+            TryDeleteFile(path);
     }
 
     public static async Task ClearAllCacheAsync()
     {
-        var root = await GetFolderAsync();
-        var files = await root.GetFoldersAsync();
-        foreach (var file in files)
-            if (StorageMaintenance.IsCacheFolderName(file.Name))
-                await file.DeleteAsync();
+        var root = await GetFolderPathAsync().ConfigureAwait(false);
+        if (!Directory.Exists(root)) return;
+
+        foreach (var dir in Directory.EnumerateDirectories(root))
+        {
+            var name = Path.GetFileName(dir);
+            if (StorageMaintenance.IsCacheFolderName(name))
+            {
+                try
+                {
+                    Directory.Delete(dir, recursive: true);
+                }
+                catch
+                {
+                }
+            }
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+        }
     }
 }
 

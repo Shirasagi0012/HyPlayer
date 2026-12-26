@@ -1,45 +1,58 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Numerics;
-using System.Threading.Tasks;
-using Windows.Graphics.Imaging;
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 
 namespace HyPlayer.Platform.Imaging;
 
 public static class ImageDecoder
 {
-    private const uint SampleSize = 128;
+    private const int SampleSize = 128;
 
-    public static async Task<List<Vector4>> GetPixelColor(BitmapDecoder bitmapDecoder)
+    public static List<Vector4> GetPixelColor(Stream imageStream)
     {
-        var width = bitmapDecoder.PixelWidth;
-        var height = bitmapDecoder.PixelHeight;
-        var scale = Math.Min(1d, SampleSize / (double)Math.Max(1, Math.Max(width, height)));
-        var transform = new BitmapTransform
+        if (imageStream.CanSeek)
+            imageStream.Position = 0;
+
+        using var bitmap = Bitmap.DecodeToWidth(imageStream, SampleSize);
+        return GetPixelColor(bitmap);
+    }
+
+    public static List<Vector4> GetPixelColor(Bitmap bitmap)
+    {
+        var pixelSize = bitmap.PixelSize;
+        if (pixelSize.Width <= 0 || pixelSize.Height <= 0)
+            return [];
+
+        using var readableBitmap = new WriteableBitmap(
+            pixelSize,
+            new Avalonia.Vector(96, 96),
+            PixelFormat.Bgra8888,
+            AlphaFormat.Unpremul);
+        using var framebuffer = readableBitmap.Lock();
+        bitmap.CopyPixels(framebuffer);
+
+        var pixels = new byte[checked(framebuffer.RowBytes * pixelSize.Height)];
+        Marshal.Copy(framebuffer.Address, pixels, 0, pixels.Length);
+
+        var vectors = new List<Vector4>(pixelSize.Width * pixelSize.Height);
+        for (var y = 0; y < pixelSize.Height; y++)
         {
-            ScaledWidth = Math.Max(1, (uint)Math.Round(width * scale)),
-            ScaledHeight = Math.Max(1, (uint)Math.Round(height * scale)),
-            InterpolationMode = BitmapInterpolationMode.Fant
-        };
-        var pixelDataProvider = await bitmapDecoder.GetPixelDataAsync(
-            BitmapPixelFormat.Bgra8,
-            BitmapAlphaMode.Straight,
-            transform,
-            ExifOrientationMode.IgnoreExifOrientation,
-            ColorManagementMode.DoNotColorManage);
-        var pixels = pixelDataProvider.DetachPixelData();
-        var count = pixels.Length / 4;
-        var vectors = new List<Vector4>(count);
-        for (var i = 0; i < count; i++)
-        {
-            var offset = i * 4;
-            var b = pixels[offset];
-            var g = pixels[offset + 1];
-            var r = pixels[offset + 2];
-            var a = pixels[offset + 3];
-            if (a == 0) continue;
-            var color = new Vector4(a, r, g, b);
-            vectors.Add(color);
+            var rowOffset = y * framebuffer.RowBytes;
+            for (var x = 0; x < pixelSize.Width; x++)
+            {
+                var offset = rowOffset + x * 4;
+                var b = pixels[offset];
+                var g = pixels[offset + 1];
+                var r = pixels[offset + 2];
+                var a = pixels[offset + 3];
+                if (a == 0) continue;
+                vectors.Add(new Vector4(a, r, g, b));
+            }
         }
 
         return vectors;

@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Models.Containers;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
@@ -15,7 +14,7 @@ public sealed class LocalSong : SingleSongBase, IHasTranslation
 
     public override string TypeId => IsNcm ? LocalProvider.LocalNcmSongTypeId : LocalProvider.LocalSongTypeId;
 
-    public StorageFile? StorageFile { get; init; }
+    public string? FilePath { get; init; }
 
     public Tag? FileTag { get; init; }
 

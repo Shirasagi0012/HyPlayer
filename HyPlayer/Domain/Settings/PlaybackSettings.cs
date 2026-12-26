@@ -1,10 +1,9 @@
 using System;
-using Windows.Storage;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Features.Playback.Services;
+using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.Storage.Cache;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Domain.Settings;
 
@@ -195,11 +194,11 @@ public partial class PlaybackSettings : SettingsBase
             {
                 return CustomCacheDirectory is { } custom && FolderAccess.IsUsable(custom)
                     ? custom
-                    : ApplicationData.Current.LocalCacheFolder.Path;
+                    : AppData.Current.GetRootPath(AppDataArea.Cache);
             }
             catch
             {
-                return ApplicationData.Current.LocalCacheFolder.Path;
+                return AppData.Current.GetRootPath(AppDataArea.Cache);
             }
         }
         set
@@ -216,7 +215,7 @@ public partial class PlaybackSettings : SettingsBase
 
     public bool CacheDirectoryIsCustom =>
         CustomCacheDirectory is { } custom && FolderAccess.IsUsable(custom) &&
-        !FolderAccess.IsSamePath(custom, ApplicationData.Current.LocalCacheFolder.Path);
+        !FolderAccess.IsSamePath(custom, AppData.Current.GetRootPath(AppDataArea.Cache));
 
     public void ResetCacheDirectory()
     {
@@ -379,9 +378,7 @@ public partial class PlaybackSettings : SettingsBase
 
     private void UpdateFftProcessing()
     {
-        var player = Ioc.Default.GetService<AudioGraphPlayer>();
-        if (player is not null)
-            player.EnableFFTProcessing = EnableFFT || ShowSpectrum;
+        // PORT-TODO(M4): Wire FFT processing toggle when cross-platform spectrum visualization is restored.
     }
 
     /// <summary>

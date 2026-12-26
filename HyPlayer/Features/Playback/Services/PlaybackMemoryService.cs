@@ -6,12 +6,12 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Domain.Music;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.History.Services;
+using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.Playback.MediaSources;
 using HyPlayer.Platform.Serialization;
 using HyPlayer.Platform.Storage;
@@ -142,10 +142,10 @@ public sealed partial class PlaybackMemoryService : IPlaybackMemoryService, IDis
         await _ioLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            ApplicationData.Current.LocalSettings.Values.Remove(MemorySettingsKey);
-            var file = await ApplicationData.Current.LocalCacheFolder.TryGetItemAsync(MemoryFileName);
-            if (file is not null)
-                await file.DeleteAsync();
+            AppData.Current.LocalSettings.Remove(MemorySettingsKey);
+            var path = AppData.Current.GetPath(AppDataArea.Cache, MemoryFileName);
+            if (File.Exists(path))
+                File.Delete(path);
         }
         finally
         {
@@ -277,8 +277,7 @@ public sealed partial class PlaybackMemoryService : IPlaybackMemoryService, IDis
                 if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
                     try
                     {
-                        var file = await StorageFile.GetFileFromPathAsync(path);
-                        var song = await localFileImport.LoadStorageFileAsync(file).ConfigureAwait(false);
+                        var song = await localFileImport.LoadFileAsync(path).ConfigureAwait(false);
                         result.Add(song);
                     }
                     catch
@@ -374,14 +373,12 @@ public sealed partial class PlaybackMemoryService : IPlaybackMemoryService, IDis
         {
             if (_localLibrarySettings.AdvancedMusicHistoryStorage)
             {
-                var file = await ApplicationData.Current.LocalCacheFolder.CreateFileAsync(
-                    MemoryFileName,
-                    CreationCollisionOption.OpenIfExists);
-                await FileIO.WriteTextAsync(file, text);
+                var path = AppData.Current.GetPath(AppDataArea.Cache, MemoryFileName);
+                await File.WriteAllTextAsync(path, text).ConfigureAwait(false);
             }
             else
             {
-                ApplicationData.Current.LocalSettings.Values[MemorySettingsKey] = text;
+                AppData.Current.LocalSettings.Set(MemorySettingsKey, text);
             }
         }
         finally
@@ -397,14 +394,16 @@ public sealed partial class PlaybackMemoryService : IPlaybackMemoryService, IDis
             string? text;
             if (_localLibrarySettings.AdvancedMusicHistoryStorage)
             {
-                var file = await ApplicationData.Current.LocalCacheFolder.TryGetItemAsync(MemoryFileName);
-                text = file is StorageFile storageFile
-                    ? await FileIO.ReadTextAsync(storageFile)
+                var path = AppData.Current.GetPath(AppDataArea.Cache, MemoryFileName);
+                text = File.Exists(path)
+                    ? await File.ReadAllTextAsync(path).ConfigureAwait(false)
                     : null;
             }
             else
             {
-                text = ApplicationData.Current.LocalSettings.Values[MemorySettingsKey]?.ToString();
+                text = AppData.Current.LocalSettings.TryGet<string>(MemorySettingsKey, out var stored)
+                    ? stored
+                    : null;
             }
 
             return string.IsNullOrWhiteSpace(text)

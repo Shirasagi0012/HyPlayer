@@ -9,6 +9,7 @@ public interface ITeachingTipService
 {
     Queue<TeachingTipItem> Items { get; }
     object? Tip { get; set; }
+    bool IsOpen { get; }
     void Roll(bool passiveRoll = true);
     void Clear();
     void InvokeAction();

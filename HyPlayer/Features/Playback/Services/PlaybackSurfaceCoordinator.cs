@@ -1,6 +1,6 @@
 #nullable enable
 using HyPlayer.Shell.Playback;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 
 namespace HyPlayer.Features.Playback.Services;
 
@@ -14,14 +14,14 @@ namespace HyPlayer.Features.Playback.Services;
 public sealed class PlaybackSurfaceCoordinator : IPlaybackSurfaceCoordinator
 {
     private readonly PlaybackStateService _playbackState;
-    private readonly AudioGraphPlayer _player;
+    private readonly IPlayer _player;
     private readonly PlaybackShellStateMachine _stateMachine;
     private readonly PlaybackSurfaceStore _surfaceStore;
 
     public PlaybackSurfaceCoordinator(
         PlaybackShellStateMachine stateMachine,
         PlaybackSurfaceStore surfaceStore,
-        AudioGraphPlayer player,
+        IPlayer player,
         PlaybackStateService playbackState)
     {
         _stateMachine = stateMachine;
@@ -74,7 +74,7 @@ public sealed class PlaybackSurfaceCoordinator : IPlaybackSurfaceCoordinator
 
     private bool CanExpand()
     {
-        return _player.PlayerCreated &&
+        return _player.IsInitialized &&
                _playbackState.NowPlayingProviderItem is not null &&
                _player.PrimaryPlaybackSource is not null;
     }

@@ -1,8 +1,8 @@
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media.Core;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Platform.Playback.MediaSources;
 
@@ -12,9 +12,9 @@ public sealed class NeteaseStreamingProvider : IMediaSourceProvider
 
     public string Id => ProviderId;
 
-    public Task<MediaSource?> CreateAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct)
+    public Task<PlaybackMediaSource?> CreateAsync(SingleSongBase song, MusicResourceBase resource, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(resource.Uri is null ? null : MediaSource.CreateFromUri(resource.Uri));
+        return Task.FromResult(resource.Uri is null ? null : PlaybackMediaSource.FromUri(resource.Uri));
     }
 }

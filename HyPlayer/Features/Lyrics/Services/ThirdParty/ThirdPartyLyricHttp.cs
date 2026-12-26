@@ -1,11 +1,11 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.ApplicationModel;
 
 namespace HyPlayer.Features.Lyrics.Services.ThirdParty;
 
@@ -17,8 +17,8 @@ internal static class ThirdPartyLyricHttp
 
     private static readonly Lazy<string> LazyUserAgent = new(() =>
     {
-        var version = Package.Current.Id.Version;
-        return $"HyPlayer/{version.Major}.{version.Minor}.{version.Build}.{version.Revision} (https://github.com/HyPlayer/HyPlayer)";
+        var version = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(2, 1, 0, 0);
+        return $"HyPlayer/{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}.{Math.Max(0, version.Revision)} (https://github.com/HyPlayer/HyPlayer)";
     });
 
     public static string UserAgent => LazyUserAgent.Value;

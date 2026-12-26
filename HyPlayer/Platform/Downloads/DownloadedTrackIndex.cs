@@ -2,16 +2,16 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.Storage.Search;
 using HyPlayer.Application;
-using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Domain.Settings;
 using HyPlayer.NeteaseProvider.LocalMusic;
+using HyPlayer.Platform.AppData;
+using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage.Audio;
 
 namespace HyPlayer.Platform.Downloads;
@@ -19,7 +19,8 @@ namespace HyPlayer.Platform.Downloads;
 public static class DownloadedTrackIndex
 {
     private const string IndexFileName = "downloaded_tracks.tsv";
-    private static readonly string[] _audioExtensions = [".flac", ".mp3", ".m4a", ".ogg", ".wav", ".ape"];
+    private static readonly HashSet<string> AudioExtensions =
+        new([".flac", ".mp3", ".m4a", ".ogg", ".wav", ".ape"], StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, string> _entries = new();
     private static readonly SemaphoreSlim _gate = new(1, 1);
     private static Task? _loading;
@@ -35,10 +36,11 @@ public static class DownloadedTrackIndex
     {
         try
         {
-            if (await ApplicationData.Current.LocalFolder.TryGetItemAsync(IndexFileName) is not StorageFile file)
+            var path = AppData.AppData.Current.GetPath(AppDataArea.Local, IndexFileName);
+            if (!File.Exists(path))
                 return;
 
-            foreach (var line in await FileIO.ReadLinesAsync(file))
+            foreach (var line in await File.ReadAllLinesAsync(path).ConfigureAwait(false))
             {
                 var tab = line.IndexOf('\t');
                 if (tab <= 0) continue;
@@ -58,10 +60,8 @@ public static class DownloadedTrackIndex
             var builder = new StringBuilder();
             foreach (var (id, path) in _entries)
                 builder.Append(id).Append('\t').Append(path).Append('\n');
-            var file = await ApplicationData.Current.LocalFolder.CreateFileAsync(
-                IndexFileName,
-                CreationCollisionOption.ReplaceExisting);
-            await FileIO.WriteTextAsync(file, builder.ToString());
+            var indexPath = AppData.AppData.Current.GetPath(AppDataArea.Local, IndexFileName);
+            await File.WriteAllTextAsync(indexPath, builder.ToString()).ConfigureAwait(false);
         }
         catch
         {
@@ -72,15 +72,15 @@ public static class DownloadedTrackIndex
         }
     }
 
-    public static async Task RecordAsync(string? songId, IStorageFile? file)
+    public static async Task RecordAsync(string? songId, string? filePath)
     {
-        if (string.IsNullOrEmpty(songId) || file is null) return;
+        if (string.IsNullOrEmpty(songId) || string.IsNullOrEmpty(filePath)) return;
         await EnsureLoadedAsync().ConfigureAwait(false);
-        _entries[songId] = file.Path;
+        _entries[songId] = filePath;
         await SaveAsync().ConfigureAwait(false);
     }
 
-    public static async Task<StorageFile?> TryGetAsync(string? songId)
+    public static async Task<string?> TryGetPathAsync(string? songId)
     {
         if (string.IsNullOrEmpty(songId)) return null;
         if (!AppDepository.Resolve<DownloadSettings>().PreferDownloadedFile) return null;
@@ -88,8 +88,8 @@ public static class DownloadedTrackIndex
         if (!_entries.TryGetValue(songId, out var path)) return null;
         try
         {
-            var file = await StorageFile.GetFileFromPathAsync(path);
-            if ((await file.GetBasicPropertiesAsync()).Size > 0) return file;
+            var info = new FileInfo(path);
+            if (info.Exists && info.Length > 0) return info.FullName;
         }
         catch
         {
@@ -117,32 +117,30 @@ public static class DownloadedTrackIndex
         var changed = false;
         foreach (var path in new[] { downloadDirectory, searchDirectory }.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrEmpty(path)) continue;
+            if (string.IsNullOrEmpty(path) || !Directory.Exists(path)) continue;
             try
             {
-                var folder = await StorageFolder.GetFolderFromPathAsync(path).AsTask(token).ConfigureAwait(false);
-                var options = new QueryOptions(CommonFileQuery.DefaultQuery, _audioExtensions)
+                var options = new EnumerationOptions
                 {
-                    FolderDepth = FolderDepth.Deep
+                    RecurseSubdirectories = true,
+                    IgnoreInaccessible = true
                 };
-                var query = folder.CreateFileQueryWithOptions(options);
-                for (uint start = 0; ; start += 128)
+                foreach (var filePath in Directory.EnumerateFiles(path, "*", options))
                 {
-                    var files = await query.GetFilesAsync(start, 128).AsTask(token).ConfigureAwait(false);
-                    foreach (var file in files)
-                    {
-                        token.ThrowIfCancellationRequested();
-                        if (!known.Add(file.Path)) continue;
-                        // TagLib parses synchronously: retain one sequential CPU/thread boundary.
-                        var id = await Task.Run(() => ReadTrackIdAsync(file), token).ConfigureAwait(false);
-                        if (id is null) continue;
-                        _entries[id] = file.Path;
-                        changed = true;
-                    }
-                    if (files.Count < 128) break;
+                    token.ThrowIfCancellationRequested();
+                    var ext = Path.GetExtension(filePath);
+                    if (!AudioExtensions.Contains(ext)) continue;
+                    if (!known.Add(filePath)) continue;
+                    var id = await Task.Run(() => ReadTrackId(filePath, ext), token).ConfigureAwait(false);
+                    if (id is null) continue;
+                    _entries[id] = filePath;
+                    changed = true;
                 }
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (Exception exception)
             {
                 System.Diagnostics.Debug.WriteLine($"Downloaded track scan skipped '{path}': {exception}");
@@ -152,12 +150,12 @@ public static class DownloadedTrackIndex
         if (changed) await SaveAsync().ConfigureAwait(false);
     }
 
-    private static async Task<string?> ReadTrackIdAsync(StorageFile file)
+    private static string? ReadTrackId(string filePath, string extension)
     {
         try
         {
-            using var abstraction = await UwpStorageFileAbstraction.OpenAsync(file);
-            using var tagFile = TagLibHelper.Create(abstraction, file.FileType);
+            var abstraction = new TagLib.File.LocalFileAbstraction(filePath);
+            using var tagFile = TagLibHelper.Create(abstraction, extension.ToLowerInvariant());
             return The163KeyHelper.TryGetTrackId(tagFile.Tag, out var id) ? id.ToString() : null;
         }
         catch

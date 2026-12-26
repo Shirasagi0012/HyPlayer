@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Windows.Storage;
+using HyPlayer.Platform.AppData;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 
 namespace HyPlayer.Features.Lyrics.Services;
@@ -32,27 +32,40 @@ public sealed class LyricSourcePreferences
 
     internal LyricSourcePreferences(IDictionary<string, object> values) => _values = values;
 
-    private IDictionary<string, object> Values => _values ?? Container().Values;
-
     public LyricSourceKind Get(SingleSongBase item)
     {
-        return Values.TryGetValue(Key(item), out var value) && value is string text &&
-               Enum.TryParse<LyricSourceKind>(text, out var kind)
-            ? kind
-            : LyricSourceKind.Auto;
+        var key = Key(item);
+        if (_values is not null)
+        {
+            return _values.TryGetValue(key, out var value) && value is string text &&
+                   Enum.TryParse<LyricSourceKind>(text, out var kind)
+                ? kind
+                : LyricSourceKind.Auto;
+        }
+
+        if (AppData.Current.LocalSettings.TryGetContainer(ContainerName, out var container)
+            && container.TryGet<string>(key, out var stored)
+            && Enum.TryParse<LyricSourceKind>(stored, out var parsed))
+        {
+            return parsed;
+        }
+
+        return LyricSourceKind.Auto;
     }
 
     public void Set(SingleSongBase item, LyricSourceKind kind)
     {
-        var values = Values;
-        if (kind == LyricSourceKind.Auto) values.Remove(Key(item));
-        else values[Key(item)] = kind.ToString();
-    }
+        var key = Key(item);
+        if (_values is not null)
+        {
+            if (kind == LyricSourceKind.Auto) _values.Remove(key);
+            else _values[key] = kind.ToString();
+            return;
+        }
 
-    private static ApplicationDataContainer Container()
-    {
-        return ApplicationData.Current.LocalSettings.CreateContainer(ContainerName,
-            ApplicationDataCreateDisposition.Always);
+        var container = AppData.Current.LocalSettings.GetOrCreateContainer(ContainerName);
+        if (kind == LyricSourceKind.Auto) container.Remove(key);
+        else container.Set(key, kind.ToString());
     }
 
     private static string Key(SingleSongBase item)

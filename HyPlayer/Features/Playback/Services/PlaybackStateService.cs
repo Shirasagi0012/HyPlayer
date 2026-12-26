@@ -1,5 +1,4 @@
 using System;
-using Windows.Storage.Streams;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HyPlayer.Domain.Lyrics;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
@@ -8,10 +7,6 @@ namespace HyPlayer.Features.Playback.Services;
 
 /// <summary>
 ///     播放状态中心 — 唯一的播放状态真相来源。
-///     <para>
-///         所有播放相关服务写入此对象，ViewModel 通过 PropertyChanged 或 x:Bind 观察。
-///         高频属性（Position、LyricIndex）和低频播放状态均通过状态属性观察。
-///     </para>
 /// </summary>
 public partial class PlaybackStateService : ObservableObject
 {
@@ -87,12 +82,9 @@ public partial class PlaybackStateService : ObservableObject
     [ObservableProperty]
     public partial bool LastQueueChangeIsShuffleTrigger { get; set; }
 
-    /// <summary>封面流（异步加载，供 UI 观察刷新）。</summary>
+    /// <summary>封面原始字节（异步加载，供 UI 解码与系统媒体会话共享）。</summary>
     [ObservableProperty]
-    public partial InMemoryRandomAccessStream? CoverStream { get; set; }
-
-    /// <summary>封面流引用（用于 SMTC 等服务层调用，不触发 UI 更新）。</summary>
-    public RandomAccessStreamReference? CoverStreamReference { get; set; }
+    public partial byte[]? CoverBytes { get; set; }
 
     /// <summary>
     ///     Updates the mirrored now-playing state. Provider item is the canonical metadata path.
@@ -124,19 +116,12 @@ public partial class PlaybackStateService : ObservableObject
     {
         SetNowPlaying(null);
         NowPlayingIndex = -1;
-        CoverStream = null;
-        CoverStreamReference = null;
+        CoverBytes = null;
     }
 
     public void PublishQueueChanged(bool isShuffleTrigger = false)
     {
         LastQueueChangeIsShuffleTrigger = isShuffleTrigger;
         QueueRevision++;
-    }
-
-    partial void OnCoverStreamChanging(InMemoryRandomAccessStream? value)
-    {
-        if (!ReferenceEquals(CoverStream, value))
-            CoverStream?.Dispose();
     }
 }

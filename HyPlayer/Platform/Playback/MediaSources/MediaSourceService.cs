@@ -1,12 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media.Core;
-using Windows.Storage;
-using Windows.Storage.Streams;
 using HyPlayer.Domain.Settings;
 using HyPlayer.NeteaseProvider.Models;
 using HyPlayer.Platform.Downloads;
@@ -14,6 +11,7 @@ using HyPlayer.PlayCore.Abstraction.Interfaces.Playback;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
+using HyPlayer.UWP.Chopin.Abstractions.Models;
 
 namespace HyPlayer.Platform.Playback.MediaSources;
 
@@ -39,7 +37,7 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
         if (!IsNeteaseSong(song)
             || !_providers.TryGetValue(SelectProviderId(), out var provider)
             || provider is not IMediaPrefetchProvider prefetcher
-            || await DownloadedTrackIndex.TryGetAsync(NeteaseTrack.IdOf(song)).ConfigureAwait(false) is not null)
+            || await DownloadedTrackIndex.TryGetPathAsync(NeteaseTrack.IdOf(song)).ConfigureAwait(false) is not null)
             return;
 
         var resolved = await _urlResolver.ResolveAsync(NeteaseTrack.IdOf(song), ct).ConfigureAwait(false);
@@ -74,7 +72,7 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
             || provider is not IMediaTransferProvider transfers)
             return true;
 
-        if (await DownloadedTrackIndex.TryGetAsync(NeteaseTrack.IdOf(song)).ConfigureAwait(false) is not null)
+        if (await DownloadedTrackIndex.TryGetPathAsync(NeteaseTrack.IdOf(song)).ConfigureAwait(false) is not null)
             return true;
 
         if (transfers.IsTransferring(song))
@@ -96,17 +94,17 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
                    .ConfigureAwait(false);
     }
 
-    public async Task<IRandomAccessStream?> OpenLocalAudioAsync(SingleSongBase song, CancellationToken ct)
+    public async Task<Stream?> OpenLocalAudioAsync(SingleSongBase song, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (song.ProviderId == LocalProvider.LocalProvider.ProviderIdValue)
-            return await OpenLocalSongAsync(song).ConfigureAwait(false);
+            return OpenLocalSong(song);
 
         if (!IsNeteaseSong(song))
             return null;
 
-        if (await DownloadedTrackIndex.TryGetAsync(NeteaseTrack.IdOf(song)).ConfigureAwait(false) is { } downloaded)
-            return await downloaded.OpenReadAsync();
+        if (await DownloadedTrackIndex.TryGetPathAsync(NeteaseTrack.IdOf(song)).ConfigureAwait(false) is { } downloaded)
+            return File.OpenRead(downloaded);
 
         if (!_providers.TryGetValue(SelectProviderId(), out var provider)
             || provider is not IMediaTransferProvider transfers
@@ -118,22 +116,21 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
             return null;
 
         var cached = await transfers
-            .FindCachedFileAsync(song, CreateResource(song, resolved, _playbackSettings.AudioRate), ct)
+            .FindCachedFilePathAsync(song, CreateResource(song, resolved, _playbackSettings.AudioRate), ct)
             .ConfigureAwait(false);
-        return cached is null ? null : await cached.OpenReadAsync();
+        return cached is not null && File.Exists(cached) ? File.OpenRead(cached) : null;
     }
 
-    private static async Task<IRandomAccessStream?> OpenLocalSongAsync(SingleSongBase song)
+    private static Stream? OpenLocalSong(SingleSongBase song)
     {
         if (string.IsNullOrWhiteSpace(song.ActualId)
-            || !System.IO.Path.IsPathFullyQualified(song.ActualId))
+            || !Path.IsPathFullyQualified(song.ActualId))
             return null;
 
         if (song.TypeId == LocalProvider.LocalProvider.LocalNcmSongTypeId)
             return LocalProvider.LocalProvider.TryOpenDecryptedNcm(song.ActualId);
 
-        var file = await StorageFile.GetFileFromPathAsync(song.ActualId);
-        return await file.OpenReadAsync();
+        return File.Exists(song.ActualId) ? File.OpenRead(song.ActualId) : null;
     }
 
     public ResourceQualityTag? GetPlaybackQualityTag(SingleSongBase song)
@@ -156,15 +153,14 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
         SingleSongBase song,
         ResourceQualityTag? qualityTag,
         CancellationToken ct,
-        bool allowDolby = true)
+        bool allowDolby = false)
     {
         ct.ThrowIfCancellationRequested();
         if (IsNeteaseSong(song)
-            && allowDolby
-            && await DownloadedTrackIndex.TryGetAsync(NeteaseTrack.IdOf(song)).ConfigureAwait(false) is { } downloaded)
+            && await DownloadedTrackIndex.TryGetPathAsync(NeteaseTrack.IdOf(song)).ConfigureAwait(false) is { } downloaded)
             return new LocalFileMediaResource(song, downloaded)
             {
-                ResolveFallbackAsync = ct => ResolveAsync(song, qualityTag, ct, allowDolby: false)
+                ResolveFallbackAsync = token => ResolveAsync(song, qualityTag, token, allowDolby: false)
             };
 
         var requestedLevel = qualityTag is NeteaseMusicQualityTag tag && !string.IsNullOrWhiteSpace(tag.Quality)
@@ -181,7 +177,7 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
         {
             if (_providers.TryGetValue(SelectProviderId(), out var provider)
                 && provider is IMediaOfflineProvider offline
-                && await offline.FindOfflineFileAsync(song).ConfigureAwait(false) is { } offlineFile)
+                && await offline.FindOfflineFilePathAsync(song).ConfigureAwait(false) is { } offlineFile)
                 return new LocalFileMediaResource(song, offlineFile);
 
             throw;
@@ -190,14 +186,12 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
         return resolved is null ? null : CreateResource(song, resolved, requestedLevel);
     }
 
-    public Task<MediaSource?> CreateMediaSourceAsync(
+    public Task<PlaybackMediaSource?> CreateMediaSourceAsync(
         SingleSongBase song,
         MusicResourceBase resource,
         CancellationToken ct)
     {
-        var providerId = !_playbackSettings.EnableCache && IsFlac(resource)
-            ? CachedNeteaseProvider.ProviderId
-            : SelectProviderId();
+        var providerId = SelectProviderId();
         if (!_providers.TryGetValue(providerId, out var provider))
             throw new NotSupportedException($"未找到 ProviderId='{providerId}' 对应的 IMediaSourceProvider");
 
@@ -209,12 +203,6 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
         return _playbackSettings.EnableCache
             ? CachedNeteaseProvider.ProviderId
             : NeteaseStreamingProvider.ProviderId;
-    }
-
-    private static bool IsFlac(MusicResourceBase resource)
-    {
-        return resource is NeteaseMediaResource { ExtensionName: { } extension } &&
-               string.Equals(extension.TrimStart('.'), "flac", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsNeteaseSong(SingleSongBase song)

@@ -3,7 +3,6 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 
 namespace HyPlayer.Platform.Storage;
 
@@ -27,20 +26,20 @@ public static class FolderAccess
 
     public static event Action<string>? AccessLost;
 
-    public static async Task<StorageFolder?> OpenAsync(string? path)
+    public static async Task<string?> OpenPathAsync(string? path)
     {
         if (string.IsNullOrEmpty(path) || !await ProbeAsync(path).ConfigureAwait(false)) return null;
         try
         {
-            using var cancellation = new CancellationTokenSource(ProbeTimeout);
-            return await StorageFolder.GetFolderFromPathAsync(path).AsTask(cancellation.Token)
-                .WaitAsync(cancellation.Token).ConfigureAwait(false);
+            if (Directory.Exists(path))
+                return Path.GetFullPath(path);
         }
         catch
         {
-            if (AccessCache.MarkUnusable(path)) NotifyLost(path);
-            return null;
         }
+
+        if (AccessCache.MarkUnusable(path)) NotifyLost(path);
+        return null;
     }
 
     private static void NotifyLost(string path)
@@ -56,32 +55,26 @@ public static class FolderAccess
 
     public static bool IsSamePath(string? a, string? b)
     {
-        return a is not null && b is not null &&
-               string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b),
-                   StringComparison.OrdinalIgnoreCase);
+        if (a is null || b is null) return false;
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+            comparison);
     }
 
-    private static async Task<bool> CheckAsync(string path, CancellationToken cancellationToken)
+    private static Task<bool> CheckAsync(string path, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            var packageRoot = Path.GetDirectoryName(ApplicationData.Current.LocalFolder.Path);
-            if (IsUnder(path, packageRoot)) return true;
-            if (IsUnder(path, Path.GetDirectoryName(packageRoot))) return false;
-            await StorageFolder.GetFolderFromPathAsync(path).AsTask(cancellationToken).ConfigureAwait(false);
-            return true;
+            return Task.FromResult(Directory.Exists(path));
         }
         catch
         {
-            return false;
+            return Task.FromResult(false);
         }
-    }
-
-    private static bool IsUnder(string path, string? root)
-    {
-        if (string.IsNullOrEmpty(root)) return false;
-        var child = Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar;
-        var parent = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
-        return child.StartsWith(parent, StringComparison.OrdinalIgnoreCase);
     }
 }

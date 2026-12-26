@@ -7,16 +7,16 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.System.Power;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.State;
 using HyPlayer.Application.Threading;
 using HyPlayer.Domain.Settings;
-using HyPlayer.Features.Lyrics.Effects;
-using HyPlayer.Features.Playback.Models;
 using HyPlayer.Platform.Network;
 using HyPlayer.Platform.Runtime.Background;
 
@@ -77,7 +77,6 @@ public static class ResourceSaver
     private static LyricSettings Lyric => Ioc.Default.GetRequiredService<LyricSettings>();
 
     private const string RelaxedNetworkKey = "RelaxedNetwork";
-    private const string LyricBlurKey = "LyricMaximumBlur";
 
     private static SettingChange AudioRateChange => new()
     {
@@ -158,9 +157,6 @@ public static class ResourceSaver
         _lifetime = new CancellationTokenSource();
         ProbeWork.Resume();
         StartupWork.Resume();
-        PowerManager.EnergySaverStatusChanged += PowerStatusChanged;
-        PowerManager.PowerSupplyStatusChanged += PowerStatusChanged;
-        PowerManager.BatteryStatusChanged += PowerStatusChanged;
         Ioc.Default.GetRequiredService<IAppLifecycleStateService>().EnteredForeground += ForegroundChanged;
 
         _networkActive = HasBackup(SaverKind.Network);
@@ -175,7 +171,6 @@ public static class ResourceSaver
         }, "initial power check");
     }
 
-    private static void PowerStatusChanged(object sender, object args) => OnPowerChanged();
     private static void ForegroundChanged(object? sender, EventArgs args) => OnPowerChanged();
 
     public static Task StopAsync()
@@ -192,11 +187,8 @@ public static class ResourceSaver
 
     private static async Task StopCoreAsync(CancellationTokenSource? lifetime)
     {
-        // Run cancellation outside LifecycleSync: WinRT and HTTP own token callbacks.
+        // Run cancellation outside LifecycleSync: HTTP owns token callbacks.
         await Task.Yield();
-        PowerManager.EnergySaverStatusChanged -= PowerStatusChanged;
-        PowerManager.PowerSupplyStatusChanged -= PowerStatusChanged;
-        PowerManager.BatteryStatusChanged -= PowerStatusChanged;
         Ioc.Default.GetRequiredService<IAppLifecycleStateService>().EnteredForeground -= ForegroundChanged;
         try
         {
@@ -361,16 +353,8 @@ public static class ResourceSaver
 
     private static bool IsPowerSaving()
     {
-        try
-        {
-            if (PowerManager.EnergySaverStatus == EnergySaverStatus.On) return true;
-            return PowerManager.BatteryStatus == BatteryStatus.Discharging &&
-                   PowerManager.PowerSupplyStatus == PowerSupplyStatus.NotPresent;
-        }
-        catch
-        {
-            return false;
-        }
+        // PORT-TODO(M4): Add cross-platform battery / energy-saver detection if needed.
+        return false;
     }
 
     private static Task PromptPowerAsync()
@@ -385,8 +369,7 @@ public static class ResourceSaver
         return Task.CompletedTask;
     }
 
-    private static string PowerReason() =>
-        PowerManager.EnergySaverStatus == EnergySaverStatus.On ? "Windows 已开启节能模式" : "设备正在使用电池供电";
+    private static string PowerReason() => "设备正在使用节能模式";
 
     private static async Task ShowPowerDialogAsync()
     {
@@ -404,45 +387,15 @@ public static class ResourceSaver
         _powerActive = true;
     }
 
-    private static SettingChange ModelAnalysisChange =>
-        BoolChange(nameof(AutoMixSettings.ModelsSuspended),
-            () => Ioc.Default.GetRequiredService<AutoMixSettings>().ModelsSuspended,
-            value => Ioc.Default.GetRequiredService<AutoMixSettings>().ModelsSuspended = value, true);
-
-    private static ILyricRenderSettingsService LyricEffects =>
-        Ioc.Default.GetRequiredService<ILyricRenderSettingsService>();
-
-    private static SettingChange LyricBlurChange => new()
-    {
-        Key = LyricBlurKey,
-        Read = () => LyricEffects.Current.Line.MaximumBlur.ToString(CultureInfo.InvariantCulture),
-        Write = value =>
-        {
-            if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var blur)) return;
-            var current = LyricEffects.Current;
-            LyricEffects.Commit(current with { Line = current.Line with { MaximumBlur = blur } });
-        },
-        Target = "0"
-    };
-
     private static List<SaverOption> BuildPowerOptions()
     {
         var options = new List<SaverOption>();
-        if (Playback.TransitionId == "mix" && Ioc.Default.GetRequiredService<ModelManager>().HasUsableModel)
-            options.Add(new SaverOption
-            {
-                Title = "暂停自动混音的模型分析",
-                Description = "改用轻量的算法分析节拍，已分析过的歌曲不受影响",
-                Changes = [ModelAnalysisChange]
-            });
         if (Playback.ShowSpectrum || Playback.EnableFFT)
             options.Add(new SaverOption
             {
                 Title = "关闭频谱可视化与音频信息输出",
                 Changes = [ShowSpectrumChange, EnableFftChange]
             });
-        if (LyricEffects.Current.Line.MaximumBlur > 0)
-            options.Add(new SaverOption { Title = "关闭歌词模糊效果", Changes = [LyricBlurChange] });
         var breath = new List<SettingChange>();
         if (UI.PlaybarBackgroundBreath) breath.Add(PlaybarBreathChange);
         if (UI.ExpandAlbumBreath) breath.Add(AlbumBreathChange);
@@ -555,7 +508,7 @@ public static class ResourceSaver
                 TextWrapping = TextWrapping.Wrap
             });
 
-            var dialog = new ContentDialog
+            var dialog = new FAContentDialog
             {
                 Title = title,
                 Content = new ScrollViewer
@@ -565,15 +518,15 @@ public static class ResourceSaver
                 },
                 PrimaryButtonText = "应用",
                 CloseButtonText = "保持现状",
-                DefaultButton = ContentDialogButton.Primary
+                DefaultButton = FAContentDialogButton.Primary
             };
 
-            ContentDialogResult result;
+            FAContentDialogResult result;
             for (var attempt = 0;; attempt++)
                 try
                 {
                     token.ThrowIfCancellationRequested();
-                    result = await dialog.ShowAsync().AsTask(token);
+                    result = await dialog.ShowAsync();
                     break;
                 }
                 catch when (attempt < 3 && !token.IsCancellationRequested)
@@ -582,7 +535,7 @@ public static class ResourceSaver
                 }
 
             if (dontAsk.IsChecked == true) disablePrompt();
-            if (result != ContentDialogResult.Primary) return [];
+            if (result != FAContentDialogResult.Primary) return [];
             return boxes.Where(entry => entry.Box.IsChecked == true).Select(entry => entry.Option).ToList();
         }
         catch
@@ -675,8 +628,6 @@ public static class ResourceSaver
         var map = new Dictionary<string, SettingChange>();
         foreach (var change in changes) map[change.Key] = change;
         foreach (var change in StreamingChanges) map[change.Key] = change;
-        map[ModelAnalysisChange.Key] = ModelAnalysisChange;
-        map[LyricBlurChange.Key] = LyricBlurChange;
         return map;
     }
 

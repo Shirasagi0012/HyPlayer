@@ -329,6 +329,30 @@ public sealed class BassPlayer : IPlayer, IDisposable
         ApplyVolume(source);
     }
 
+    public double GetPlaybackSourceOutputVolume(IPlaybackSource playbackSource)
+    {
+        ThrowIfDisposed();
+        return GetConnectedSource(playbackSource).OutputVolume;
+    }
+
+    public void SetPrimaryPlaybackSource(IPlaybackSource playbackSource)
+    {
+        ThrowIfDisposed();
+        var source = GetConnectedSource(playbackSource);
+        var changed = false;
+        lock (syncRoot)
+        {
+            if (!ReferenceEquals(primaryPlaybackSource, source))
+            {
+                primaryPlaybackSource = source;
+                changed = true;
+            }
+        }
+
+        if (changed)
+            OnPrimaryPlaybackSourceChanged?.Invoke(source);
+    }
+
     public Task ChangePlayerServiceImplementation(IAudioSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

@@ -4,7 +4,6 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Networking.BackgroundTransfer;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Application;
 using HyPlayer.Application.Diagnostics;
@@ -32,7 +31,6 @@ internal static class DownloadManager
     public static ObservableList<DownloadObject> DownloadLists { get; } = [];
     public static NotifyCollectionChangedSynchronizedViewList<DownloadObject> DownloadListsView { get; } =
         DownloadLists.ToNotifyCollectionChanged();
-    public static BackgroundDownloader Downloader { get; } = new();
     public static List<Task> WritingTasks { get; } = [];
     public static Dictionary<string, Picture> AlbumPicturesCache { get; } = [];
     private static IGlobalTimerService GlobalTimer => Ioc.Default.GetRequiredService<IGlobalTimerService>();

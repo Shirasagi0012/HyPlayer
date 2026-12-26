@@ -1,6 +1,7 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
-using Windows.Storage;
+using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Features.Settings.Services;
 
@@ -39,7 +40,7 @@ public partial class DownloadSettings : SettingsBase
     {
         get => CustomDownloadDirectory is { } custom && FolderAccess.IsUsable(custom)
             ? custom
-            : _defaultDownloadDirectory ?? ApplicationData.Current.LocalCacheFolder.Path;
+            : _defaultDownloadDirectory ?? AppData.Current.GetRootPath(AppDataArea.Cache);
         set
         {
             FolderAccess.Forget(CustomDownloadDirectory);
@@ -82,19 +83,20 @@ public partial class DownloadSettings : SettingsBase
         OnPropertyChanged(nameof(DownloadDirectoryIsCustom));
     }
 
-    public async Task<string> GetDefaultDownloadDirectoryAsync()
+    public Task<string> GetDefaultDownloadDirectoryAsync()
     {
         if (_defaultDownloadDirectory is { } known)
-            return known;
+            return Task.FromResult(known);
 
         try
         {
-            return _defaultDownloadDirectory = (await KnownFolders.MusicLibrary.CreateFolderAsync(
-                nameof(HyPlayer), CreationCollisionOption.OpenIfExists)).Path;
+            var path = Path.Combine(AppData.Current.GetDefaultMusicDirectory(), nameof(HyPlayer));
+            Directory.CreateDirectory(path);
+            return Task.FromResult(_defaultDownloadDirectory = path);
         }
         catch
         {
-            return ApplicationData.Current.LocalCacheFolder.Path;
+            return Task.FromResult(AppData.Current.GetRootPath(AppDataArea.Cache));
         }
     }
 

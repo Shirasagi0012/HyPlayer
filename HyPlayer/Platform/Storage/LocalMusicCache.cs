@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using Windows.Storage;
+using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.Playback.LocalProvider;
 
 namespace HyPlayer.Platform.Storage;
@@ -36,9 +37,8 @@ public static class LocalMusicCache
                     .Append(Clean(item.InfoTag)).Append('\n');
             }
 
-            var file = await ApplicationData.Current.LocalFolder.CreateFileAsync(
-                CacheFileName, CreationCollisionOption.ReplaceExisting);
-            await FileIO.WriteTextAsync(file, builder.ToString());
+            var path = AppData.AppData.Current.GetPath(AppDataArea.Local, CacheFileName);
+            await File.WriteAllTextAsync(path, builder.ToString()).ConfigureAwait(false);
         }
         catch
         {
@@ -49,11 +49,12 @@ public static class LocalMusicCache
     {
         try
         {
-            if (await ApplicationData.Current.LocalFolder.TryGetItemAsync(CacheFileName) is not StorageFile file)
+            var path = AppData.AppData.Current.GetPath(AppDataArea.Local, CacheFileName);
+            if (!File.Exists(path))
                 return null;
 
             var items = new List<LocalSong>();
-            foreach (var line in await FileIO.ReadLinesAsync(file))
+            foreach (var line in await File.ReadAllLinesAsync(path).ConfigureAwait(false))
             {
                 var parts = line.Split('\t');
                 if (parts.Length < ColumnCount || string.IsNullOrEmpty(parts[0])) continue;
@@ -79,7 +80,7 @@ public static class LocalMusicCache
                 {
                     ActualId = parts[0],
                     Name = string.IsNullOrEmpty(parts[1])
-                        ? System.IO.Path.GetFileNameWithoutExtension(parts[0])
+                        ? Path.GetFileNameWithoutExtension(parts[0])
                         : parts[1],
                     CreatorList = artists.Select(artist => artist.Name).ToList(),
                     Artists = artists,

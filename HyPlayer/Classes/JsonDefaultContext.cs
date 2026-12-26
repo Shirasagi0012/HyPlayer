@@ -9,18 +9,12 @@ using HyPlayer.Features.Account.Services;
 using HyPlayer.Features.Downloads.Services;
 using HyPlayer.Features.History.Services;
 using HyPlayer.Features.Lyrics.Services;
-using HyPlayer.LyricRenderer.Abstraction;
 using HyPlayer.Features.Playback.QueueProviders;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Platform.Runtime;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.SystemServices;
-using HyPlayer.Shell.Navigation.Services;
-using HyPlayer.Shell.Playback;
-using HyPlayer.Shell.Services;
-using HyPlayer.UI.Playback.PlayBar;
-using HyPlayer.UI.TeachingTips;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using static HyPlayer.Features.Settings.Services.UpdateManager;
@@ -42,8 +36,7 @@ namespace HyPlayer.Classes
     [JsonSerializable(typeof(CommentUserInfo))]
     [JsonSerializable(typeof(LatestApplicationUpdate))]
     [JsonSerializable(typeof(GitHubReleaseResponse))]
-    [JsonSerializable(typeof(LyricRenderSettings))]
-    [JsonSerializable(typeof(HyPlayer.Features.Playback.Analysis.TrackAnalysis))]
+    // PORT-TODO(M4): Restore LyricRenderSettings and TrackAnalysis entries when LyricRenderer and AutoMix are restored.
     [JsonSerializable(typeof(HyPlayer.Platform.Playback.MediaSources.CachedSongUrl))]
     [JsonSerializable(typeof(HyPlayer.Features.Lyrics.Services.ThirdParty.AmllSearchResponse))]
     [JsonSerializable(typeof(HyPlayer.Features.Lyrics.Services.ThirdParty.AmllGetResponse))]

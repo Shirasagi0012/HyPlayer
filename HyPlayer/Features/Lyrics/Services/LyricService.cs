@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
 using ALRC.Converters;
 using ALRC.Converters.Enhancers;
 using HyPlayer.Domain.Lyrics;
@@ -321,11 +320,11 @@ public sealed partial class LyricService(
         if (changed) state.LyricIndex = idx;
     }
 
-    public async Task<HyLyricInfo?> ImportLyricsAsync(StorageFile lyricFile, SingleSongBase? currentSong,
+    public async Task<HyLyricInfo?> ImportLyricsAsync(string lyricFilePath, SingleSongBase? currentSong,
         CancellationToken ct = default)
     {
-        var content = await FileIO.ReadTextAsync(lyricFile).AsTask(ct);
-        var lyricInfo = await ConvertAlrcLyricAsync(content, lyricFile.FileType, "本地歌词", lyricFile.Path);
+        var content = await File.ReadAllTextAsync(lyricFilePath, ct);
+        var lyricInfo = await ConvertAlrcLyricAsync(content, Path.GetExtension(lyricFilePath), "本地歌词", lyricFilePath);
         lock (_loadSync)
         {
             if (currentSong is not null && _currentLoad is { } current && current.Matches(currentSong))
@@ -688,17 +687,19 @@ public sealed partial class LyricService(
 
     private static async Task<PureLyricInfo> LoadLocalLyricAsync(LocalSong item)
     {
-        var path = item.StorageFile?.Path ?? item.ActualId;
+        var path = item.FilePath ?? item.ActualId;
         if (string.IsNullOrWhiteSpace(path))
             return new PureLyricInfo();
 
         try
         {
             var lrcPath = Path.ChangeExtension(path, "lrc");
-            var file = await StorageFile.GetFileFromPathAsync(lrcPath);
-            var text = await FileIO.ReadTextAsync(file);
-            if (!string.IsNullOrWhiteSpace(text))
-                return new PureLyricInfo { PureLyrics = text };
+            if (File.Exists(lrcPath))
+            {
+                var text = await File.ReadAllTextAsync(lrcPath);
+                if (!string.IsNullOrWhiteSpace(text))
+                    return new PureLyricInfo { PureLyrics = text };
+            }
         }
         catch (OperationCanceledException)
         {
@@ -714,7 +715,7 @@ public sealed partial class LyricService(
 
         try
         {
-            var embedded = await Task.Run(() => ReadEmbeddedLyricAsync(item, path));
+            var embedded = await Task.Run(() => ReadEmbeddedLyric(path));
             if (!string.IsNullOrWhiteSpace(embedded))
                 return new PureLyricInfo { PureLyrics = embedded };
         }
@@ -730,11 +731,11 @@ public sealed partial class LyricService(
         return new PureLyricInfo();
     }
 
-    private static async Task<string?> ReadEmbeddedLyricAsync(LocalSong item, string path)
+    private static string? ReadEmbeddedLyric(string path)
     {
-        var file = item.StorageFile ?? await StorageFile.GetFileFromPathAsync(path);
-        using var abstraction = await UwpStorageFileAbstraction.OpenAsync(file);
-        using var tagFile = TagLibHelper.Create(abstraction, file.FileType.ToLowerInvariant());
+        if (!File.Exists(path)) return null;
+        var abstraction = new TagLib.File.LocalFileAbstraction(path);
+        using var tagFile = TagLibHelper.Create(abstraction, Path.GetExtension(path).ToLowerInvariant());
         if (tagFile.GetTag(TagLib.TagTypes.Id3v2, false) is TagLib.Id3v2.Tag id3)
             foreach (var frame in id3.GetFrames<TagLib.Id3v2.SynchronisedLyricsFrame>())
             {
@@ -1204,29 +1205,31 @@ public sealed partial class LyricService(
         return new LyricLookup(item.NeteaseId ?? tags?.NeteaseId, tags?.Query ?? query);
     }
 
-    private static async Task<LyricLookup?> ReadLocalLookupAsync(LocalSong item)
+    private static Task<LyricLookup?> ReadLocalLookupAsync(LocalSong item)
     {
-        var path = item.StorageFile?.Path ?? item.ActualId;
-        if (string.IsNullOrWhiteSpace(path)) return null;
-        try
+        var path = item.FilePath ?? item.ActualId;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return Task.FromResult<LyricLookup?>(null);
+        return Task.Run<LyricLookup?>(() =>
         {
-            var file = item.StorageFile ?? await StorageFile.GetFileFromPathAsync(path);
-            using var abstraction = await UwpStorageFileAbstraction.OpenAsync(file);
-            using var tagFile = TagLibHelper.Create(abstraction, file.FileType.ToLowerInvariant());
-            var neteaseId = The163KeyHelper.TryGetMusicInfo(tagFile.Tag, out var key) && key.MusicId > 0
-                ? key.MusicId.ToString()
-                : null;
-            var title = string.IsNullOrWhiteSpace(tagFile.Tag.Title)
-                ? Path.GetFileNameWithoutExtension(file.Name)
-                : tagFile.Tag.Title;
-            return new LyricLookup(neteaseId, LyricSearchQueryBuilder.FromSong(title, tagFile.Tag.Performers,
-                (long)tagFile.Properties.Duration.TotalMilliseconds));
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Debug.WriteLine($"Local tag read for lyric lookup failed: {ex.Message}");
-            return null;
-        }
+            try
+            {
+                var abstraction = new TagLib.File.LocalFileAbstraction(path);
+                using var tagFile = TagLibHelper.Create(abstraction, Path.GetExtension(path).ToLowerInvariant());
+                var neteaseId = The163KeyHelper.TryGetMusicInfo(tagFile.Tag, out var key) && key.MusicId > 0
+                    ? key.MusicId.ToString()
+                    : null;
+                var title = string.IsNullOrWhiteSpace(tagFile.Tag.Title)
+                    ? Path.GetFileNameWithoutExtension(path)
+                    : tagFile.Tag.Title;
+                return new LyricLookup(neteaseId, LyricSearchQueryBuilder.FromSong(title, tagFile.Tag.Performers,
+                    (long)tagFile.Properties.Duration.TotalMilliseconds));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Debug.WriteLine($"Local tag read for lyric lookup failed: {ex.Message}");
+                return null;
+            }
+        });
     }
 
     private static Task<HyLyricInfo> ConvertAlrcLyricAsync(

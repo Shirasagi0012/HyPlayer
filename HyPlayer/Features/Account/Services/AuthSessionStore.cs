@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Windows.Storage;
+using HyPlayer.Platform.AppData;
 
 namespace HyPlayer.Features.Account.Services;
 
@@ -15,14 +15,14 @@ public sealed class AuthSessionStore : IAuthSessionStore
 
     public IReadOnlyDictionary<string, string> Load()
     {
-        if (!ApplicationData.Current.LocalSettings.Containers.TryGetValue(ContainerName, out var container))
+        if (!AppData.Current.LocalSettings.TryGetContainer(ContainerName, out var container))
             return new Dictionary<string, string>();
 
         var values = new Dictionary<string, string>();
-        foreach (var item in container.Values)
+        foreach (var key in container.Keys)
         {
-            if (item.Value is string value)
-                values[item.Key] = value;
+            if (container.TryGet<string>(key, out var value))
+                values[key] = value;
         }
 
         return values;
@@ -30,10 +30,9 @@ public sealed class AuthSessionStore : IAuthSessionStore
 
     public void Save(IReadOnlyDictionary<string, string> sessionValues)
     {
-        var container = ApplicationData.Current.LocalSettings.CreateContainer(
-            ContainerName, ApplicationDataCreateDisposition.Always);
-        container.Values.Clear();
+        var container = AppData.Current.LocalSettings.GetOrCreateContainer(ContainerName);
+        container.Clear();
         foreach (var item in sessionValues)
-            container.Values[item.Key] = item.Value;
+            container.Set(item.Key, item.Value);
     }
 }

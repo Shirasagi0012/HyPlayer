@@ -5,12 +5,10 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.Storage.FileProperties;
-using Windows.Storage.Search;
 using HyPlayer.Application;
-using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Domain.Settings;
+using HyPlayer.Platform.AppData;
+using HyPlayer.Platform.Runtime.Background;
 
 namespace HyPlayer.Platform.Storage.Cache;
 
@@ -20,7 +18,10 @@ public enum StorageContentKind
     Cache
 }
 
-public sealed record StorageItemInfo(StorageFile File, string RelativeFolder, ulong Size, DateTimeOffset Modified);
+public sealed record StorageItemInfo(string FilePath, string RelativeFolder, ulong Size, DateTimeOffset Modified)
+{
+    public string Name => Path.GetFileName(FilePath);
+}
 
 public sealed record StorageMigrationResult(int Moved, int Skipped, int Failed, int Remaining, int OriginalsKept);
 
@@ -59,91 +60,100 @@ public static class StorageMaintenance
         return stem.Length > 0 && stem.All(char.IsAsciiDigit);
     }
 
-    private static async Task<IReadOnlyList<StorageFile>> GetFilesWithPropertiesAsync(StorageFolder folder)
-    {
-        var options = new QueryOptions { FolderDepth = FolderDepth.Shallow };
-        options.SetPropertyPrefetch(PropertyPrefetchOptions.BasicProperties, []);
-        return await folder.CreateFileQueryWithOptions(options).GetFilesAsync();
-    }
-
     private static bool IsMusicFile(string name)
     {
         var extension = Path.GetExtension(name);
         return Array.FindIndex(_musicExtensions, e => e.Equals(extension, StringComparison.OrdinalIgnoreCase)) >= 0;
     }
 
-    public static async Task<List<StorageItemInfo>> CollectCacheAsync(
-        StorageFolder root,
+    public static Task<List<StorageItemInfo>> CollectCacheAsync(
+        string rootPath,
         string? excludePath = null,
         CancellationToken ct = default)
     {
-        var result = new List<StorageItemInfo>();
-        await AddFilesAsync(result, root, "", IsCacheAudioFile, ct).ConfigureAwait(false);
-        foreach (var folder in await root.GetFoldersAsync())
+        return Task.Run(() =>
         {
-            if (!IsCacheFolderName(folder.Name) || FolderAccess.IsSamePath(folder.Path, excludePath)) continue;
-            await AddFilesAsync(result, folder, folder.Name, _ => true, ct).ConfigureAwait(false);
-        }
+            var result = new List<StorageItemInfo>();
+            if (!Directory.Exists(rootPath)) return result;
 
-        return result;
+            AddFiles(result, rootPath, "", IsCacheAudioFile, ct);
+            foreach (var dir in Directory.EnumerateDirectories(rootPath))
+            {
+                var name = Path.GetFileName(dir);
+                if (!IsCacheFolderName(name) || FolderAccess.IsSamePath(dir, excludePath)) continue;
+                AddFiles(result, dir, name, _ => true, ct);
+            }
+
+            return result;
+        }, ct);
     }
 
     public static async Task<List<StorageItemInfo>> CollectAsync(
-        StorageFolder root,
+        string rootPath,
         StorageContentKind kind,
         string? excludePath = null,
         CancellationToken ct = default)
     {
         if (kind == StorageContentKind.Cache)
-            return await CollectCacheAsync(root, excludePath, ct).ConfigureAwait(false);
+            return await CollectCacheAsync(rootPath, excludePath, ct).ConfigureAwait(false);
 
-        var result = new List<StorageItemInfo>();
-        var cacheFolder = await GetCacheFolderAsync().ConfigureAwait(false);
-        var sharesCacheRoot = FolderAccess.IsSamePath(root.Path, cacheFolder.Path);
-        await WalkAsync(root, "", 0).ConfigureAwait(false);
-        return result;
-
-        async Task WalkAsync(StorageFolder folder, string relative, int depth)
+        var cachePath = await GetCacheDirectoryAsync().ConfigureAwait(false);
+        return await Task.Run(() =>
         {
-            var atCacheRoot = sharesCacheRoot && depth == 0;
-            await AddFilesAsync(
+            var result = new List<StorageItemInfo>();
+            if (!Directory.Exists(rootPath)) return result;
+
+            var sharesCacheRoot = FolderAccess.IsSamePath(rootPath, cachePath);
+            Walk(rootPath, "", 0);
+            return result;
+
+            void Walk(string folderPath, string relative, int depth)
+            {
+                var atCacheRoot = sharesCacheRoot && depth == 0;
+                AddFiles(
                     result,
-                    folder,
+                    folderPath,
                     relative,
                     name => IsMusicFile(name) && !(atCacheRoot && IsCacheAudioFile(name)),
-                    ct)
-                .ConfigureAwait(false);
-            if (depth >= MaxMusicDepth) return;
-            foreach (var child in await folder.GetFoldersAsync())
-            {
-                if (FolderAccess.IsSamePath(child.Path, excludePath)
-                    || (atCacheRoot && IsCacheFolderName(child.Name)))
-                    continue;
+                    ct);
+                if (depth >= MaxMusicDepth) return;
 
-                await WalkAsync(
+                foreach (var child in Directory.EnumerateDirectories(folderPath))
+                {
+                    var name = Path.GetFileName(child);
+                    if (FolderAccess.IsSamePath(child, excludePath)
+                        || (atCacheRoot && IsCacheFolderName(name)))
+                        continue;
+
+                    Walk(
                         child,
-                        relative.Length == 0 ? child.Name : Path.Combine(relative, child.Name),
-                        depth + 1)
-                    .ConfigureAwait(false);
+                        relative.Length == 0 ? name : Path.Combine(relative, name),
+                        depth + 1);
+                }
             }
-        }
+        }, ct).ConfigureAwait(false);
     }
 
-    private static async Task AddFilesAsync(
+    private static void AddFiles(
         List<StorageItemInfo> result,
-        StorageFolder folder,
+        string folderPath,
         string relative,
         Func<string, bool> filter,
         CancellationToken ct)
     {
-        foreach (var file in await GetFilesWithPropertiesAsync(folder).ConfigureAwait(false))
+        foreach (var filePath in Directory.EnumerateFiles(folderPath))
         {
             ct.ThrowIfCancellationRequested();
-            if (!filter(file.Name)) continue;
+            var name = Path.GetFileName(filePath);
+            if (!filter(name)) continue;
             try
             {
-                var properties = await file.GetBasicPropertiesAsync();
-                result.Add(new StorageItemInfo(file, relative, properties.Size, properties.DateModified));
+                var info = new FileInfo(filePath);
+                result.Add(new StorageItemInfo(
+                    filePath,
+                    relative,
+                    (ulong)Math.Max(0L, info.Length),
+                    new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero)));
             }
             catch
             {
@@ -151,111 +161,107 @@ public static class StorageMaintenance
         }
     }
 
-    public static async Task<StorageMigrationResult> MigrateAsync(
-        StorageFolder from,
-        StorageFolder to,
+    public static Task<StorageMigrationResult> MigrateAsync(
+        string fromPath,
+        string toPath,
         IReadOnlyList<StorageItemInfo> items,
         bool deleteOriginal,
         IProgress<int>? progress = null,
         CancellationToken ct = default)
     {
-        int moved = 0, skipped = 0, failed = 0, originalsKept = 0, done = 0;
-        var folders = new Dictionary<string, StorageFolder>(StringComparer.OrdinalIgnoreCase) { [""] = to };
-        var touched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in items)
+        return Task.Run(() =>
         {
-            if (ct.IsCancellationRequested) break;
-            try
+            int moved = 0, skipped = 0, failed = 0, originalsKept = 0, done = 0;
+            var touched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
             {
-                var destination = await GetFolderAsync(item.RelativeFolder).ConfigureAwait(false);
-                var migrated = false;
-                if (await destination.TryGetItemAsync(item.File.Name) is { } existing)
+                if (ct.IsCancellationRequested) break;
+                try
                 {
-                    if (existing is StorageFile existingFile
-                        && (await existingFile.GetBasicPropertiesAsync()).Size == item.Size)
-                        migrated = true;
+                    var destinationDir = string.IsNullOrEmpty(item.RelativeFolder)
+                        ? toPath
+                        : Path.Combine(toPath, item.RelativeFolder);
+                    Directory.CreateDirectory(destinationDir);
+
+                    var destinationFile = Path.Combine(destinationDir, item.Name);
+                    var migrated = false;
+                    if (File.Exists(destinationFile))
+                    {
+                        if ((ulong)new FileInfo(destinationFile).Length == item.Size)
+                            migrated = true;
+                        else
+                            skipped++;
+                    }
                     else
-                        skipped++;
+                    {
+                        CopyVerified(item.FilePath, destinationFile, item.Size);
+                        migrated = true;
+                    }
+
+                    if (migrated)
+                    {
+                        moved++;
+                        if (deleteOriginal && !TryDelete(item.FilePath))
+                            originalsKept++;
+                        else if (deleteOriginal && item.RelativeFolder.Length > 0)
+                            touched.Add(item.RelativeFolder);
+                    }
                 }
-                else
+                catch
                 {
-                    await CopyVerifiedAsync(item.File, destination).ConfigureAwait(false);
-                    migrated = true;
+                    failed++;
                 }
 
-                if (migrated)
+                progress?.Report(++done);
+            }
+
+            foreach (var relative in touched.OrderByDescending(r => r.Length))
+            {
+                try
                 {
-                    moved++;
-                    if (deleteOriginal && !await TryDeleteAsync(item.File).ConfigureAwait(false))
-                        originalsKept++;
-                    else if (deleteOriginal && item.RelativeFolder.Length > 0)
-                        touched.Add(item.RelativeFolder);
+                    var current = relative;
+                    while (current.Length > 0)
+                    {
+                        var dirPath = Path.Combine(fromPath, current);
+                        if (!Directory.Exists(dirPath) || Directory.EnumerateFileSystemEntries(dirPath).Any()) break;
+                        Directory.Delete(dirPath);
+                        current = Path.GetDirectoryName(current) ?? "";
+                    }
                 }
-            }
-            catch
-            {
-                failed++;
-            }
-
-            progress?.Report(++done);
-        }
-
-        foreach (var relative in touched.OrderByDescending(r => r.Length))
-            try
-            {
-                var current = relative;
-                while (current.Length > 0)
+                catch
                 {
-                    if (await from.TryGetItemAsync(current) is not StorageFolder folder) break;
-                    if ((await folder.GetItemsAsync(0, 1)).Count > 0) break;
-                    await folder.DeleteAsync(StorageDeleteOption.PermanentDelete);
-                    current = Path.GetDirectoryName(current) ?? "";
                 }
             }
-            catch
-            {
-            }
 
-        return new StorageMigrationResult(moved, skipped, failed, items.Count - done, originalsKept);
-
-        async Task<StorageFolder> GetFolderAsync(string relative)
-        {
-            if (folders.TryGetValue(relative, out var cached)) return cached;
-            var parent = await GetFolderAsync(Path.GetDirectoryName(relative) ?? "").ConfigureAwait(false);
-            var created = await parent.CreateFolderAsync(
-                Path.GetFileName(relative),
-                CreationCollisionOption.OpenIfExists);
-            folders[relative] = created;
-            return created;
-        }
+            return new StorageMigrationResult(moved, skipped, failed, items.Count - done, originalsKept);
+        }, ct);
     }
 
-    private static async Task CopyVerifiedAsync(StorageFile source, StorageFolder destination)
+    private static void CopyVerified(string sourcePath, string destinationPath, ulong expectedSize)
     {
-        var staged = await source.CopyAsync(
-            destination,
-            source.Name + StagedSuffix,
-            NameCollisionOption.ReplaceExisting);
+        var stagedPath = destinationPath + StagedSuffix;
         try
         {
-            var expected = (await source.GetBasicPropertiesAsync()).Size;
-            if ((await staged.GetBasicPropertiesAsync()).Size != expected)
-                throw new IOException();
+            File.Copy(sourcePath, stagedPath, overwrite: true);
+            if ((ulong)new FileInfo(stagedPath).Length != expectedSize)
+                throw new IOException("Copied file size mismatch.");
 
-            await staged.RenameAsync(source.Name, NameCollisionOption.FailIfExists);
+            File.Move(stagedPath, destinationPath, overwrite: false);
         }
         catch
         {
-            await TryDeleteAsync(staged).ConfigureAwait(false);
+            TryDelete(stagedPath);
             throw;
         }
     }
 
-    private static async Task<bool> TryDeleteAsync(StorageFile file)
+    private static bool TryDelete(string path)
     {
         try
         {
-            await file.DeleteAsync(StorageDeleteOption.PermanentDelete);
+            if (File.Exists(path))
+                File.Delete(path);
             return true;
         }
         catch
@@ -274,31 +280,35 @@ public static class StorageMaintenance
         };
     }
 
-    public static async Task<StorageFolder> GetCacheFolderAsync()
+    public static async Task<string> GetCacheDirectoryAsync()
     {
         try
         {
             var custom = AppDepository.Resolve<PlaybackSettings>().CustomCacheDirectory;
-            if (await FolderAccess.OpenAsync(custom).ConfigureAwait(false) is { } folder) return folder;
+            if (await FolderAccess.OpenPathAsync(custom).ConfigureAwait(false) is { } folder) return folder;
         }
         catch
         {
         }
 
-        return ApplicationData.Current.LocalCacheFolder;
+        var path = AppData.AppData.Current.GetRootPath(AppDataArea.Cache);
+        Directory.CreateDirectory(path);
+        return path;
     }
 
     public static async Task ClearAudioCacheAsync()
     {
-        var root = await GetCacheFolderAsync().ConfigureAwait(false);
-        foreach (var file in await root.GetFilesAsync())
-            if (IsCacheAudioFile(file.Name))
-                await TryDeleteAsync(file).ConfigureAwait(false);
+        var root = await GetCacheDirectoryAsync().ConfigureAwait(false);
+        if (!Directory.Exists(root)) return;
+
+        foreach (var file in Directory.EnumerateFiles(root))
+            if (IsCacheAudioFile(Path.GetFileName(file)))
+                TryDelete(file);
     }
 
     public static async Task<ulong> GetCacheUsageAsync()
     {
-        var root = await GetCacheFolderAsync().ConfigureAwait(false);
+        var root = await GetCacheDirectoryAsync().ConfigureAwait(false);
         ulong total = 0;
         foreach (var item in await CollectCacheAsync(root).ConfigureAwait(false)) total += item.Size;
         return total;
@@ -324,7 +334,7 @@ public static class StorageMaintenance
             _lastTrim = DateTime.UtcNow;
             var limit = (ulong)(AppDepository.Resolve<PlaybackSettings>().CacheLimitGB * 1024 * 1024 * 1024);
             if (limit == 0) return;
-            var root = await GetCacheFolderAsync().ConfigureAwait(false);
+            var root = await GetCacheDirectoryAsync().ConfigureAwait(false);
             var items = await CollectCacheAsync(root, ct: token).ConfigureAwait(false);
             ulong total = 0;
             foreach (var item in items) total += item.Size;
@@ -334,14 +344,8 @@ public static class StorageMaintenance
             {
                 token.ThrowIfCancellationRequested();
                 if (total <= target) break;
-                try
-                {
-                    await item.File.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                if (TryDelete(item.FilePath))
                     total -= item.Size;
-                }
-                catch
-                {
-                }
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

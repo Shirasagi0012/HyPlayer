@@ -1,18 +1,16 @@
-using Windows.System.Display;
-
 namespace HyPlayer.Platform.SystemServices;
 
+/// <summary>
+/// Cross-platform fallback implementation of display keep-awake.
+/// </summary>
 public sealed class DisplayKeepAwakeService : IDisplayKeepAwakeService
 {
-    private readonly DisplayRequest _displayRequest = new();
-
+    // PORT-TODO(M4): Add platform-specific idle inhibition (Linux DBus ScreenSaver / Windows DisplayRequest).
     public void RequestActive()
     {
-        _displayRequest.RequestActive();
     }
 
     public void RequestRelease()
     {
-        _displayRequest.RequestRelease();
     }
 }

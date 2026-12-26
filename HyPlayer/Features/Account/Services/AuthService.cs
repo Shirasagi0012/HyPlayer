@@ -3,12 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Security.ExchangeActiveSyncProvisioning;
-using Windows.Storage;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.State;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Playback.Services;
+using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.Network;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage.Cache;
@@ -165,11 +164,8 @@ public class AuthService : IAuthService
     {
         try
         {
-            var deviceInfo = new EasClientDeviceInformation();
-            var deviceId = deviceInfo.Id;
-            var androidId = deviceId.ToString("N")[..16];
-            var imei = deviceId.ToString("N")[16..];
-            await _authenticationProvider.AnnounceDeviceAsync(deviceInfo.FriendlyName);
+            var deviceId = AppData.Current.InstallationId;
+            await _authenticationProvider.AnnounceDeviceAsync(Environment.MachineName);
             return new AuthDeviceRegisterResult(true, deviceId.ToString("N"));
         }
         catch (Exception ex)
@@ -240,8 +236,8 @@ public class AuthService : IAuthService
         LikedSongs.Clear();
         _userLibraryState.Clear();
 
-        if (ApplicationData.Current.LocalSettings.Containers.TryGetValue("Cookies", out var container))
-            container.Values.Clear();
+        if (AppData.Current.LocalSettings.TryGetContainer("Cookies", out var container))
+            container.Clear();
         await _authenticationProvider.LogoutAsync();
         _authSessionStore.Save(await _authenticationProvider.ExportSessionAsync());
 

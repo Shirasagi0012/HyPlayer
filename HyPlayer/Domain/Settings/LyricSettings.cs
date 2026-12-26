@@ -1,6 +1,5 @@
 using System;
-using Windows.Storage;
-using Windows.UI;
+using Avalonia.Media;
 
 namespace HyPlayer.Domain.Settings;
 

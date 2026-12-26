@@ -1,5 +1,4 @@
 using System;
-using Windows.Storage;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.UI.Playback.PlayBar;
 
@@ -27,7 +26,7 @@ public partial class UISettings : SettingsBase
     public bool ExpandAnimation
     {
         get => GetSettings(nameof(ExpandAnimation), true);
-        set => SetSettings(nameof(ExpandAnimation), value ? "true" : "false");
+        set => SetSettings(nameof(ExpandAnimation), value);
     }
 
     /// <summary>
@@ -462,7 +461,6 @@ public partial class UISettings : SettingsBase
         set => SetSettings(nameof(CustomTintLuminosityOpacity), value);
     }
 
-    public static bool AcrylicAvailability =>
-        new Windows.UI.ViewManagement.UISettings().AdvancedEffectsEnabled &&
-        Windows.UI.Composition.CompositionCapabilities.GetForCurrentView().AreEffectsFast();
+    // PORT-TODO(M4): Evaluate platform transparency/acrylic capabilities when desktop backdrop effects are added.
+    public static bool AcrylicAvailability => false;
 }

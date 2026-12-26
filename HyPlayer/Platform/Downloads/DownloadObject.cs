@@ -8,13 +8,7 @@ using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Graphics.Imaging;
-using Windows.Networking.BackgroundTransfer;
-using Windows.Storage;
-using Windows.Storage.Streams;
-using CommunityToolkit.Mvvm.DependencyInjection;
 using CommunityToolkit.Mvvm.ComponentModel;
-using HyPlayer.Application;
 using HyPlayer.Application.Diagnostics;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.Threading;
@@ -25,18 +19,15 @@ using HyPlayer.NeteaseProvider.LocalMusic;
 using HyPlayer.NeteaseProvider.Models;
 using HyPlayer.Platform.Downloads;
 using HyPlayer.Platform.Playback.MediaSources;
-using HyPlayer.Platform.Runtime;
 using HyPlayer.Platform.Storage.Audio;
-using HyPlayer.Platform.Xaml;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.PlayCore.Abstraction.Models.Lyric;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using Microsoft.Toolkit.Uwp.Helpers;
 using TagLib;
-using UwpStorageFileAbstraction = HyPlayer.Platform.Storage.Audio.UwpStorageFileAbstraction;
+using File = System.IO.File;
 
 #endregion
 
@@ -73,13 +64,12 @@ public sealed partial class DownloadObject : ObservableObject
     private readonly LyricSettings _lyricSettings;
     private readonly IUIThreadDispatcher _uiThreadDispatcher;
     private int _downloadBitrate;
-    private string _downloadFormat;
-    private DownloadOperation _downloadOperation;
-    private string _fileName;
+    private string _downloadFormat = string.Empty;
+    private string _fileName = string.Empty;
     private ulong _hadSize;
     private bool _hasError;
     private bool _hasPaused;
-    private string _message;
+    private string _message = string.Empty;
     private int _progress;
     private long _lastProgressTimestamp;
     private int _progressDispatchPending;
@@ -89,10 +79,6 @@ public sealed partial class DownloadObject : ObservableObject
     private bool _transferCompleted;
     private bool _processingFailed;
     private readonly CancellationTokenSource _downloadCancellation = new();
-
-    private IStorageFile _resultFileBackingField;
-
-
     private ulong _totalSize;
 
     public DownloadObject(
@@ -136,19 +122,13 @@ public sealed partial class DownloadObject : ObservableObject
         AlbumCover = null;
     }
 
-    public IStorageFile ResultFile
-    {
-        get => _resultFileBackingField ?? _downloadOperation.ResultFile;
-        set => _resultFileBackingField = value;
-    }
-
     public string FileName
     {
         get => _fileName;
         set => SetProperty(ref _fileName, value);
     }
 
-    public string FullPath { get; set; }
+    public string FullPath { get; set; } = string.Empty;
 
     public SingleSongBase ProviderSong => _providerSong;
 
@@ -177,7 +157,6 @@ public sealed partial class DownloadObject : ObservableObject
         set => SetProperty(ref _progress, value);
     }
 
-    // 0 - 排队 1 - 下载中 2 - 下载完成  3 - 暂停
     public DownloadStatus Status
     {
         get => (DownloadStatus)Volatile.Read(ref _status);
@@ -211,8 +190,6 @@ public sealed partial class DownloadObject : ObservableObject
     public void Pause()
     {
         if (Status == DownloadStatus.Processing) return;
-        if (_downloadOperation is { Progress.Status: BackgroundTransferStatus.Running })
-            _downloadOperation?.Pause();
         Status = DownloadStatus.Paused;
         _ = _uiThreadDispatcher.TryRunAsync(() =>
         {
@@ -277,7 +254,7 @@ public sealed partial class DownloadObject : ObservableObject
                 else if (!_removed)
                 {
                     if (_providerSong.ProviderId == "ncm")
-                        await DownloadedTrackIndex.RecordAsync(_downloadSongId, ResultFile).ConfigureAwait(false);
+                        await DownloadedTrackIndex.RecordAsync(_downloadSongId, FullPath).ConfigureAwait(false);
                     Status = DownloadStatus.Finished;
                     await _uiThreadDispatcher.TryRunAsync(() =>
                     {
@@ -313,28 +290,21 @@ public sealed partial class DownloadObject : ObservableObject
         {
             try
             {
-                using var streamAbstraction = await UwpStorageFileAbstraction.OpenAsync(ResultFile, writable: true);
-                using var file = TagLibHelper.Create(streamAbstraction, "." + _downloadFormat);
+                var abstraction = new TagLib.File.LocalFileAbstraction(FullPath);
+                using var file = TagLibHelper.Create(abstraction, "." + _downloadFormat);
                 if (_downloadSettings.Write163Info)
                     The163KeyHelper.TrySetMusicInfo(file.Tag, NeteaseTrack.Of(_providerSong), _downloadBitrate, _downloadFormat);
-                //写相关信息
                 file.Tag.Album = AlbumName;
                 file.Tag.Performers = _downloadArtistNames;
                 file.Tag.Title = SongName;
                 file.Tag.Track = (uint)(_downloadTrackId == -1 ? _downloadOrder + 1 : _downloadTrackId);
 
-                // 获取 Disc Id
                 var regexRet = DiscInfoRegex().Match(_downloadCdName ?? "01");
-                if (regexRet.Success)
-                    file.Tag.Disc = uint.Parse(regexRet.Value);
-                else
-                    file.Tag.Disc = 1;
+                file.Tag.Disc = regexRet.Success ? uint.Parse(regexRet.Value) : 1;
 
-                //file.Save();
-
-                Picture pic;
                 if (!string.IsNullOrWhiteSpace(AlbumCover))
                 {
+                    Picture pic;
                     if (!string.IsNullOrWhiteSpace(_downloadAlbumId)
                         && DownloadManager.TryGetAlbumPicture(_downloadAlbumId, out var cachedPic))
                     {
@@ -342,20 +312,14 @@ public sealed partial class DownloadObject : ObservableObject
                     }
                     else
                     {
-                        using var responseMessage = await _httpClient.GetAsync(new Uri(AlbumCover + "?param=" +
-                            StaticSource.PicSizeDownloadAlbumCover));
+                        using var responseMessage = await _httpClient.GetAsync(
+                            new Uri(AlbumCover + "?param=" + StaticSource.PicSizeDownloadAlbumCover),
+                            _downloadCancellation.Token).ConfigureAwait(false);
                         responseMessage.EnsureSuccessStatusCode();
-                        using IRandomAccessStream outputStream = new InMemoryRandomAccessStream();
-                        using var stream = await responseMessage.Content.ReadAsStreamAsync();
-                        using var inputStream = stream.AsRandomAccessStream();
-                        var decoder = await BitmapDecoder.CreateAsync(inputStream);
-                        using var softwareBitmap = await decoder.GetSoftwareBitmapAsync();
-                        var encoder =
-                            await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, outputStream);
-                        encoder.SetSoftwareBitmap(softwareBitmap);
-                        await encoder.FlushAsync();
-                        using var outputReadStream = outputStream.AsStreamForRead();
-                        pic = TagLibHelper.CreateCoverPicture(outputReadStream);
+                        var imageBytes = await responseMessage.Content.ReadAsByteArrayAsync(_downloadCancellation.Token)
+                            .ConfigureAwait(false);
+                        using var imageStream = new MemoryStream(imageBytes, writable: false);
+                        pic = TagLibHelper.CreateCoverPicture(imageStream);
                     }
 
                     if (!string.IsNullOrWhiteSpace(_downloadAlbumId))
@@ -386,7 +350,6 @@ public sealed partial class DownloadObject : ObservableObject
     private Task DownloadLyric()
     {
         _ = _uiThreadDispatcher.TryRunAsync(() => Message = "下载歌词中");
-        //下载歌词
         return Task.Run(async () =>
         {
             try
@@ -403,16 +366,12 @@ public sealed partial class DownloadObject : ObservableObject
                 {
                     if (t.HaveTranslation && !string.IsNullOrWhiteSpace(t.Translation))
                         return "[" + t.LyricLine.StartTime.ToString(@"mm\:ss\.ff") + "]" + t.LyricLine.CurrentLyric +
-                               " 「" +
-                               t.Translation + "」";
+                               " 「" + t.Translation + "」";
                     return "[" + t.LyricLine.StartTime.ToString(@"mm\:ss\.ff") + "]" + t.LyricLine.CurrentLyric;
                 }));
                 if (string.IsNullOrWhiteSpace(lrctxt)) return;
-                var sf = await (await StorageFolder.GetFolderFromPathAsync(Path.GetDirectoryName(FullPath)))
-                    .CreateFileAsync(
-                        Path.GetFileName(Path.ChangeExtension(FullPath, "lrc")),
-                        CreationCollisionOption.ReplaceExisting);
-                await FileIO.WriteTextAsync(sf, lrctxt);
+                var lrcPath = Path.ChangeExtension(FullPath, ".lrc");
+                await File.WriteAllTextAsync(lrcPath, lrctxt, _downloadCancellation.Token).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -435,7 +394,7 @@ public sealed partial class DownloadObject : ObservableObject
         string[] units = ["B", "KB", "MB", "GB", "TB", "PB"];
         const double mod = 1024.0;
         var i = 0;
-        while (size >= mod)
+        while (size >= mod && i < units.Length - 1)
         {
             size /= mod;
             i++;
@@ -444,18 +403,15 @@ public sealed partial class DownloadObject : ObservableObject
         return Math.Round(size, 2) + units[i];
     }
 
-    private void Wc_DownloadProgressChanged(DownloadOperation obj)
+    private void ReportDownloadProgress(ulong received, ulong total)
     {
-        if (obj.Progress.TotalBytesToReceive == 0) return;
-        if (Status != DownloadStatus.Downloading) return;
+        if (total == 0 || Status != DownloadStatus.Downloading) return;
 
-        var progress = obj.Progress;
         var now = Environment.TickCount64;
-        if (progress.BytesReceived != progress.TotalBytesToReceive &&
-            now - Interlocked.Read(ref _lastProgressTimestamp) < 250) return;
+        if (received != total && now - Interlocked.Read(ref _lastProgressTimestamp) < 250) return;
         if (Interlocked.Exchange(ref _progressDispatchPending, 1) != 0) return;
         Interlocked.Exchange(ref _lastProgressTimestamp, now);
-        _ = PublishProgressAsync(progress.BytesReceived, progress.TotalBytesToReceive);
+        _ = PublishProgressAsync(received, total);
     }
 
     private async Task PublishProgressAsync(ulong received, ulong total)
@@ -485,8 +441,6 @@ public sealed partial class DownloadObject : ObservableObject
     public Task StartDownload()
     {
         if (_removed || Status != DownloadStatus.Queueing) return Task.CompletedTask;
-        // Reserve the queue slot before returning to the scheduler. No provider or
-        // storage code (including synchronously completed awaits) runs on the UI thread.
         Status = DownloadStatus.Downloading;
         return Task.Run(StartDownloadCoreAsync);
     }
@@ -494,18 +448,8 @@ public sealed partial class DownloadObject : ObservableObject
     private async Task StartDownloadCoreAsync()
     {
         if (Interlocked.Exchange(ref _startInProgress, 1) != 0)
-        {
-            if (_downloadOperation?.Progress.Status == BackgroundTransferStatus.PausedByApplication)
-            {
-                _downloadOperation.Resume();
-                await _uiThreadDispatcher.TryRunAsync(() =>
-                {
-                    HasPaused = false;
-                    Message = "下载中";
-                });
-            }
             return;
-        }
+
         try
         {
             if (_transferCompleted)
@@ -534,21 +478,22 @@ public sealed partial class DownloadObject : ObservableObject
         {
             await WaitForDownloadSlotAsync();
             var fileName = _downloadSettings.DownloadFileName
-                .Replace("{$SINGER}", string.Join(';', _downloadArtistNames).EscapeForPath())
-                .Replace("{$SONGNAME}", SongName.EscapeForPath())
-                .Replace("{$ALBUM}", AlbumName.EscapeForPath())
+                .Replace("{$SINGER}", EscapePathSegment(string.Join(';', _downloadArtistNames)))
+                .Replace("{$SONGNAME}", EscapePathSegment(SongName))
+                .Replace("{$ALBUM}", EscapePathSegment(AlbumName))
                 .Replace("{$INDEX}",
-                    (_downloadTrackId > 0 ? _downloadTrackId : _downloadOrder + 1).ToString().EscapeForPath())
-                .Replace("{$CDNAME}", _downloadCdName?.EscapeForPath())
-                .Replace("{$SONGID}", _downloadSongId.EscapeForPath());
-            var folderName = await _downloadSettings.GetDownloadDirectoryAsync();
-            var nowFolder = await StorageFolder.GetFolderFromPathAsync(folderName);
-            var ses = fileName.Replace('\\', '/').Split('/');
-            for (var index = 0; index < ses.Length - 1; index++)
+                    EscapePathSegment((_downloadTrackId > 0 ? _downloadTrackId : _downloadOrder + 1).ToString()))
+                .Replace("{$CDNAME}", EscapePathSegment(_downloadCdName ?? string.Empty))
+                .Replace("{$SONGID}", EscapePathSegment(_downloadSongId));
+            var folderPath = await _downloadSettings.GetDownloadDirectoryAsync();
+            Directory.CreateDirectory(folderPath);
+            var segments = fileName.Replace('\\', '/').Split('/');
+            for (var index = 0; index < segments.Length - 1; index++)
             {
-                var s = ses[index];
-                folderName += "/" + s;
-                nowFolder = await nowFolder.CreateFolderAsync(s, CreationCollisionOption.OpenIfExists);
+                var segment = segments[index];
+                if (string.IsNullOrWhiteSpace(segment)) continue;
+                folderPath = Path.Combine(folderPath, segment);
+                Directory.CreateDirectory(folderPath);
             }
 
             _ = _uiThreadDispatcher.TryRunAsync(() =>
@@ -608,7 +553,6 @@ public sealed partial class DownloadObject : ObservableObject
             var extension = NormalizeAudioExtension(musicResource.ExtensionName);
             var albumCover = AlbumCover ?? await GetProviderAlbumCoverAsync(_providerSong);
             fileName += "." + extension;
-            // Metadata must remain available when background mode suppresses UI dispatch.
             AlbumCover = albumCover;
             await _uiThreadDispatcher.TryRunAsync(() =>
             {
@@ -619,7 +563,8 @@ public sealed partial class DownloadObject : ObservableObject
             _downloadFormat = extension;
 
             var targetFileName = Path.GetFileName(fileName);
-            if (await nowFolder.FileExistsAsync(targetFileName))
+            var targetPath = Path.Combine(folderPath, targetFileName);
+            if (File.Exists(targetPath))
             {
                 switch (_downloadSettings.DownloadNameOccupySolution)
                 {
@@ -632,51 +577,69 @@ public sealed partial class DownloadObject : ObservableObject
                         });
                         return;
                     case OccupySolution.ReWrite:
-                        await (await nowFolder.GetFileAsync(targetFileName)).DeleteAsync();
+                        File.Delete(targetPath);
                         break;
                     case OccupySolution.AppendID:
                         fileName = Path.GetFileNameWithoutExtension(fileName) + _downloadSongId + "." + extension;
                         targetFileName = Path.GetFileName(fileName);
+                        targetPath = Path.Combine(folderPath, targetFileName);
                         await _uiThreadDispatcher.TryRunAsync(() => FileName = fileName);
                         break;
                     case OccupySolution.UpdateInfo:
-                        ResultFile = await nowFolder.GetFileAsync(targetFileName);
-                        FullPath = ResultFile.Path;
+                        FullPath = targetPath;
                         Wc_DownloadFileCompleted();
                         return;
                 }
             }
 
             await WaitForDownloadSlotAsync();
-            var targetFile = await nowFolder.CreateFileAsync(targetFileName);
-            if (_removed)
+            FullPath = targetPath;
+            var tempPath = targetPath + ".hydownload";
+            try
             {
-                await targetFile.DeleteAsync();
-                return;
+                using var response = await _httpClient.GetAsync(
+                    musicResource.Uri,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    _downloadCancellation.Token).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+
+                var totalBytes = (ulong)(response.Content.Headers.ContentLength ?? 0);
+                await using var input = await response.Content.ReadAsStreamAsync(_downloadCancellation.Token)
+                    .ConfigureAwait(false);
+                await using (var output = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+                {
+                    var buffer = new byte[81920];
+                    ulong received = 0;
+                    int read;
+                    while ((read = await input.ReadAsync(buffer, _downloadCancellation.Token).ConfigureAwait(false)) > 0)
+                    {
+                        await WaitForDownloadSlotAsync();
+                        await output.WriteAsync(buffer.AsMemory(0, read), _downloadCancellation.Token).ConfigureAwait(false);
+                        received += (ulong)read;
+                        ReportDownloadProgress(received, totalBytes > 0 ? totalBytes : received);
+                    }
+                }
+
+                if (_removed)
+                {
+                    TryDeleteFile(tempPath);
+                    return;
+                }
+
+                File.Move(tempPath, targetPath, overwrite: true);
             }
-            _downloadOperation = DownloadManager.Downloader.CreateDownload(
-                musicResource.Uri,
-                targetFile
-            );
-            FullPath = _downloadOperation.ResultFile.Path;
-            if (_removed)
+            catch
             {
-                _downloadOperation = null;
-                await targetFile.DeleteAsync();
-                return;
+                TryDeleteFile(tempPath);
+                throw;
             }
-            //_downloadOperation.IsRandomAccessRequired = true;
-            var process = new Progress<DownloadOperation>(Wc_DownloadProgressChanged);
-            //DownloadStartToast(FileName);
-            await WaitForDownloadSlotAsync();
-            await _downloadOperation.StartAsync().AsTask(_downloadCancellation.Token, process);
+
             Wc_DownloadFileCompleted();
         }
         catch (Exception ex)
         {
             if (_removed) return;
             Status = DownloadStatus.Error;
-            _downloadOperation = null;
             _ = _uiThreadDispatcher.TryRunAsync(() =>
             {
                 Message = "下载错误: " + ex.Message;
@@ -687,10 +650,33 @@ public sealed partial class DownloadObject : ObservableObject
         }
     }
 
+    private static string EscapePathSegment(string input)
+    {
+        if (string.IsNullOrEmpty(input)) return string.Empty;
+        var invalid = Path.GetInvalidFileNameChars();
+        var chars = input.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (Array.IndexOf(invalid, chars[i]) >= 0)
+                chars[i] = '_';
+        }
+        return new string(chars);
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+        }
+    }
+
     private async Task WaitForDownloadSlotAsync()
     {
-        // Pausing during URL/file preparation must keep the owning worker alive.
-        // Resume queues the item; only the scheduler grants a slot and wakes it.
         while (Status is DownloadStatus.Paused or DownloadStatus.Queueing)
             await Task.Delay(100, _downloadCancellation.Token);
         _downloadCancellation.Token.ThrowIfCancellationRequested();

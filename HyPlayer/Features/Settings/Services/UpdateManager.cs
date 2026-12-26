@@ -1,19 +1,17 @@
 using System;
 using System.Net.Http;
-using System.Text.Json;
+using System.Reflection;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
-using Windows.ApplicationModel;
-using Windows.Services.Store;
-using Windows.System;
-using Windows.UI.Xaml.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.Threading;
 using HyPlayer.Domain;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Platform.Serialization;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.Features.Settings.Services;
 
@@ -31,22 +29,17 @@ public static class UpdateManager
         public string DownloadLink { get; set; }
     }
 
-    public static async Task<RemoteVersionResult> GetVersionFromStore()
+    public static Task<RemoteVersionResult> GetVersionFromStore()
     {
-        var storeContext = StoreContext.GetDefault();
-        var packageUpdates = await storeContext.GetAppAndOptionalStorePackageUpdatesAsync();
-        var update = packageUpdates.Count > 0 ? packageUpdates[0] : null;
-        return new RemoteVersionResult
+        // PORT-TODO(M4): Microsoft Store update queries are Windows-only.
+        return Task.FromResult(new RemoteVersionResult
         {
             UpdateSource = UpdateSource.MicrosoftStore,
-            IsMandatory = update?.Mandatory ?? false,
-            Version = update == null
-                ? null
-                : new Version(update.Package.Id.Version.Major, update.Package.Id.Version.Minor,
-                    update.Package.Id.Version.Build, update.Package.Id.Version.Revision),
-            UpdateLog = update?.Package.Description,
-            DownloadLink = "ms-windows-store://pdp/?productid=9N5TD916686K"
-        };
+            IsMandatory = false,
+            Version = null,
+            UpdateLog = "当前平台不支持通过 Microsoft Store 检查更新，请切换为 GitHub 或 Release 更新源。",
+            DownloadLink = "https://github.com/HyPlayer/HyPlayer/releases"
+        });
     }
 
     public static async Task<RemoteVersionResult> GetVersionFromGitHub(UpdateSource source)
@@ -130,8 +123,7 @@ public static class UpdateManager
                 return;
             }
 
-            var localVersion = new Version(Package.Current.Id.Version.Major, Package.Current.Id.Version.Minor,
-                Package.Current.Id.Version.Build, Package.Current.Id.Version.Revision);
+            var localVersion = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0, 0);
             var title = "发现新版本";
             if (remoteResult.Version == null || remoteResult.Version <= localVersion)
             {
@@ -149,16 +141,16 @@ public static class UpdateManager
             else
                 await Ioc.Default.GetRequiredService<IUIThreadDispatcher>().TryRunAsync(async () =>
                 {
-                    ContentDialog contentDialog = new()
+                    FAContentDialog contentDialog = new()
                     {
                         Title = title,
                         Content = message,
                         PrimaryButtonText = "更新"
                     };
                     contentDialog.CloseButtonText = "取消";
-                    if (await contentDialog.ShowAsync() == ContentDialogResult.Primary
+                    if (await contentDialog.ShowAsync() == FAContentDialogResult.Primary
                         && Uri.TryCreate(remoteResult.DownloadLink, UriKind.Absolute, out var downloadUri))
-                        await Launcher.LaunchUriAsync(downloadUri);
+                        await AvaloniaPlatformBridge.TryLaunchUriAsync(downloadUri);
                 });
     }
 

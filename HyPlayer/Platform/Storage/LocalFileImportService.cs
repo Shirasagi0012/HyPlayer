@@ -3,16 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.Storage.AccessCache;
-using Windows.Storage.Pickers;
 using HyPlayer.Application.Notifications;
-using HyPlayer.Domain.Settings;
 using HyPlayer.NeteaseProvider.LocalMusic;
 using HyPlayer.Platform.Playback.LocalProvider;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.Storage.Audio;
-using UwpStorageFileAbstraction = HyPlayer.Platform.Storage.Audio.UwpStorageFileAbstraction;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.Features.Playback.Services;
 
@@ -29,64 +25,41 @@ public sealed class LocalFileImportService : ILocalFileImportService
     /// <inheritdoc />
     public async Task<IList<LocalSong>> PickLocalFilesAsync()
     {
-        var fop = new FileOpenPicker();
-        fop.FileTypeFilter.Add(".flac");
-        fop.FileTypeFilter.Add(".mp3");
-        fop.FileTypeFilter.Add(".ncm");
-        fop.FileTypeFilter.Add(".ape");
-        fop.FileTypeFilter.Add(".m4a");
-        fop.FileTypeFilter.Add(".wav");
-
-        var files = await fop.PickMultipleFilesAsync();
-        if (files == null || files.Count == 0)
+        var files = await AvaloniaPlatformBridge.PickLocalAudioFilesAsync();
+        if (files.Count == 0)
             return [];
 
         var items = new List<LocalSong>();
-        foreach (var file in files)
+        foreach (var filePath in files)
+        {
             try
             {
-                await RegisterFutureAccessAsync(file);
-                items.Add(await LoadStorageFileAsync(file));
+                items.Add(await LoadFileAsync(filePath));
             }
             catch (Exception ex)
             {
-                _notification.ShowException($"加载文件 {file.Name} 失败", ex);
+                _notification.ShowException($"加载文件 {Path.GetFileName(filePath)} 失败", ex);
             }
+        }
 
         return items;
     }
 
     /// <inheritdoc />
-    public async Task RegisterFutureAccessAsync(StorageFile file)
+    public Task<LocalSong> LoadFileAsync(string filePath, bool nocheck163 = false)
     {
-        var folder = await file.GetParentAsync();
-        if (folder != null)
-        {
-            var token = folder.Path.GetHashCode().ToString();
-            if (!StorageApplicationPermissions.FutureAccessList.ContainsItem(token))
-                StorageApplicationPermissions.FutureAccessList.AddOrReplace(token, folder);
-        }
-        else
-        {
-            var token = file.Path.GetHashCode().ToString();
-            if (!StorageApplicationPermissions.FutureAccessList.ContainsItem(token))
-                StorageApplicationPermissions.FutureAccessList.AddOrReplace(token, file);
-        }
+        return Task.Run(() => LoadFileCore(filePath, nocheck163));
     }
 
-    /// <inheritdoc />
-    public Task<LocalSong> LoadStorageFileAsync(StorageFile sf, bool nocheck163 = false)
+    private static LocalSong LoadFileCore(string filePath, bool nocheck163)
     {
-        return Task.Run(() => LoadStorageFileCoreAsync(sf, nocheck163));
-    }
+        var fullPath = Path.GetFullPath(filePath);
+        var extension = Path.GetExtension(fullPath);
+        if (string.Equals(extension, ".ncm", StringComparison.OrdinalIgnoreCase))
+            return LoadNcmFile(fullPath);
 
-    private async Task<LocalSong> LoadStorageFileCoreAsync(StorageFile sf, bool nocheck163)
-    {
-        if (string.Equals(Path.GetExtension(sf.Path), ".ncm", StringComparison.OrdinalIgnoreCase))
-            return await LoadNcmStorageFileAsync(sf);
-
-        using var abstraction = await UwpStorageFileAbstraction.OpenAsync(sf);
-        using var tagFile = TagLibHelper.Create(abstraction, sf.FileType);
+        var abstraction = new TagLib.File.LocalFileAbstraction(fullPath);
+        using var tagFile = TagLibHelper.Create(abstraction, extension.ToLowerInvariant());
         if (nocheck163 || !The163KeyHelper.TryGetMusicInfo(tagFile.Tag, out var mi) ||
             string.IsNullOrEmpty(mi.MusicName))
         {
@@ -97,18 +70,20 @@ public sealed class LocalFileImportService : ILocalFileImportService
 
             return new LocalSong
             {
-                StorageFile = sf.Provider.Id == "network" ? sf : null,
+                FilePath = fullPath,
                 FileTag = tagFile.Tag,
                 Bitrate = tagFile.Properties.AudioBitrate,
-                InfoTag = sf.Provider.DisplayName,
-                Name = tagFile.Tag.Title,
+                InfoTag = "本地文件",
+                Name = string.IsNullOrWhiteSpace(tagFile.Tag.Title)
+                    ? Path.GetFileNameWithoutExtension(fullPath)
+                    : tagFile.Tag.Title,
                 CreatorList = songPerformersList.Select(t => t.Name ?? string.Empty).ToList(),
                 Artists = songPerformersList,
                 Album = new LocalAlbum { Name = tagFile.Tag.Album, ActualId = string.Empty },
                 TrackNumber = (int)tagFile.Tag.Track,
                 CdName = "01",
-                ActualId = sf.Path,
-                ExtensionName = sf.FileType,
+                ActualId = fullPath,
+                ExtensionName = extension,
                 Duration = (long)tagFile.Properties.Duration.TotalMilliseconds,
                 Available = true
             };
@@ -121,8 +96,9 @@ public sealed class LocalFileImportService : ILocalFileImportService
         return new LocalSong
         {
             Album = new LocalAlbum { Name = mi.Album, ActualId = mi.AlbumId.ToString() },
-            ActualId = sf.Path,
-            ExtensionName = sf.FileType,
+            ActualId = fullPath,
+            FilePath = fullPath,
+            ExtensionName = extension,
             FileTag = tagFile.Tag,
             Bitrate = mi.Bitrate,
             Duration = (long)tagFile.Properties.Duration.TotalMilliseconds,
@@ -130,17 +106,16 @@ public sealed class LocalFileImportService : ILocalFileImportService
             Artists = artists,
             Name = mi.MusicName,
             NeteaseId = mi.MusicId > 0 ? mi.MusicId.ToString() : null,
-            StorageFile = sf,
             TrackNumber = (int)tagFile.Tag.Track,
             CdName = "01",
-            InfoTag = sf.Provider.DisplayName,
+            InfoTag = "本地文件",
             Available = true
         };
     }
 
-    private static async Task<LocalSong> LoadNcmStorageFileAsync(StorageFile file)
+    private static LocalSong LoadNcmFile(string fullPath)
     {
-        using var stream = await file.OpenStreamForReadAsync();
+        using var stream = File.OpenRead(fullPath);
         if (!NCMFile.IsCorrectNCMFile(stream))
             throw new InvalidDataException("不是有效的 NCM 文件");
 
@@ -153,8 +128,8 @@ public sealed class LocalFileImportService : ILocalFileImportService
         {
             IsNcm = true,
             Album = new LocalAlbum { Name = info.Album, ActualId = info.AlbumId.ToString() },
-            StorageFile = file,
-            ActualId = file.Path,
+            FilePath = fullPath,
+            ActualId = fullPath,
             ExtensionName = info.Format,
             Bitrate = info.Bitrate,
             Duration = (long)info.Duration,
@@ -164,7 +139,7 @@ public sealed class LocalFileImportService : ILocalFileImportService
             Artists = artists,
             Name = info.MusicName,
             NeteaseId = info.MusicId > 0 ? info.MusicId.ToString() : null,
-            InfoTag = file.Provider.DisplayName + " NCM",
+            InfoTag = "本地 NCM",
             Available = true
         };
     }

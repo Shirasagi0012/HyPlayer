@@ -1,0 +1,47 @@
+<Window
+    x:Class="HyPlayer.MainWindow"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:HyPlayer"
+    x:DataType="local:MainWindow"
+    x:CompileBindings="True"
+    Title="HyPlayer"
+    Width="1280"
+    Height="800"
+    MinWidth="640"
+    MinHeight="480"
+    ExtendClientAreaTitleBarHeightHint="48"
+    ExtendClientAreaToDecorationsHint="True"
+    WindowDecorations="BorderOnly">
+    <Grid>
+        <ContentControl x:Name="MainContentHost" />
+        <StackPanel
+            Height="48"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Orientation="Horizontal"
+            ZIndex="100">
+            <Button
+                Width="46"
+                Click="OnMinimizeButtonClick"
+                Content="&#xE738;"
+                Theme="{StaticResource FluentDrawnCaptionButton}"
+                WindowDecorationProperties.ElementRole="MinimizeButton" />
+            <Button
+                x:Name="MaximizeButton"
+                Width="46"
+                Click="OnMaximizeButtonClick"
+                Content="&#xE739;"
+                Theme="{StaticResource FluentDrawnCaptionButton}"
+                WindowDecorationProperties.ElementRole="MaximizeButton" />
+            <Button
+                Width="46"
+                Classes="Close"
+                Click="OnCloseButtonClick"
+                Content="&#xE711;"
+                FontSize="16"
+                Theme="{StaticResource FluentDrawnCaptionButton}"
+                WindowDecorationProperties.ElementRole="CloseButton" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,14 +1,14 @@
 #nullable enable
-using CommunityToolkit.WinUI.Controls;
+using HyPlayer.Shell.Search;
 
 namespace HyPlayer.Shell.Services;
 
 public sealed class ShellHostStateService : IShellHostStateService
 {
-    public TitleBar? AppTitleBar { get; set; }
+    public ShellSearchBox? SearchBox { get; set; }
 
-    public void ClearReference(TitleBar owner)
+    public void ClearReference(ShellSearchBox owner)
     {
-        if (ReferenceEquals(AppTitleBar, owner)) AppTitleBar = null;
+        if (ReferenceEquals(SearchBox, owner)) SearchBox = null;
     }
 }

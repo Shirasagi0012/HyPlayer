@@ -1,8 +1,8 @@
-using Windows.UI.Xaml;
+using Avalonia;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class PlayBarCornerRadiusConverter : PlayBarValueConverter
+public sealed class PlayBarCornerRadiusConverter : PlayBarValueConverter
 {
     protected override object ExpandedValue => new CornerRadius(4);
 

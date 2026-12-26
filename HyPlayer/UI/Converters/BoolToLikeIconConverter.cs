@@ -1,5 +1,6 @@
 using System;
-using Windows.UI.Xaml.Data;
+using System.Globalization;
+using Avalonia.Data.Converters;
 
 namespace HyPlayer.UI.Converters;
 
@@ -9,18 +10,14 @@ public abstract class BoolToLikeConverterBase : IValueConverter
 
     protected abstract string FalseValue { get; }
 
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        return value is true ? TrueValue : FalseValue;
-    }
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true ? TrueValue : FalseValue;
 
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        throw new NotImplementedException();
-    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }
 
-public partial class BoolToLikeIconConverter : BoolToLikeConverterBase
+public sealed class BoolToLikeIconConverter : BoolToLikeConverterBase
 {
     protected override string TrueValue => "\uE10B";
 

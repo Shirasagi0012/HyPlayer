@@ -1,36 +1,39 @@
-#region
-
+using System;
 using System.Collections.Generic;
-using Windows.UI.Xaml.Controls;
+using System.Linq;
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
-using HyPlayer.Features.Artist;
+using FluentAvalonia.UI.Controls;
+using HyPlayer.Application.Navigation;
+using HyPlayer.Domain.Navigation;
 using HyPlayer.PlayCore.Abstraction.Models.Containers;
-using HyPlayer.Shell.Navigation.Services;
 using HyPlayer.Shell.Playback;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了"内容对话框"项模板
 
 namespace HyPlayer.UI.Dialogs;
 
-public sealed partial class ArtistSelectDialog : ContentDialog
+public sealed partial class ArtistSelectDialog : FAContentDialog
 {
     private readonly List<PersonBase> _artists;
+
+    protected override Type StyleKeyOverride => typeof(FAContentDialog);
 
     public ArtistSelectDialog(List<PersonBase> artists)
     {
         _artists = artists;
         InitializeComponent();
-        ListViewArtists.Items?.Clear();
-        artists.ForEach(t => ListViewArtists.Items?.Add(t.Name));
+        ListViewArtists.ItemsSource = artists.Select(t => t.Name).ToList();
     }
 
-
-    private void ListViewArtists_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ListViewArtists_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        Ioc.Default.GetRequiredService<INavigationService>()
-            .Navigate(typeof(ArtistPage), _artists[ListViewArtists.SelectedIndex].ActualId);
+        if (ListViewArtists.SelectedIndex < 0 || ListViewArtists.SelectedIndex >= _artists.Count)
+            return;
+
+        var artistId = _artists[ListViewArtists.SelectedIndex].ActualId;
+        if (!string.IsNullOrEmpty(artistId) &&
+            Ioc.Default.GetService<IAppRouteNavigator>() is { } navigator)
+            _ = navigator.NavigateAsync(new AppRoute.Artist(artistId));
+
         var surfaceCoordinator = Ioc.Default.GetRequiredService<IPlaybackSurfaceCoordinator>();
         if (surfaceCoordinator.IsExpanded) surfaceCoordinator.Collapse();
 

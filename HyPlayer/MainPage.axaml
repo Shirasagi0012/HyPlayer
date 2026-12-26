@@ -1,0 +1,124 @@
+<UserControl
+    x:Class="HyPlayer.MainPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:local="using:HyPlayer"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:playBar="using:HyPlayer.UI.Playback.PlayBar"
+    x:DataType="local:MainPage"
+    x:CompileBindings="True"
+    PointerMoved="Page_PointerMoved"
+    SizeChanged="MainPage_SizeChanged"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <LinearGradientBrush x:Key="OpacityGradientBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Offset="0" Color="{DynamicResource PlayBarGradientTransparentColor}" />
+            <GradientStop Offset="0.28" Color="{DynamicResource PlayBarGradientLowColor}" />
+            <GradientStop Offset="0.55" Color="{DynamicResource PlayBarGradientMediumColor}" />
+            <GradientStop Offset="0.78" Color="{DynamicResource PlayBarGradientStrongColor}" />
+            <GradientStop Offset="1" Color="{DynamicResource GradientColor}" />
+        </LinearGradientBrush>
+    </UserControl.Resources>
+
+    <Grid>
+        <fa:FAFrame
+            x:Name="MainFrame"
+            x:FieldModifier="public" />
+
+        <ContentControl
+            x:Name="ExpandedPlayer"
+            x:FieldModifier="public"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            IsVisible="False">
+            <ContentControl.RenderTransform>
+                <TranslateTransform />
+            </ContentControl.RenderTransform>
+        </ContentControl>
+
+        <Grid
+            x:Name="GridPlayBarMarginBlur"
+            x:FieldModifier="public"
+            Height="110"
+            Margin="0,10,0,0"
+            VerticalAlignment="Bottom"
+            IsHitTestVisible="False">
+            <Grid.Transitions>
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.4">
+                        <DoubleTransition.Easing>
+                            <CircularEaseOut />
+                        </DoubleTransition.Easing>
+                    </DoubleTransition>
+                </Transitions>
+            </Grid.Transitions>
+            <Rectangle
+                x:Name="PlayBarMarginBackground"
+                Fill="{StaticResource OpacityGradientBrush}"
+                Opacity="1" />
+        </Grid>
+
+        <Grid x:Name="PlayBarHost">
+            <Grid.Transitions>
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.35">
+                        <DoubleTransition.Easing>
+                            <CircularEaseOut />
+                        </DoubleTransition.Easing>
+                    </DoubleTransition>
+                </Transitions>
+            </Grid.Transitions>
+            <Grid.RenderTransform>
+                <TranslateTransform>
+                    <TranslateTransform.Transitions>
+                        <Transitions>
+                            <DoubleTransition Property="Y" Duration="0:0:0.35">
+                                <DoubleTransition.Easing>
+                                    <CircularEaseOut />
+                                </DoubleTransition.Easing>
+                            </DoubleTransition>
+                        </Transitions>
+                    </TranslateTransform.Transitions>
+                </TranslateTransform>
+            </Grid.RenderTransform>
+
+            <Border
+                x:Name="GridPlayBar"
+                x:FieldModifier="public"
+                Height="120"
+                Margin="{Binding UISettings.PlayBarMargin, Converter={StaticResource PlayBarMarginConverter}}"
+                VerticalAlignment="Bottom"
+                Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="{Binding UISettings.PlayBarMargin, Converter={StaticResource PlayBarCornerRadiusConverter}}"
+                Opacity="1">
+                <Border.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.55">
+                            <DoubleTransition.Easing>
+                                <CircularEaseOut />
+                            </DoubleTransition.Easing>
+                        </DoubleTransition>
+                    </Transitions>
+                </Border.Transitions>
+                <Border.RenderTransform>
+                    <TranslateTransform>
+                        <TranslateTransform.Transitions>
+                            <Transitions>
+                                <DoubleTransition Property="Y" Duration="0:0:0.55">
+                                    <DoubleTransition.Easing>
+                                        <CircularEaseOut />
+                                    </DoubleTransition.Easing>
+                                </DoubleTransition>
+                            </Transitions>
+                        </TranslateTransform.Transitions>
+                    </TranslateTransform>
+                </Border.RenderTransform>
+                <playBar:PlayBar x:Name="PlaybackBar" />
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

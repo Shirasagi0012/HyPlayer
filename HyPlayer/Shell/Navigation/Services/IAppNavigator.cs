@@ -1,27 +1,21 @@
 using System;
 using System.Threading.Tasks;
+using FluentAvalonia.UI.Controls;
+using HyPlayer.Application.Navigation;
 using HyPlayer.Domain.Music;
 using HyPlayer.Domain.Navigation;
-using Frame = Windows.UI.Xaml.Controls.Frame;
-using NavigationView = Microsoft.UI.Xaml.Controls.NavigationView;
 
 namespace HyPlayer.Shell.Navigation.Services;
 
-public interface IAppNavigator
+public interface IAppNavigator : IAppRouteNavigator
 {
-    Task AppendAsync(MusicResource resource);
-
-    void AttachNavigationView(NavigationView navigationView,
-        Frame rootFrame,
+    void AttachNavigationView(FANavigationView navigationView,
+        FAFrame rootFrame,
         NavigationShellViewModel shellViewModel);
 
-    void DetachNavigationView(NavigationView navigationView);
-
-    Task NavigateAsync(AppRoute route);
+    void DetachNavigationView(FANavigationView navigationView);
 
     AppRoute? InferRoute(Type pageType, object? parameter);
-
-    Task PlayAsync(MusicResource resource);
 
     Task PlaySongAsync(string songId);
 

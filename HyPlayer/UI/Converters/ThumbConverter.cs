@@ -1,28 +1,29 @@
 using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Data;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Data.Converters;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class ThumbConverter : DependencyObject, IValueConverter
+public sealed class ThumbConverter : AvaloniaObject, IValueConverter
 {
-    public static readonly DependencyProperty SecondValueProperty =
-        DependencyProperty.Register("SecondValue", typeof(double), typeof(ThumbConverter),
-            new PropertyMetadata(0d));
+    public static readonly StyledProperty<double> SecondValueProperty =
+        AvaloniaProperty.Register<ThumbConverter, double>(nameof(SecondValue));
 
     public double SecondValue
     {
-        get => (double)GetValue(SecondValueProperty);
+        get => GetValue(SecondValueProperty);
         set => SetValue(SecondValueProperty, value);
     }
 
-    public object Convert(object value, Type targetType, object parameter, string language)
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        return TimeSpan.FromMilliseconds(double.Parse(value.ToString())).ToString(@"hh\:mm\:ss");
+        if (value is null || !double.TryParse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var ms))
+            return "00:00:00";
+
+        return TimeSpan.FromMilliseconds(ms).ToString(@"hh\:mm\:ss");
     }
 
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        throw new NotImplementedException();
-    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

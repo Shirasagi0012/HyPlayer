@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Windows.UI.Xaml;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HyPlayer.Domain;
 using ObservableCollections;
@@ -52,11 +51,11 @@ public sealed partial class ProvidableItemRowViewModel : ObservableObject
     }
 
     public SingleSongBase? AsPlayableSong => Item as SingleSongBase;
-    public Visibility CurrentVisible => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility LineOneVisible => HasLineOne ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility LineTwoVisible => HasLineTwo ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility LineThreeVisible => HasLineThree ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility TranslationVisible => HasTranslation ? Visibility.Visible : Visibility.Collapsed;
+    public bool CurrentVisible => IsCurrent;
+    public bool LineOneVisible => HasLineOne;
+    public bool LineTwoVisible => HasLineTwo;
+    public bool LineThreeVisible => HasLineThree;
+    public bool TranslationVisible => HasTranslation;
 
     public Uri? Cover => BuildCoverUri(StaticSource.PicSizeSingleNcSongCover);
     public Uri? HomeCover => BuildCoverUri(StaticSource.PicSizeHomeCardCover);

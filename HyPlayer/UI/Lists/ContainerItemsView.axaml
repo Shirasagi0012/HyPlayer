@@ -1,0 +1,236 @@
+<UserControl
+    x:Class="HyPlayer.UI.Lists.ContainerItemsView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:lists="using:HyPlayer.UI.Lists"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:uiControls="using:HyPlayer.UI.Controls"
+    x:Name="Root"
+    x:DataType="lists:ContainerItemsView"
+    Loaded="ContainerItemsView_Loaded"
+    Unloaded="ContainerItemsView_Unloaded"
+    mc:Ignorable="d">
+    <Grid>
+        <ScrollViewer
+            x:Name="ListScrollViewer"
+            ScrollChanged="ListScrollViewer_ScrollChanged">
+            <StackPanel>
+                <StackPanel x:Name="HeaderPanel">
+                    <ContentControl
+                        x:Name="HeaderContentControl"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch" />
+                    <Grid
+                        x:Name="Toolbar"
+                        Margin="16,8,16,8"
+                        ColumnDefinitions="Auto,*,Auto"
+                        IsVisible="{Binding #Root.IsSearchEnabled, Mode=OneWay}">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontWeight="SemiBold"
+                                Text="项目" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                                Text="{Binding #Root.State.RowsView.Count, Mode=OneWay}" />
+                            <Button
+                                Click="CommentsToolbarButton_Click"
+                                Content="评论"
+                                IsVisible="{Binding #Root.CanViewComments, Mode=OneWay}" />
+                        </StackPanel>
+                        <TextBox
+                            x:Name="FilterBox"
+                            Grid.Column="1"
+                            MaxWidth="320"
+                            Margin="12,0"
+                            HorizontalAlignment="Right"
+                            KeyDown="FilterBox_KeyDown"
+                            PlaceholderText="在列表中搜索..." />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                            <Button
+                                x:Name="FocusingCurrent"
+                                Click="FocusingCurrent_Click"
+                                ToolTip.Tip="跳转到当前播放">
+                                <fa:FAFontIcon Glyph="&#xE819;" />
+                            </Button>
+                            <ToggleButton
+                                IsChecked="{Binding #Root.State.MultiSelect, Mode=TwoWay}"
+                                ToolTip.Tip="多选">
+                                <fa:FAFontIcon FontSize="16" Glyph="&#xE762;" />
+                            </ToggleButton>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+
+                <ListBox
+                    x:Name="ItemList"
+                    Background="Transparent"
+                    ItemsSource="{Binding #Root.State.ActiveItemsSource, Mode=OneWay}"
+                    SelectionMode="{Binding #Root.State.MultiSelect, Mode=OneWay, Converter={StaticResource SelectModeConverter}}"
+                    Tapped="ItemList_Tapped">
+                    <ListBox.ContextFlyout>
+                        <MenuFlyout Closed="RowMenu_Closed" Opening="ContextFlyout_Opening">
+                            <MenuItem x:Name="FlyoutItemPlay" Click="FlyoutItemPlay_Click" Header="立即播放">
+                                <MenuItem.Icon><fa:FASymbolIcon Symbol="Play" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="FlyoutItemEnqueue" Click="FlyoutItemEnqueue_Click" Header="添加到播放队列">
+                                <MenuItem.Icon><fa:FASymbolIcon Symbol="MusicInfo" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="FlyoutItemAddToSongList" Click="FlyoutItemAddToSongList_Click" Header="添加到歌单">
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE1DA;" /></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem x:Name="FlyoutItemNavigate" Click="FlyoutItemNavigate_Click" Header="打开">
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE8A7;" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="FlyoutItemCreators" Click="FlyoutItemCreators_Click" Header="创作者">
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE716;" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="FlyoutItemAlbum" Click="FlyoutItemAlbum_Click" Header="专辑">
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE93C;" /></MenuItem.Icon>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem x:Name="FlyoutItemComments" Click="FlyoutItemComments_Click" Header="评论">
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE8F2;" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="FlyoutItemDownload" Click="FlyoutItemDownload_Click" Header="下载">
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE118;" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="FlyoutItemRichMedia" Click="FlyoutItemRichMedia_Click" Header="视频">
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE173;" /></MenuItem.Icon>
+                            </MenuItem>
+                        </MenuFlyout>
+                    </ListBox.ContextFlyout>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="lists:ProvidableItemRowViewModel">
+                            <Grid
+                                Margin="0,6"
+                                HorizontalAlignment="Stretch"
+                                Background="Transparent"
+                                ColumnDefinitions="*,20,*,64"
+                                PointerPressed="Row_PointerPressed">
+                                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                    <Grid MinWidth="36" Margin="4,0,4,0" VerticalAlignment="Center">
+                                        <TextBlock
+                                            FontSize="14"
+                                            FontWeight="SemiBold"
+                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                            IsVisible="{Binding IsCurrent, Mode=OneWay, Converter={StaticResource ReversedBooleanToVisibilityConverter}}"
+                                            Text="{Binding DisplayOrder}"
+                                            TextAlignment="Center" />
+                                        <fa:FAFontIcon
+                                            HorizontalAlignment="Center"
+                                            FontSize="16"
+                                            FontWeight="Bold"
+                                            Foreground="{DynamicResource SystemAccentColor}"
+                                            Glyph="&#xF5B0;"
+                                            IsVisible="{Binding CurrentVisible, Mode=OneWay}" />
+                                    </Grid>
+                                    <Border
+                                        Width="48"
+                                        Height="48"
+                                        Margin="4,0,12,0"
+                                        ClipToBounds="True"
+                                        CornerRadius="8">
+                                        <frieren:ImageEx
+                                            IsCacheEnabled="True"
+                                            Source="{Binding Cover}"
+                                            Stretch="UniformToFill" />
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock
+                                                FontSize="16"
+                                                FontWeight="SemiBold"
+                                                Text="{Binding Title, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                FontSize="15"
+                                                Foreground="Gray"
+                                                IsVisible="{Binding TranslationVisible, Mode=OneWay}"
+                                                Text="{Binding Translation, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock
+                                            FontSize="12"
+                                            Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                            IsVisible="{Binding LineOneVisible, Mode=OneWay}"
+                                            Text="{Binding LineOne}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                        IsVisible="{Binding LineTwoVisible, Mode=OneWay}"
+                                        Text="{Binding LineTwo}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
+                                        IsVisible="{Binding LineThreeVisible, Mode=OneWay}"
+                                        Text="{Binding LineThree}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+
+                                <Button
+                                    Grid.Column="3"
+                                    Width="40"
+                                    Height="32"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    Click="More_Click"
+                                    ToolTip.Tip="更多">
+                                    <fa:FAFontIcon Glyph="&#xE10C;" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Margin="0,12,0,130" Spacing="8">
+                    <ContentControl Content="{Binding #Root.Footer, Mode=OneWay}" />
+                    <fa:FAProgressRing
+                        x:Name="FooterProgressRing"
+                        Width="32"
+                        Height="32"
+                        HorizontalAlignment="Center"
+                        IsActive="{Binding #Root.State.IsLoadingMore, Mode=OneWay}"
+                        IsVisible="{Binding #Root.State.IsLoadingMore, Mode=OneWay}" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        IsVisible="{Binding #Root.State.IsLoadingMore, Mode=OneWay}"
+                        Text="{Binding #Root.State.LoadingMoreText, Mode=OneWay}" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        IsVisible="{Binding #Root.State.HasLoadMoreFailure, Mode=OneWay}"
+                        Text="{Binding #Root.State.LoadMoreFailureText, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <Button
+                        x:Name="LoadMoreButton"
+                        HorizontalAlignment="Center"
+                        Click="LoadMoreButton_Click"
+                        Content="重试"
+                        IsVisible="{Binding #Root.State.CanLoadMore, Mode=OneWay}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <uiControls:LoadStateView
+            x:Name="LoadingPanel"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            RingSize="44"
+            State="{Binding #Root.State.ActiveLoad, Mode=OneWay}" />
+    </Grid>
+</UserControl>

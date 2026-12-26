@@ -1,8 +1,8 @@
-using Windows.UI.Xaml;
+using Avalonia;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class PlayBarMarginConverter : PlayBarValueConverter
+public sealed class PlayBarMarginConverter : PlayBarValueConverter
 {
     protected override object ExpandedValue => new Thickness(12);
 

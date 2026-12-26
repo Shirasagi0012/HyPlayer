@@ -1,12 +1,6 @@
-using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Data;
-using Windows.UI.Xaml.Media;
+using Avalonia.Controls;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 using ObservableCollections;
-using WinRT;
 
 namespace HyPlayer.UI.Lists;
 
@@ -33,25 +27,15 @@ public sealed partial class CommentsList : UserControl
 
     public ISupportIncrementalLoading? IncrementalSource { get; set; }
 
-    public ScrollViewer CommentPresentScrollViewer =>
-        (VisualTreeHelper.GetChild(CommentsContainer, 0)?.As<Border>()).Child?.As<ScrollViewer>();
+    public ScrollViewer CommentPresentScrollViewer => CommentsScrollViewer;
 
-    private void CommentsContainer_ContainerContentChanging(
-        ListViewBase sender,
-        ContainerContentChangingEventArgs args)
+    private async void CommentsScrollViewer_ScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        if (args.InRecycleQueue)
+        if (_isLoadingMore || IncrementalSource is not { HasMoreItems: true } incrementalSource)
             return;
 
-        AutomationProperties.SetName(args.ItemContainer, CommentAccessibleName.Format(args.Item as CommentBase));
-    }
-
-    private async void IncrementalLoadSentinel_EffectiveViewportChanged(
-        FrameworkElement sender,
-        EffectiveViewportChangedEventArgs args)
-    {
-        if (_isLoadingMore || args.BringIntoViewDistanceY > sender.ActualHeight
-            || IncrementalSource is not ISupportIncrementalLoading { HasMoreItems: true } incrementalSource)
+        var remaining = CommentsScrollViewer.Extent.Height - CommentsScrollViewer.Viewport.Height - CommentsScrollViewer.Offset.Y;
+        if (remaining > 200)
             return;
 
         _isLoadingMore = true;

@@ -4,12 +4,10 @@ using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Threading;
 using System.Linq;
-using Windows.Storage.Streams;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Media;
+using Avalonia.Media;
+using Avalonia.Styling;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using CommunityToolkit.WinUI.Helpers;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Threading;
@@ -42,7 +40,6 @@ public partial class PlayBarViewModel : ObservableObject
     private readonly PlaybackSettings _playbackSettings;
     private readonly UISettings _uiSettings;
     private readonly PlaybackStateService _state;
-    private readonly WeakEventListener<PlayBarViewModel, object?, PropertyChangedEventArgs> _stateChangedListener;
     private readonly IBackgroundTaskRunner _taskRunner;
     private readonly IUIThreadDispatcher _uiThreadDispatcher;
 
@@ -69,13 +66,11 @@ public partial class PlayBarViewModel : ObservableObject
         _taskRunner = taskRunner;
         _authService = authService;
         SyncFromState();
-        _stateChangedListener = new WeakEventListener<PlayBarViewModel, object?, PropertyChangedEventArgs>(this)
-        {
-            OnEventAction = static (instance, _, args) => instance.OnPlaybackStatePropertyChanged(args.PropertyName),
-            OnDetachAction = weakEventListener => { _state.PropertyChanged -= weakEventListener.OnEvent; }
-        };
-        _state.PropertyChanged += _stateChangedListener.OnEvent;
+        _state.PropertyChanged += OnPlaybackStatePropertyChangedHandler;
     }
+
+    private void OnPlaybackStatePropertyChangedHandler(object? sender, PropertyChangedEventArgs args) =>
+        OnPlaybackStatePropertyChanged(args.PropertyName);
 
     // ── Observable Properties (partial property pattern for AOT) ──
 
@@ -116,7 +111,7 @@ public partial class PlayBarViewModel : ObservableObject
     public partial PlaybackThemeSnapshot DisplayedTheme { get; set; } = PlaybackThemeSnapshot.Default;
 
     public SolidColorBrush PlaybackAccentBrush => DisplayedTheme.AccentBrush;
-    public ElementTheme PlaybackAccentTheme => DisplayedTheme.IsBright ? ElementTheme.Light : ElementTheme.Dark;
+    public ThemeVariant PlaybackAccentTheme => DisplayedTheme.IsBright ? ThemeVariant.Light : ThemeVariant.Dark;
 
     /// <summary>
     ///     Observable playlist items for the ListBox binding.
@@ -134,9 +129,9 @@ public partial class PlayBarViewModel : ObservableObject
     public string PlaySourceId => _playCore.PlaySourceId;
 
     /// <summary>
-    ///     Pass-through to PlaybackStateService.CoverStream for UI cover loading.
+    ///     Pass-through to PlaybackStateService.CoverBytes for UI cover loading.
     /// </summary>
-    public InMemoryRandomAccessStream? CoverStream => _state.CoverStream;
+    public byte[]? CoverBytes => _state.CoverBytes;
 
     public string SongName => NowPlayingSnapshot?.Name ?? string.Empty;
     public string ArtistName => NowPlayingSnapshot?.ArtistText ?? string.Empty;

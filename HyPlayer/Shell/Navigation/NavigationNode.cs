@@ -1,5 +1,5 @@
-using Windows.UI.Xaml.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Domain.Navigation;
 using ObservableCollections;
 
@@ -11,7 +11,7 @@ public sealed partial class NavigationNode : ObservableObject
 
     [ObservableProperty] public partial string Title { get; set; } = string.Empty;
 
-    [ObservableProperty] public partial IconElement? Icon { get; set; }
+    [ObservableProperty] public partial FAIconSource? Icon { get; set; }
 
     public string? Key { get; init; }
     public AppRoute? Route { get; set; }

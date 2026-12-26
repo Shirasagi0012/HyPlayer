@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HyPlayer.Application.Loading;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
@@ -22,6 +23,8 @@ public sealed class UserLibraryStateService(
 
     public IReadOnlyList<ContainerBase> UserPlaylists =>
         (List<ContainerBase>)[.. _ownedPlaylists, .. _subscribedPlaylists];
+
+    public LoadState? LibraryLoad { get; set; }
 
     public void Clear()
     {

@@ -1,0 +1,46 @@
+﻿<Application
+    x:Class="HyPlayer.App"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:HyPlayer.UI.Converters"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:sty="using:FluentAvalonia.Styling">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://HyPlayer/Resources/Acrylic.axaml" />
+                <ResourceInclude Source="avares://HyPlayer/Resources/ContentDialog.axaml" />
+                <ResourceInclude Source="avares://HyPlayer/Resources/NavigationView.axaml" />
+                <ResourceInclude Source="avares://HyPlayer/UI/Converters/ConvertersDictionary.axaml" />
+                <ResourceInclude Source="avares://HyPlayer/Themes/Generic.axaml" />
+                <ResourceInclude Source="avares://HyPlayer.Frieren/Themes/Generic.axaml" />
+                <ResourceInclude Source="avares://HyPlayer/UI/Controls/PersonPicture/PersonPicture.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <FontFamily x:Key="HyPlayerIconFontFamily">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+            <Color x:Key="SubtleFillColorTertiary">#0AFFFFFF</Color>
+            <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="{StaticResource SubtleFillColorTertiary}" />
+            <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />
+            <converters:NegationBoolToVisibilityConverter x:Key="NegationBoolToVisibilityConverter" />
+
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceInclude Source="avares://HyPlayer/Resources/Light.axaml" />
+                    </ResourceDictionary.MergedDictionaries>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceInclude Source="avares://HyPlayer/Resources/Dark.axaml" />
+                    </ResourceDictionary.MergedDictionaries>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <sty:FluentAvaloniaTheme PreferSystemTheme="True" PreferUserAccentColor="True" />
+        <Style Selector="fa|FAFontIcon">
+            <Setter Property="FontFamily" Value="{StaticResource HyPlayerIconFontFamily}" />
+        </Style>
+    </Application.Styles>
+</Application>

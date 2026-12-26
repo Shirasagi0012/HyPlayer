@@ -2,12 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Imaging;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.State;
@@ -23,8 +21,7 @@ using ObservableCollections;
 namespace HyPlayer.Shell.Navigation;
 
 /// <summary>
-///     导航侧边栏 ViewModel — 管理所有导航节点（静态页 + 动态歌单 + 底部项）。
-///     替代 PageToNavigationViewIndicatorConverter 的反射方案，NativeAOT 安全。
+/// 导航侧边栏 ViewModel — 管理所有导航节点（静态页 + 动态歌单 + 播客）。
 /// </summary>
 public partial class NavigationShellViewModel : ObservableObject
 {
@@ -40,11 +37,13 @@ public partial class NavigationShellViewModel : ObservableObject
     private readonly IPodcastLibraryService _podcastLibrary;
     private readonly NavigationNode _podcastLikedNode;
     private readonly NavigationNode _podcastStatusNode;
-    private readonly FontIcon _statusLoadingIcon = new() { Glyph = "\uE895" };
-    private readonly FontIcon _statusRetryIcon = new() { Glyph = "\uE72C" };
+    private static readonly FontFamily IconFontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+
+    private readonly FAFontIconSource _statusLoadingIcon = CreateFontIcon("\uE895");
+    private readonly FAFontIconSource _statusRetryIcon = CreateFontIcon("\uE72C");
     // AppNavigator clones these templates when it realizes a visible menu item.
-    private readonly FontIcon _playlistIcon = new() { Glyph = "\uE142" };
-    private readonly FontIcon _podcastIcon = new() { Glyph = "\uE720" };
+    private readonly FAFontIconSource _playlistIcon = CreateFontIcon("\uE142");
+    private readonly FAFontIconSource _podcastIcon = CreateFontIcon("\uE720");
     private readonly NavigationNode _podcastSubscribedNode;
 
     private readonly List<NavigationNode> _providerLibraryNodes = [];
@@ -70,6 +69,8 @@ public partial class NavigationShellViewModel : ObservableObject
         MenuItemsView = MenuItems.ToNotifyCollectionChanged();
         LibraryLoad = new LoadState("歌单", loadEnvironment);
         PodcastLoad = new LoadState("播客", loadEnvironment);
+        _userLibraryState = userLibraryState;
+        _userLibraryState.LibraryLoad = LibraryLoad;
         _libraryStatusNode = new NavigationNode
         {
             Key = "library-status", IsStatus = true, SelectsOnInvoked = false, IsVisible = false,
@@ -92,29 +93,28 @@ public partial class NavigationShellViewModel : ObservableObject
         _notification = notification;
         _userLibraryTypeIds = userLibraryTypeIds;
         _userLibraryNavigationProvider = userLibraryNavigationProvider;
-        _userLibraryState = userLibraryState;
         _knownTypeIds = knownTypeIds;
         _layout = layout;
         _layout.Changed += (_, _) => ApplyLayout();
         _podcastLibrary = podcastLibrary;
         _podcastLikedNode = new NavigationNode
         {
-            Key = "podcast-liked", Title = "点赞的单集", Icon = new FontIcon { Glyph = "\uE8E1" },
+            Key = "podcast-liked", Title = "点赞的单集", Icon = CreateFontIcon("\uE8E1"),
             Route = new AppRoute.PodcastEpisodes(PodcastEpisodeKinds.Liked), IsVisible = false
         };
         _podcastCollectedNode = new NavigationNode
         {
-            Key = "podcast-collected", Title = "收藏的单集", Icon = new FontIcon { Glyph = "\uE734" },
+            Key = "podcast-collected", Title = "收藏的单集", Icon = CreateFontIcon("\uE734"),
             Route = new AppRoute.PodcastEpisodes(PodcastEpisodeKinds.Collected), IsVisible = false
         };
         _podcastCreatedNode = new NavigationNode
         {
-            Key = "podcast-created", Title = "我创建的播客", Icon = new FontIcon { Glyph = "\uE720" },
+            Key = "podcast-created", Title = "我创建的播客", Icon = CreateFontIcon("\uE720"),
             SelectsOnInvoked = false, IsVisible = false, IsExpanded = true
         };
         _podcastSubscribedNode = new NavigationNode
         {
-            Key = "podcast-subscribed", Title = "我收藏的播客", Icon = new FontIcon { Glyph = "\uEC05" },
+            Key = "podcast-subscribed", Title = "我收藏的播客", Icon = CreateFontIcon("\uEC05"),
             SelectsOnInvoked = false, IsVisible = false, IsExpanded = true
         };
 
@@ -131,7 +131,7 @@ public partial class NavigationShellViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsLoading { get; set; }
 
-    [ObservableProperty] public partial ImageSource? AccountAvatarSource { get; set; }
+    [ObservableProperty] public partial object? AccountAvatarSource { get; set; }
 
     [ObservableProperty] public partial string AccountInitials { get; set; } = "HP";
 
@@ -141,7 +141,7 @@ public partial class NavigationShellViewModel : ObservableObject
 
     [ObservableProperty] public partial string AccountProfileButtonText { get; set; } = "登录";
 
-    [ObservableProperty] public partial Visibility AccountSignOutVisibility { get; set; } = Visibility.Collapsed;
+    [ObservableProperty] public partial bool AccountSignOutVisible { get; set; }
 
     public AutoLoginState AutoLoginState => _auth.IsLoggedIn ? AutoLoginState.None : _autoLoginState;
 
@@ -163,22 +163,22 @@ public partial class NavigationShellViewModel : ObservableObject
             (NavigationNode[])[
                 new NavigationNode
                 {
-                    Key = "home", Title = "主页", Icon = new FontIcon { Glyph = "\uE80F" },
+                    Key = "home", Title = "主页", Icon = CreateFontIcon("\uE80F"),
                     Route = new AppRoute.Home()
                 },
                 new NavigationNode
                 {
-                    Key = "daily", Title = "每日推荐", Icon = new FontIcon { Glyph = "\uE787" },
+                    Key = "daily", Title = "每日推荐", Icon = CreateFontIcon("\uE787"),
                     Route = new AppRoute.DailyRecommend()
                 },
                 new NavigationNode
                 {
-                    Key = "fm", Title = "私人FM", Icon = new FontIcon { Glyph = "\uF12E" },
+                    Key = "fm", Title = "私人FM", Icon = CreateFontIcon("\uF12E"),
                     Action = AppNavigationAction.PersonalFM, SelectsOnInvoked = false
                 },
                 new NavigationNode
                 {
-                    Key = "heartbeat", Title = "心动模式", Icon = new FontIcon { Glyph = "\uEB51" },
+                    Key = "heartbeat", Title = "心动模式", Icon = CreateFontIcon("\uEB51"),
                     Action = AppNavigationAction.HeartBeat, SelectsOnInvoked = false
                 }
             ]),
@@ -186,22 +186,22 @@ public partial class NavigationShellViewModel : ObservableObject
             (NavigationNode[])[
                 new NavigationNode
                 {
-                    Key = "local", Title = "离线音乐", Icon = new FontIcon { Glyph = "\uEC50" },
+                    Key = "local", Title = "离线音乐", Icon = CreateFontIcon("\uEC50"),
                     Route = new AppRoute.LocalMusic()
                 },
                 new NavigationNode
                 {
-                    Key = "history", Title = "播放历史", Icon = new FontIcon { Glyph = "\uE81C" },
+                    Key = "history", Title = "播放历史", Icon = CreateFontIcon("\uE81C"),
                     Route = new AppRoute.History()
                 },
                 new NavigationNode
                 {
-                    Key = "favorite", Title = "我的收藏", Icon = new FontIcon { Glyph = "\uE728" },
+                    Key = "favorite", Title = "我的收藏", Icon = CreateFontIcon("\uE728"),
                     Route = new AppRoute.Favorite()
                 },
                 new NavigationNode
                 {
-                    Key = "cloud", Title = "我的云盘", Icon = new FontIcon { Glyph = "\uE753" },
+                    Key = "cloud", Title = "我的云盘", Icon = CreateFontIcon("\uE753"),
                     Route = new AppRoute.MusicCloud()
                 }
             ]),
@@ -209,7 +209,7 @@ public partial class NavigationShellViewModel : ObservableObject
             (NavigationNode[])[
                 new NavigationNode
                 {
-                    Key = "create-playlist", Title = "创建歌单", Icon = new SymbolIcon { Symbol = Symbol.Add },
+                    Key = "create-playlist", Title = "创建歌单", Icon = new FASymbolIconSource { Symbol = FASymbol.Add },
                     Action = AppNavigationAction.CreatePlaylist, SelectsOnInvoked = false
                 },
                 _libraryStatusNode
@@ -281,7 +281,7 @@ public partial class NavigationShellViewModel : ObservableObject
         }
     }
 
-    /// <summary>根据导航后的页面类型和参数找到对应的 NavigationNode</summary>
+    /// <summary>根据导航后的路由找到对应的 NavigationNode</summary>
     public NavigationNode? FindNode(AppRoute route)
     {
         foreach (var item in MenuItems)
@@ -374,7 +374,7 @@ public partial class NavigationShellViewModel : ObservableObject
                 ? description
                 : "查看个人主页";
             AccountProfileButtonText = "个人资料";
-            AccountSignOutVisibility = Visibility.Visible;
+            AccountSignOutVisible = true;
             return;
         }
 
@@ -398,10 +398,10 @@ public partial class NavigationShellViewModel : ObservableObject
             AutoLoginState.Unreachable => "重试登录",
             _ => "登录"
         };
-        AccountSignOutVisibility = Visibility.Collapsed;
+        AccountSignOutVisible = false;
     }
 
-    private static async Task<ImageSource?> TryCreateAvatarSourceAsync(ProvidableItemBase user)
+    private static async Task<object?> TryCreateAvatarSourceAsync(ProvidableItemBase user)
     {
         if (user is not IHasCover coverProvider)
             return null;
@@ -410,11 +410,7 @@ public partial class NavigationShellViewModel : ObservableObject
         if (result is not IResourceResultOf<Uri?> typedResult || result.ResourceStatus != ResourceStatus.Success)
             return null;
 
-        var uri = await typedResult.GetResourceAsync();
-        if (uri is null)
-            return null;
-
-        return new BitmapImage { DecodePixelWidth = 96, UriSource = uri };
+        return await typedResult.GetResourceAsync();
     }
 
     private static string GetUserInitials(string? name)
@@ -528,7 +524,7 @@ public partial class NavigationShellViewModel : ObservableObject
             {
                 Key = group.Id,
                 Title = group.Title,
-                Icon = new SymbolIcon { Symbol = Symbol.List }
+                Icon = new FASymbolIconSource { Symbol = FASymbol.List }
             };
 
             groupNode.Children.AddRange(group.Items
@@ -561,9 +557,12 @@ public partial class NavigationShellViewModel : ObservableObject
             Key = key,
             Title = isLikedSongs ? "我喜欢的音乐" : item.Name,
             Route = route,
-            Icon = isLikedSongs ? new FontIcon { Glyph = "\uE006" } : _playlistIcon
+            Icon = isLikedSongs ? CreateFontIcon("\uE006") : _playlistIcon
         };
     }
+
+    private static FAFontIconSource CreateFontIcon(string glyph) =>
+        new() { Glyph = glyph, FontFamily = IconFontFamily };
 
     private AppRoute? TryCreateContainerRoute(ContainerBase item)
     {

@@ -1,6 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
-using Windows.UI.Core;
+using Avalonia.Controls;
 
 namespace HyPlayer.Shell.Input;
 
@@ -10,9 +10,9 @@ public interface IKeyboardShortcutService
 
     event EventHandler? MuteChanged;
 
-    void Attach(CoreWindow window);
+    void Attach(Window window);
 
-    void Detach(CoreWindow window);
+    void Detach(Window window);
 
     void BeginCapture(KeyboardShortcutEntry entry);
 

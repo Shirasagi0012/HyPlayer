@@ -1,20 +1,15 @@
 using System;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Data;
+using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Data.Converters;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class SongListSelectModeConverter : IValueConverter
+public sealed class SongListSelectModeConverter : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value != null)
-            return (bool)value ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Single;
-        return SelectionMode.Single;
-    }
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true ? SelectionMode.Multiple : SelectionMode.Single;
 
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        throw new NotImplementedException();
-    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

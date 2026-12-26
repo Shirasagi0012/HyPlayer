@@ -1,0 +1,51 @@
+<UserControl
+    x:Class="HyPlayer.UI.Controls.LoadStateView"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Focusable="False"
+    IsVisible="False"
+    Loaded="LoadStateView_Loaded"
+    Unloaded="LoadStateView_Unloaded"
+    mc:Ignorable="d">
+    <StackPanel
+        x:Name="ContentPanel"
+        Margin="16,12"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Opacity="0"
+        Spacing="8">
+        <StackPanel.Transitions>
+            <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.25" />
+            </Transitions>
+        </StackPanel.Transitions>
+        <fa:FAProgressRing
+            x:Name="Ring"
+            Width="32"
+            Height="32"
+            HorizontalAlignment="Center"
+            IsActive="False" />
+        <TextBlock
+            x:Name="TitleText"
+            HorizontalAlignment="Center"
+            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+        <TextBlock
+            x:Name="DetailText"
+            HorizontalAlignment="Center"
+            FontSize="12"
+            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+        <Button
+            x:Name="RetryButton"
+            HorizontalAlignment="Center"
+            Click="RetryButton_Click"
+            Content="重试"
+            IsVisible="False" />
+    </StackPanel>
+</UserControl>

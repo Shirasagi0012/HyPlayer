@@ -1,22 +1,20 @@
 using System;
-using System.Threading;
+using System.Net.NetworkInformation;
 using System.Threading.Tasks;
-using Windows.Networking.Connectivity;
-using Windows.System;
-using Windows.UI.Xaml.Controls;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.Threading;
 using HyPlayer.Domain.Navigation;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Account.Services;
-using HyPlayer.Features.Welcome;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.Shell.Navigation;
 using HyPlayer.Shell.Navigation.Services;
 
 namespace HyPlayer.Shell.Login;
 
 /// <summary>
-///     Coordinates shell login UI while AuthService owns authentication state and API calls.
+/// Coordinates shell login UI while AuthService owns authentication state and API calls.
 /// </summary>
 public sealed class ShellLoginService
 {
@@ -26,14 +24,13 @@ public sealed class ShellLoginService
     private readonly AutoLoginFlow _autoLogin;
     private readonly INavigationService _navigation;
     private readonly NavigationShellViewModel _navigationShell;
-    private readonly NetworkStatusChangedEventHandler _networkStatusChanged;
     private readonly IAppNavigator _navigator;
     private readonly INotificationService _notification;
     private readonly UISettings _setting;
     private readonly IUIThreadDispatcher _uiThreadDispatcher;
 
-    private ContentDialog? _currentLoginDialog;
-    private ContentDialog? _currentPreLoginDialog;
+    private FAContentDialog? _currentLoginDialog;
+    private FAContentDialog? _currentPreLoginDialog;
     private bool _watchingNetwork;
 
     public ShellLoginService(
@@ -52,7 +49,6 @@ public sealed class ShellLoginService
         _navigationShell = navigationShell;
         _setting = setting;
         _uiThreadDispatcher = uiThreadDispatcher;
-        _networkStatusChanged = OnNetworkStatusChanged;
         _autoLogin = new AutoLoginFlow(token => _auth.TryLoadSavedLoginAsync(token), Task.Delay);
         _autoLogin.StateChanged += OnAutoLoginStateChanged;
         _autoLogin.SlowDetected += OnAutoLoginSlow;
@@ -100,7 +96,7 @@ public sealed class ShellLoginService
         if (!attempt.IsCompleted)
             await Task.WhenAny(attempt, Task.Delay(PendingPageDelay));
         if (_navigationShell.AutoLoginState != AutoLoginState.None)
-            ShowWelcomeWhenEmpty();
+            ShowInitialShellPageWhenEmpty();
         await attempt;
     }
 
@@ -127,7 +123,7 @@ public sealed class ShellLoginService
         if (_auth.IsLoggedIn)
         {
             _autoLogin.Stop();
-            ShowWelcomeWhenEmpty();
+            ShowInitialShellPageWhenEmpty();
             return;
         }
 
@@ -142,13 +138,13 @@ public sealed class ShellLoginService
                 break;
         }
 
-        ShowWelcomeWhenEmpty();
+        ShowInitialShellPageWhenEmpty();
     }
 
-    private void ShowWelcomeWhenEmpty()
+    private void ShowInitialShellPageWhenEmpty()
     {
         if (_navigation.RootFrame is { Content: null })
-            _navigation.Navigate(typeof(Welcome));
+            _ = _navigator.NavigateAsync(new AppRoute.Home());
     }
 
     private void WatchNetwork(bool watch)
@@ -157,29 +153,15 @@ public sealed class ShellLoginService
 
         _watchingNetwork = watch;
         if (watch)
-            NetworkInformation.NetworkStatusChanged += _networkStatusChanged;
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
         else
-            NetworkInformation.NetworkStatusChanged -= _networkStatusChanged;
+            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
     }
 
-    private void OnNetworkStatusChanged(object sender)
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
     {
-        if (!HasInternetAccess()) return;
-
+        if (!e.IsAvailable) return;
         _ = _uiThreadDispatcher.TryRunAsync(_autoLogin.NotifyNetworkAvailable);
-    }
-
-    private static bool HasInternetAccess()
-    {
-        try
-        {
-            return NetworkInformation.GetInternetConnectionProfile()?.GetNetworkConnectivityLevel() ==
-                   NetworkConnectivityLevel.InternetAccess;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     public async Task LogoutAsync()
@@ -190,7 +172,7 @@ public sealed class ShellLoginService
             _notification.ShowMessage("清除登录缓存失败", result.ErrorMessage);
 
         _navigationShell.UpdateAfterLogout();
-        _navigation.Navigate(typeof(Welcome));
+        await _navigator.NavigateAsync(new AppRoute.Home());
     }
 
     private async Task ShowPreLoginHintAsync()
@@ -220,19 +202,19 @@ public sealed class ShellLoginService
         return result;
     }
 
-    private void ClearCurrentLoginDialog(ContentDialog dialog)
+    private void ClearCurrentLoginDialog(FAContentDialog dialog)
     {
         if (ReferenceEquals(_currentLoginDialog, dialog))
             _currentLoginDialog = null;
     }
 
-    private void ClearCurrentPreLoginDialog(ContentDialog dialog)
+    private void ClearCurrentPreLoginDialog(FAContentDialog dialog)
     {
         if (ReferenceEquals(_currentPreLoginDialog, dialog))
             _currentPreLoginDialog = null;
     }
 
-    public async Task RegisterDeviceAndLoginAsync(ContentDialog dialog)
+    public async Task RegisterDeviceAndLoginAsync(FAContentDialog dialog)
     {
         var result = await _auth.RegisterCurrentDeviceAsync();
         if (!result.IsSuccess)
@@ -271,17 +253,13 @@ public sealed class ShellLoginService
         var frame = _navigation.RootFrame;
         if (frame is null) return;
 
-        if (frame.Content is not (null or Welcome))
+        if (frame.Content is not (null or BlankPage))
         {
             _notification.ShowMessage("登录成功", "已恢复登录状态");
             return;
         }
 
-        var replacesWelcome = frame.Content is Welcome;
         await NavigateAfterLoginAsync();
-        if (replacesWelcome && frame.Content is not Welcome && frame.BackStack.Count > 0 &&
-            frame.BackStack[^1].SourcePageType == typeof(Welcome))
-            frame.BackStack.RemoveAt(frame.BackStack.Count - 1);
     }
 
     private async Task ApplySuccessfulLoginAsync()
@@ -295,7 +273,7 @@ public sealed class ShellLoginService
     private async Task NavigateAfterLoginAsync()
     {
         if (_setting.NoImage)
-            _navigation.Navigate(typeof(Welcome));
+            await _navigator.NavigateAsync(new AppRoute.Home());
         else
             await _navigator.NavigateAsync(new AppRoute.Me());
     }
@@ -305,9 +283,8 @@ public sealed class ShellLoginService
         var dialog = new PreLoginHintDialog();
         dialog.TutorialRequested += () =>
         {
-            _ = Launcher.LaunchUriAsync(
+            _ = AvaloniaPlatformBridge.TryLaunchUriAsync(
                 new Uri("https://github.com/HyPlayer/HyPlayer/wiki/%E5%85%B3%E4%BA%8E-%60ApiAdditionalParameter%60"));
-            _navigation.Navigate(typeof(TestPage));
         };
         dialog.RegisterDeviceRequested += async () => { await RegisterDeviceAndLoginAsync(dialog); };
         dialog.PrimaryButtonClick += (_, _) =>

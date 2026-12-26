@@ -111,6 +111,21 @@
         <Compile Remove="Domain\Lyrics\LyricRenderOption.cs" />
         <Compile Remove="LyricRenderer\**\*.cs" />
         <Compile Remove="UI\Effects\**\*.cs" />
+        <Compile Remove="UI\Behaviors\ButtonContentSnapBehavior.cs" />
+        <Compile Remove="UI\Behaviors\HorizontalWheelScrollAnimation.cs" />
+        <Compile Remove="UI\Controls\CompositionGradientBrushExtensions.cs" />
+        <Compile Remove="UI\Controls\PivotExtensions\**\*.cs" />
+        <Compile Remove="UI\Controls\Primitives\FluidBar.cs" />
+        <Compile Remove="UI\Controls\Primitives\NonVirtualizingStackLayout.cs" />
+        <Compile Remove="UI\Controls\Primitives\PlayBarTransitionEffect.cs" />
+        <Compile Remove="UI\Controls\Primitives\PressSpring.cs" />
+        <Compile Remove="UI\Controls\Primitives\TextGlowEffect.cs" />
+        <Compile Remove="UI\Dialogs\AutoMixSettingsDialog.xaml.cs" />
+        <Compile Remove="UI\Dialogs\FocusedLyricEffectSettingsDialog.xaml.cs" />
+        <Compile Remove="UI\Dialogs\LyricEffectSettingsDialog.xaml.cs" />
+        <Compile Remove="UI\Dialogs\LyricRenderSettingsEditor.cs" />
+        <Compile Remove="UI\Dialogs\LyricShareDialog.xaml.cs" />
+        <Compile Remove="UI\Dialogs\LyricShareItem.cs" />
         <Compile Remove="Features\Lyrics\Effects\**\*.cs" />
         <Compile Remove="Features\Netease\Legacy\CloudUpload.cs" />
         <Compile Remove="Features\Playback\Analysis\**\*.cs" />
@@ -133,36 +148,26 @@
         <Compile Remove="Platform\Playback\MediaSources\DeferredStreamCleanup.cs" />
         <Compile Remove="Shell\ExpandedPlayer\ExpandedCanvas\**\*.cs" />
         <Compile Remove="Shell\ExpandedPlayer\ExpandedPlayerDynamicCover.cs" />
+        <Compile Remove="Shell\Playback\ConnectedAnimationBatch.cs" />
+        <Compile Remove="Shell\Playback\ExpandedPlayerShareSaveController.cs" />
         <Compile Remove="Shell\CompactPlayerPage.xaml.cs" />
     </ItemGroup>
     <!-- End M4 deferred exclusions. -->
 
     <!-- ====================================================================== -->
-    <!-- TEMPORARY M2/M3 MIGRATION EXCLUSIONS (must strictly shrink)            -->
-    <!-- Remaining UWP XAML / UI-coupled files awaiting M2 (shell & shared UI)  -->
-    <!-- and M3 (feature pages & view models).                                  -->
+    <!-- TEMPORARY M3 MIGRATION EXCLUSIONS (must strictly shrink)               -->
+    <!-- Remaining UWP feature pages, ViewModels, and ExpandedPlayer for M3.    -->
     <!-- ====================================================================== -->
     <ItemGroup>
-        <Compile Remove="App.xaml.cs" />
-        <Compile Remove="MainPage.xaml.cs" />
-        <Compile Remove="Composition\HyPlayerComposition.cs" />
-        <Compile Remove="Platform\Xaml\AppearanceCustomizer.cs" />
-        <Compile Remove="Platform\Xaml\XamlHelpers.cs" />
         <Compile Remove="Features\**\*.xaml.cs" />
         <Compile Remove="Features\Album\AlbumPageViewModel.cs" />
         <Compile Remove="Features\Artist\ArtistPageViewModel.cs" />
         <Compile Remove="Features\Home\HomeViewModel.cs" />
         <Compile Remove="Features\Library\FavoriteViewModel.cs" />
         <Compile Remove="Features\Playlist\SongListViewModel.cs" />
-        <Compile Remove="Shell\**\*.cs" />
-        <Compile Remove="UI\**\*.cs" />
-
-        <!-- Pure C# shell/UI contracts and adapters needed by M1 Application & Feature services. -->
-        <Compile Include="Shell\Playback\IPlaybackSurfaceCoordinator.cs" />
-        <Compile Include="Shell\Playback\PlaybackShellStateMachine.cs" />
-        <Compile Include="UI\Lists\ContainerItemsAdapter.cs" />
-        <Compile Include="UI\Playback\PlayBar\IPlayBarAutoHideService.cs" />
-        <Compile Include="UI\TeachingTips\ITeachingTipService.cs" />
+        <Compile Remove="Shell\ExpandedPlayer\**\*.cs" />
+        <Compile Remove="Shell\TestPage.xaml.cs" />
+        <Compile Remove="UI\Playback\LyricControl\**\*.cs" />
     </ItemGroup>
-    <!-- End temporary M2/M3 exclusions. -->
+    <!-- End temporary M3 exclusions. -->
 </Project>

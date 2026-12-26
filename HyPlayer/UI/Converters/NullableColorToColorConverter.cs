@@ -1,20 +1,15 @@
 using System;
-using Windows.UI;
-using Windows.UI.Xaml.Data;
+using System.Globalization;
+using Avalonia.Data.Converters;
+using Avalonia.Media;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class NullableColorToColorConverter : IValueConverter
+public sealed class NullableColorToColorConverter : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is Color c) return c;
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is Color c ? c : Colors.Transparent;
 
-        return Colors.Transparent;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        return value;
-    }
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value;
 }

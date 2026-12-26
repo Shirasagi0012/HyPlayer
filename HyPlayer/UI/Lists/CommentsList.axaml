@@ -1,0 +1,23 @@
+﻿<UserControl
+    x:Class="HyPlayer.UI.Lists.CommentsList"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:HyPlayer.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:HyPlayer.PlayCore.Abstraction.Models.SingleItems"
+    mc:Ignorable="d">
+    <ScrollViewer
+        x:Name="CommentsScrollViewer"
+        ScrollChanged="CommentsScrollViewer_ScrollChanged">
+        <ItemsControl
+            x:Name="CommentsContainer"
+            HorizontalAlignment="Stretch">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:CommentBase">
+                    <local:SingleComment MainComment="{Binding}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </ScrollViewer>
+</UserControl>

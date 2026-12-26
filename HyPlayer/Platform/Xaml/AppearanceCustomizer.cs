@@ -1,21 +1,22 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.Storage.Pickers;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Imaging;
-using Windows.UI.Xaml.Shapes;
-using CommunityToolkit.WinUI.Media;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
 using HyPlayer.Domain.Settings;
+using HyPlayer.Platform.AppData;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.Platform.Xaml;
 
 public sealed class AppearanceCustomizer
 {
     private const string FontResourceKey = "ContentControlThemeFontFamily";
-    private static readonly string[] BackgroundFileTypes = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"];
+    private static readonly string[] BackgroundFilePatterns = ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.gif", "*.webp"];
 
     private readonly UISettings _settings;
     private object? _defaultFont;
@@ -27,10 +28,15 @@ public sealed class AppearanceCustomizer
 
     public void ApplyFont()
     {
+        var app = Avalonia.Application.Current;
+        if (app is null) return;
+
         var name = _settings.CustomUiFontFamily;
-        var resources = Windows.UI.Xaml.Application.Current.Resources;
+        var resources = app.Resources;
         if (_defaultFont is null && resources.TryGetValue(FontResourceKey, out var original))
             _defaultFont = original;
+
+        var mainWindow = (app.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
 
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -38,38 +44,44 @@ public sealed class AppearanceCustomizer
                 resources[FontResourceKey] = _defaultFont;
             else
                 resources.Remove(FontResourceKey);
-            (Window.Current?.Content as Control)?.ClearValue(Control.FontFamilyProperty);
+            mainWindow?.ClearValue(TemplatedControl.FontFamilyProperty);
             return;
         }
 
         var font = new FontFamily(name);
         resources[FontResourceKey] = font;
-        if (Window.Current?.Content is Control root)
-            root.FontFamily = font;
+        if (mainWindow is not null)
+            mainWindow.FontFamily = font;
     }
 
-    public void ApplyBackground(Image image, Rectangle blur, BackdropBlurBrush blurBrush)
+    public void ApplyBackground(Image image)
     {
         var file = _settings.BackgroundImagePath;
         if (string.IsNullOrEmpty(file))
         {
             image.Source = null;
-            image.Visibility = Visibility.Collapsed;
-            blur.Visibility = Visibility.Collapsed;
+            image.Effect = null;
+            image.IsVisible = false;
+            return;
+        }
+
+        var fullPath = AppData.AppData.Current.GetPath(AppDataArea.Local, file);
+        if (!File.Exists(fullPath))
+        {
+            image.Source = null;
+            image.Effect = null;
+            image.IsVisible = false;
             return;
         }
 
         if (image.Tag as string != file || image.Source is null)
         {
             image.Tag = file;
-            image.Source = new BitmapImage(new Uri("ms-appdata:///local/" + file))
-            {
-                DecodePixelType = DecodePixelType.Logical,
-                DecodePixelWidth = 1920
-            };
+            using var stream = File.OpenRead(fullPath);
+            image.Source = Bitmap.DecodeToWidth(stream, 1920);
         }
 
-        image.Opacity = Math.Clamp(_settings.BackgroundImageOpacity, 0, 100) / 100;
+        image.Opacity = Math.Clamp(_settings.BackgroundImageOpacity, 0, 100) / 100d;
         image.Stretch = _settings.BackgroundImageStretch switch
         {
             0 => Stretch.UniformToFill,
@@ -77,47 +89,62 @@ public sealed class AppearanceCustomizer
             2 => Stretch.Fill,
             _ => Stretch.None
         };
-        image.Visibility = Visibility.Visible;
-        blurBrush.Amount = Math.Clamp(_settings.BackgroundImageBlur, 0, 60);
-        blur.Visibility = _settings.BackgroundImageBlur > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var blurRadius = Math.Clamp(_settings.BackgroundImageBlur, 0, 60);
+        image.Effect = blurRadius > 0 ? new BlurEffect { Radius = blurRadius } : null;
+        image.IsVisible = true;
     }
 
     public async Task<bool> PickBackgroundAsync()
     {
-        var picker = new FileOpenPicker
+        var storageProvider = AvaloniaPlatformBridge.TryGetMainTopLevel()?.StorageProvider;
+        if (storageProvider is null || !storageProvider.CanOpen)
+            return false;
+
+        var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            SuggestedStartLocation = PickerLocationId.PicturesLibrary,
-            ViewMode = PickerViewMode.Thumbnail
-        };
-        foreach (var fileType in BackgroundFileTypes)
-            picker.FileTypeFilter.Add(fileType);
+            Title = "选择背景图片",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("图片文件") { Patterns = BackgroundFilePatterns }
+            ]
+        });
 
-        var picked = await picker.PickSingleFileAsync();
-        if (picked is null) return false;
+        var picked = files.Count > 0 ? files[0] : null;
+        var sourcePath = picked?.TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+            return false;
 
-        var name = $"ui_background_{DateTime.Now.Ticks}{picked.FileType.ToLowerInvariant()}";
-        await picked.CopyAsync(ApplicationData.Current.LocalFolder, name, NameCollisionOption.ReplaceExisting);
+        var ext = Path.GetExtension(sourcePath).ToLowerInvariant();
+        if (string.IsNullOrEmpty(ext)) ext = ".png";
+        var name = $"ui_background_{DateTime.Now.Ticks}{ext}";
+        var destPath = AppData.AppData.Current.GetPath(AppDataArea.Local, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+        await Task.Run(() => File.Copy(sourcePath, destPath, overwrite: true));
+
         var previous = _settings.BackgroundImagePath;
         _settings.BackgroundImagePath = name;
-        await DeleteLocalFileAsync(previous);
+        DeleteLocalFile(previous);
         return true;
     }
 
-    public async Task RemoveBackgroundAsync()
+    public Task RemoveBackgroundAsync()
     {
         var previous = _settings.BackgroundImagePath;
         _settings.BackgroundImagePath = string.Empty;
-        await DeleteLocalFileAsync(previous);
+        DeleteLocalFile(previous);
+        return Task.CompletedTask;
     }
 
-    private static async Task DeleteLocalFileAsync(string? name)
+    private static void DeleteLocalFile(string? name)
     {
         if (string.IsNullOrEmpty(name)) return;
 
         try
         {
-            if (await ApplicationData.Current.LocalFolder.TryGetItemAsync(name) is StorageFile old)
-                await old.DeleteAsync(StorageDeleteOption.PermanentDelete);
+            var fullPath = AppData.AppData.Current.GetPath(AppDataArea.Local, name);
+            if (File.Exists(fullPath))
+                File.Delete(fullPath);
         }
         catch
         {

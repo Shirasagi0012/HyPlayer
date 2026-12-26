@@ -1,13 +1,14 @@
-using Windows.UI.Xaml;
-using CommunityToolkit.WinUI.Converters;
+using System;
+using System.Globalization;
+using Avalonia.Data.Converters;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class NegationBoolToVisibilityConverter : BoolToObjectConverter
+public sealed class NegationBoolToVisibilityConverter : IValueConverter
 {
-    public NegationBoolToVisibilityConverter()
-    {
-        TrueValue = Visibility.Visible;
-        FalseValue = Visibility.Collapsed;
-    }
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true;
 }

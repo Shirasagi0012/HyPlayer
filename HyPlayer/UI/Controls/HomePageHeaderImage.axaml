@@ -1,0 +1,38 @@
+﻿<UserControl
+    x:Class="HyPlayer.UI.Controls.HomePageHeaderImage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Loaded="OnLoaded"
+    Unloaded="OnUnloaded"
+    mc:Ignorable="d">
+    <Grid>
+        <frieren:ImageEx
+            x:Name="HeroImage"
+            IsCacheEnabled="True"
+            Stretch="UniformToFill">
+            <frieren:ImageEx.OpacityMask>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0.0" Color="#FFFFFFFF" />
+                    <GradientStop Offset="0.65" Color="#D8FFFFFF" />
+                    <GradientStop Offset="1.0" Color="#00FFFFFF" />
+                </LinearGradientBrush>
+            </frieren:ImageEx.OpacityMask>
+        </frieren:ImageEx>
+        <Button
+            x:Name="CopyrightInfoButton"
+            Width="32"
+            Height="32"
+            Margin="16"
+            Padding="0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Click="OnCopyrightClick"
+            IsVisible="False">
+            <fa:FAFontIcon FontSize="14" Glyph="&#xE946;" />
+        </Button>
+    </Grid>
+</UserControl>

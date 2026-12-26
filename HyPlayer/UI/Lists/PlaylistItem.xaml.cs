@@ -1,26 +1,20 @@
-#region
-
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Application.Loading;
+using HyPlayer.Application.Navigation;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Domain;
 using HyPlayer.Domain.Music;
+using HyPlayer.Domain.Navigation;
 using HyPlayer.Domain.Settings;
-using HyPlayer.Features.Playlist;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
-using HyPlayer.Shell.Navigation.Services;
-
-#endregion
-
-//https://go.microsoft.com/fwlink/?LinkId=234236 上介绍了"用户控件"项模板
 
 namespace HyPlayer.UI.Lists;
 
@@ -29,50 +23,52 @@ public sealed partial class PlaylistItem : UserControl
     private readonly IContainerManagementProvidable _containerManagement =
         Ioc.Default.GetRequiredService<IContainerManagementProvidable>();
 
-    private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
-    private readonly IAppNavigator _navigator = Ioc.Default.GetRequiredService<IAppNavigator>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
 
     private readonly IPlaylistCollectionChangeNotifier _playlistCollectionChangeNotifier =
         Ioc.Default.GetRequiredService<IPlaylistCollectionChangeNotifier>();
 
     private readonly UISettings _setting = Ioc.Default.GetRequiredService<UISettings>();
-    private readonly ContainerBase _playList;
+    private readonly ContainerBase? _playList;
 
-    public PlaylistItem(ContainerBase playList)
+    public PlaylistItem()
     {
-        this._playList = playList;
         InitializeComponent();
     }
 
-    private void UIElement_OnTapped(object sender, TappedRoutedEventArgs e)
+    public PlaylistItem(ContainerBase playList)
     {
-        _navigation.Navigate(typeof(SongListDetail), _playList);
+        _playList = playList;
+        InitializeComponent();
     }
 
-    private void UIElement_OnPointerEntered(object sender, PointerRoutedEventArgs e)
+    private void UIElement_OnTapped(object? sender, TappedEventArgs e)
     {
-        StoryboardOut.Begin();
+        if (_playList?.ActualId is { Length: > 0 } id &&
+            Ioc.Default.GetService<IAppRouteNavigator>() is { } navigator)
+            _ = navigator.NavigateAsync(new AppRoute.Playlist(id));
     }
 
-    private void UIElement_OnPointerExited(object sender, PointerRoutedEventArgs e)
+    private void UIElement_OnPointerEntered(object? sender, PointerEventArgs e)
     {
-        StoryboardIn.Begin();
+        PlayAllBtn.Opacity = 1;
     }
 
-    private void UIElement_OnPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    private void UIElement_OnPointerExited(object? sender, PointerEventArgs e)
     {
-        StoryboardIn.Begin();
+        PlayAllBtn.Opacity = 0;
     }
 
-    private async void PlayAllBtn_Click(object sender, RoutedEventArgs e)
+    private async void PlayAllBtn_Click(object? sender, RoutedEventArgs e)
     {
-        //播放全部歌曲
-        await _navigator.PlayAsync(new MusicResource.Playlist(_playList.ActualId));
+        if (_playList?.ActualId is { Length: > 0 } id &&
+            Ioc.Default.GetService<IAppRouteNavigator>() is { } navigator)
+            await navigator.PlayAsync(new MusicResource.Playlist(id));
     }
 
-    private async void ItemPublicPlayList_Click(object sender, RoutedEventArgs e)
+    private async void ItemPublicPlayList_Click(object? sender, RoutedEventArgs e)
     {
+        if (_playList is null) return;
         try
         {
             await _containerManagement.SetContainerPrivacyAsync(_playList.ActualId, true);
@@ -85,14 +81,15 @@ public sealed partial class PlaylistItem : UserControl
         }
     }
 
-    private async void ItemDelPlayList_Click(object sender, RoutedEventArgs e)
+    private async void ItemDelPlayList_Click(object? sender, RoutedEventArgs e)
     {
+        if (_playList is null) return;
         try
         {
             await _containerManagement.DeleteContainerAsync(_playList.ActualId);
             _notification.ShowMessage("成功删除");
             _playlistCollectionChangeNotifier.NotifyChanged();
-            _navigation.NavigateRefresh();
+            Ioc.Default.GetService<IAppRouteNavigator>()?.NavigateRefresh();
         }
         catch (Exception ex)
         {
@@ -100,8 +97,9 @@ public sealed partial class PlaylistItem : UserControl
         }
     }
 
-    private async void UserControl_Loaded(object sender, RoutedEventArgs e)
+    private async void UserControl_Loaded(object? sender, RoutedEventArgs e)
     {
+        if (_playList is null) return;
         if (_setting.NoImage)
         {
             ImageContainer.Source = null;
@@ -110,13 +108,12 @@ public sealed partial class PlaylistItem : UserControl
         {
             var coverUrl = await TryGetCoverUrlAsync(_playList);
             if (coverUrl is not null)
-                ImageContainerSource.UriSource =
-                    new Uri(coverUrl + "?param=" + StaticSource.PicSizePlaylistItemCover);
+                ImageContainer.Source = new Uri(coverUrl + "?param=" + StaticSource.PicSizePlaylistItemCover);
         }
 
         TextBlockPLName.Text = _playList.Name;
+        ToolTip.SetTip(TextBlockPLName, _playList.Name);
         TextBlockPLAuthor.Text = await TryGetCreatorNameAsync(_playList) ?? string.Empty;
-        StoryboardIn.Begin();
     }
 
     private static async Task<string?> TryGetCoverUrlAsync(ContainerBase container)

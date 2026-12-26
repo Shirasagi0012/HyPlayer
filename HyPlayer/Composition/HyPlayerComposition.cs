@@ -3,7 +3,6 @@ using Depository.Extensions;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Navigation;
 using HyPlayer.Platform.Xaml;
-using HyPlayer.Shell.ExpandedPlayer;
 using HyPlayer.Shell.Input;
 using HyPlayer.Shell.Login;
 using HyPlayer.Shell.Navigation;
@@ -12,12 +11,7 @@ using HyPlayer.Shell.Search;
 using HyPlayer.Shell.Services;
 using HyPlayer.UI.Playback.PlayBar;
 using HyPlayer.UI.TeachingTips;
-using AlbumPageViewModel = HyPlayer.Features.Album.AlbumPageViewModel;
-using ArtistPageViewModel = HyPlayer.Features.Artist.ArtistPageViewModel;
-using FavoriteViewModel = HyPlayer.Features.Library.FavoriteViewModel;
-using HomeViewModel = HyPlayer.Features.Home.HomeViewModel;
 using MeViewModel = HyPlayer.Features.User.MeViewModel;
-using SongListViewModel = HyPlayer.Features.Playlist.SongListViewModel;
 
 namespace HyPlayer.Composition;
 
@@ -53,13 +47,11 @@ internal static partial class HyPlayerComposition
 
     private static void ConfigureViewModels(IDepository depository)
     {
-        depository.AddTransient<HomeViewModel>();
         depository.AddTransient<MeViewModel>();
-        depository.AddTransient<ExpandedPlayerViewModel>();
-        depository.AddTransient<ArtistPageViewModel>();
-        depository.AddTransient<SongListViewModel>();
-        depository.AddTransient<FavoriteViewModel>();
-        depository.AddTransient<AlbumPageViewModel>();
         depository.AddTransient<PlayBarViewModel>();
+
+        // PORT-TODO(M3): Register feature page ViewModels as their M3 views are migrated:
+        // HomeViewModel, ExpandedPlayerViewModel, ArtistPageViewModel, SongListViewModel,
+        // FavoriteViewModel, AlbumPageViewModel.
     }
 }

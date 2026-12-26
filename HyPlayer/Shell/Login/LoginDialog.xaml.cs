@@ -1,16 +1,21 @@
+using System;
 using System.Threading.Tasks;
-using Windows.System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Input;
-using InfoBarSeverity = Microsoft.UI.Xaml.Controls.InfoBarSeverity;
+using Avalonia.Input;
+using FluentAvalonia.UI.Controls;
 
 namespace HyPlayer.Shell.Login;
 
-public sealed partial class LoginDialog : ContentDialog
+public sealed partial class LoginDialog : FAContentDialog
 {
-    private readonly ShellLoginService _loginService;
+    private readonly ShellLoginService? _loginService;
     private bool _isPasswordLoginRunning;
+
+    protected override Type StyleKeyOverride => typeof(FAContentDialog);
+
+    public LoginDialog()
+    {
+        InitializeComponent();
+    }
 
     public LoginDialog(ShellLoginService loginService)
     {
@@ -21,7 +26,7 @@ public sealed partial class LoginDialog : ContentDialog
         Closed += OnDialogClosed;
     }
 
-    private async void OnPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    private async void OnPrimaryButtonClick(FAContentDialog sender, FAContentDialogButtonClickEventArgs args)
     {
         var deferral = args.GetDeferral();
         args.Cancel = true;
@@ -35,37 +40,39 @@ public sealed partial class LoginDialog : ContentDialog
         }
     }
 
-    private void OnDialogClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
+    private void OnDialogClosed(FAContentDialog sender, FAContentDialogClosedEventArgs args)
     {
         PrimaryButtonClick -= OnPrimaryButtonClick;
         Closed -= OnDialogClosed;
     }
 
-    private void TextBoxAccount_OnKeyDown(object sender, KeyRoutedEventArgs e)
+    private void TextBoxAccount_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter) TextBoxPassword.Focus(FocusState.Keyboard);
+        if (e.Key == Key.Enter) TextBoxPassword.Focus();
     }
 
-    private void TextBoxPassword_OnKeyDown(object sender, KeyRoutedEventArgs e)
+    private void TextBoxPassword_OnKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == VirtualKey.Enter) _ = SubmitPasswordLoginAsync();
+        if (e.Key == Key.Enter) _ = SubmitPasswordLoginAsync();
     }
 
     private async Task SubmitPasswordLoginAsync()
     {
-        if (_isPasswordLoginRunning) return;
+        if (_isPasswordLoginRunning || _loginService is null) return;
 
         _isPasswordLoginRunning = true;
         IsPrimaryButtonEnabled = false;
         PrimaryButtonText = "登录中......";
         try
         {
-            var result = await _loginService.LoginWithPasswordAsync(TextBoxAccount.Text, TextBoxPassword.Password);
+            var result = await _loginService.LoginWithPasswordAsync(
+                TextBoxAccount.Text ?? string.Empty,
+                TextBoxPassword.Text ?? string.Empty);
             if (result.IsSuccess) return;
 
             InfoBarLoginHint.IsOpen = true;
             InfoBarLoginHint.Title = "登录失败";
-            InfoBarLoginHint.Severity = InfoBarSeverity.Warning;
+            InfoBarLoginHint.Severity = FAInfoBarSeverity.Warning;
             InfoBarLoginHint.Message = result.ErrorMessage is null
                 ? "登录失败"
                 : "登录失败 " + result.ErrorMessage;

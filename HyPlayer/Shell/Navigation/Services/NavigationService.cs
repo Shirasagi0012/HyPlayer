@@ -1,12 +1,11 @@
 using System;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Animation;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Media.Animation;
 
 namespace HyPlayer.Shell.Navigation.Services;
 
 /// <summary>
-///     纯导航服务实现，使用 Frame 原生导航栈。
-///     资源路由、内存管理、导航历史等职责已移除至独立接口。
+/// 纯导航服务实现，使用 FAFrame 原生导航栈。
 /// </summary>
 public class NavigationService : INavigationService
 {
@@ -14,14 +13,14 @@ public class NavigationService : INavigationService
     private object? _lastParameter;
 
     /// <inheritdoc />
-    public Frame? RootFrame { get; set; }
+    public FAFrame? RootFrame { get; set; }
 
     /// <inheritdoc />
     public bool CanGoBack => RootFrame?.CanGoBack ?? false;
 
     /// <inheritdoc />
     public void Navigate(Type pageType, object? parameter = null,
-        NavigationTransitionInfo? transition = null)
+        FANavigationTransitionInfo? transition = null)
     {
         if (RootFrame?.CurrentSourcePageType == pageType &&
             _lastPageType == pageType &&
@@ -29,9 +28,8 @@ public class NavigationService : INavigationService
             return;
 
         if (RootFrame?.Navigate(pageType, parameter, transition
-                                                     ?? new SlideNavigationTransitionInfo
-                                                         { Effect = SlideNavigationTransitionEffect.FromRight }) ==
-            true)
+            ?? new FASlideNavigationTransitionInfo
+                { Effect = FASlideNavigationTransitionEffect.FromRight }) == true)
         {
             _lastPageType = pageType;
             _lastParameter = parameter;
@@ -52,10 +50,9 @@ public class NavigationService : INavigationService
     /// <inheritdoc />
     public void NavigateRefresh()
     {
-        if (RootFrame?.Content is null) return;
-        RootFrame.Navigate(RootFrame.CurrentSourcePageType);
+        if (RootFrame?.Content is null || RootFrame.CurrentSourcePageType is null) return;
+        RootFrame.Navigate(RootFrame.CurrentSourcePageType, _lastParameter);
         _lastPageType = RootFrame.CurrentSourcePageType;
-        _lastParameter = null;
     }
 
     /// <inheritdoc />

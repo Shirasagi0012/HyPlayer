@@ -1,6 +1,5 @@
 using System;
-using Windows.UI;
-using Windows.UI.Xaml.Media;
+using Avalonia.Media;
 using HyPlayer.Domain;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Playback.Services;
@@ -23,14 +22,13 @@ public static class ExpandedPlayerThemeFactory
         if (uiSettings.ExpandedPlayerBackgroundType == BackgroundType.CoverBlur || isBright)
         {
             var accentColor = AdjustBrightness(albumMainColor.Value, -0.3f);
-            var idleColor = accentColor;
-            idleColor.A = 150;
+            var idleColor = Color.FromArgb(150, accentColor.R, accentColor.G, accentColor.B);
             return Create(lyricSettings, accentColor, idleColor, isBright);
         }
 
         var darkAccentColor = AdjustBrightness(albumMainColor.Value, 0.3f);
-        var darkIdleColor = AdjustBrightness(darkAccentColor, -0.15f);
-        darkIdleColor.A = 150;
+        var darkIdleBase = AdjustBrightness(darkAccentColor, -0.15f);
+        var darkIdleColor = Color.FromArgb(150, darkIdleBase.R, darkIdleBase.G, darkIdleBase.B);
         return Create(lyricSettings, darkAccentColor, darkIdleColor, isBright);
     }
 

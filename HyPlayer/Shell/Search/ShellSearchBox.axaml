@@ -1,0 +1,17 @@
+<UserControl
+    x:Class="HyPlayer.Shell.Search.ShellSearchBox"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Unloaded="SearchBox_Unloaded">
+    <AutoCompleteBox
+        x:Name="SearchAutoSuggestBox"
+        MinWidth="240"
+        MaxWidth="420"
+        VerticalAlignment="Center"
+        KeyDown="SearchBox_KeyDown"
+        LostFocus="SearchBox_LostFocus"
+        MinimumPrefixLength="1"
+        PlaceholderText="搜索音乐、创作者与播客"
+        SelectionChanged="SearchBox_SelectionChanged"
+        TextChanged="SearchBox_TextChanged" />
+</UserControl>

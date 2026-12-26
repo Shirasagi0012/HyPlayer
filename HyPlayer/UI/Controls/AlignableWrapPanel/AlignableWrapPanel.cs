@@ -1,149 +1,127 @@
-﻿using System;
+﻿using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using Windows.Foundation;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using CommunityToolkit.WinUI.Controls;
 
-namespace HyPlayer.UI.Controls.AlignableWrapPanel;
+namespace HyPlayer.UI.Controls;
 
 /// <summary>
-///     WrapPanel is a panel that position child control vertically or horizontally based on the orientation and when max
-///     width / max height is reached a new row (in case of horizontal) or column (in case of vertical) is created to fit
-///     new controls.
+/// WrapPanel is a panel that position child control vertically or horizontally based on the orientation and when max width / max height is reached a new row (in case of horizontal) or column (in case of vertical) is created to fit new controls.
 /// </summary>
 public partial class AlignableWrapPanel : Panel
 {
-    /// <summary>
-    ///     Identifies the <see cref="HorizontalSpacing" /> dependency property.
-    /// </summary>
-    public static readonly DependencyProperty HorizontalSpacingProperty =
-        DependencyProperty.Register(
-            nameof(HorizontalSpacing),
-            typeof(double),
-            typeof(WrapPanel),
-            new PropertyMetadata(0d, LayoutPropertyChanged));
+    static AlignableWrapPanel()
+    {
+        AffectsMeasure<AlignableWrapPanel>(
+            HorizontalSpacingProperty,
+            VerticalSpacingProperty,
+            OrientationProperty,
+            PaddingProperty,
+            StretchChildProperty);
+        AffectsArrange<AlignableWrapPanel>(
+            HorizontalSpacingProperty,
+            VerticalSpacingProperty,
+            OrientationProperty,
+            HorizontalContentAlignmentProperty,
+            PaddingProperty,
+            StretchChildProperty);
+    }
 
     /// <summary>
-    ///     Identifies the <see cref="VerticalSpacing" /> dependency property.
-    /// </summary>
-    public static readonly DependencyProperty VerticalSpacingProperty =
-        DependencyProperty.Register(
-            nameof(VerticalSpacing),
-            typeof(double),
-            typeof(WrapPanel),
-            new PropertyMetadata(0d, LayoutPropertyChanged));
-
-    /// <summary>
-    ///     Identifies the <see cref="Orientation" /> dependency property.
-    /// </summary>
-    public static readonly DependencyProperty OrientationProperty =
-        DependencyProperty.Register(
-            nameof(Orientation),
-            typeof(Orientation),
-            typeof(WrapPanel),
-            new PropertyMetadata(Orientation.Horizontal, LayoutPropertyChanged));
-
-    public static readonly DependencyProperty HorizontalContentAlignmentProperty =
-        DependencyProperty.Register(nameof(HorizontalContentAlignment), typeof(HorizontalAlignment),
-            typeof(AlignableWrapPanel), new PropertyMetadata(HorizontalAlignment.Stretch));
-
-    /// <summary>
-    ///     Identifies the Padding dependency property.
-    /// </summary>
-    /// <returns>The identifier for the <see cref="Padding" /> dependency property.</returns>
-    public static readonly DependencyProperty PaddingProperty =
-        DependencyProperty.Register(
-            nameof(Padding),
-            typeof(Thickness),
-            typeof(WrapPanel),
-            new PropertyMetadata(default(Thickness), LayoutPropertyChanged));
-
-    /// <summary>
-    ///     Identifies the <see cref="StretchChild" /> dependency property.
-    /// </summary>
-    /// <returns>The identifier for the <see cref="StretchChild" /> dependency property.</returns>
-    public static readonly DependencyProperty StretchChildProperty =
-        DependencyProperty.Register(
-            nameof(StretchChild),
-            typeof(StretchChild),
-            typeof(WrapPanel),
-            new PropertyMetadata(StretchChild.None, LayoutPropertyChanged));
-
-    private readonly List<Row> _rows = new();
-
-    /// <summary>
-    ///     Gets or sets a uniform Horizontal distance (in pixels) between items when <see cref="Orientation" /> is set to
-    ///     Horizontal,
-    ///     or between columns of items when <see cref="Orientation" /> is set to Vertical.
+    /// Gets or sets a uniform Horizontal distance (in pixels) between items when <see cref="Orientation"/> is set to Horizontal,
+    /// or between columns of items when <see cref="Orientation"/> is set to Vertical.
     /// </summary>
     public double HorizontalSpacing
     {
-        get => (double)GetValue(HorizontalSpacingProperty);
+        get => GetValue(HorizontalSpacingProperty);
         set => SetValue(HorizontalSpacingProperty, value);
     }
 
     /// <summary>
-    ///     Gets or sets a uniform Vertical distance (in pixels) between items when <see cref="Orientation" /> is set to
-    ///     Vertical,
-    ///     or between rows of items when <see cref="Orientation" /> is set to Horizontal.
+    /// Identifies the <see cref="HorizontalSpacing"/> dependency property.
+    /// </summary>
+    public static readonly StyledProperty<double> HorizontalSpacingProperty =
+        AvaloniaProperty.Register<AlignableWrapPanel, double>(nameof(HorizontalSpacing));
+
+    /// <summary>
+    /// Gets or sets a uniform Vertical distance (in pixels) between items when <see cref="Orientation"/> is set to Vertical,
+    /// or between rows of items when <see cref="Orientation"/> is set to Horizontal.
     /// </summary>
     public double VerticalSpacing
     {
-        get => (double)GetValue(VerticalSpacingProperty);
+        get => GetValue(VerticalSpacingProperty);
         set => SetValue(VerticalSpacingProperty, value);
     }
 
     /// <summary>
-    ///     Gets or sets the orientation of the WrapPanel.
-    ///     Horizontal means that child controls will be added horizontally until the width of the panel is reached, then a new
-    ///     row is added to add new child controls.
-    ///     Vertical means that children will be added vertically until the height of the panel is reached, then a new column
-    ///     is added.
+    /// Identifies the <see cref="VerticalSpacing"/> dependency property.
+    /// </summary>
+    public static readonly StyledProperty<double> VerticalSpacingProperty =
+        AvaloniaProperty.Register<AlignableWrapPanel, double>(nameof(VerticalSpacing));
+
+    /// <summary>
+    /// Gets or sets the orientation of the WrapPanel.
+    /// Horizontal means that child controls will be added horizontally until the width of the panel is reached, then a new row is added to add new child controls.
+    /// Vertical means that children will be added vertically until the height of the panel is reached, then a new column is added.
     /// </summary>
     public Orientation Orientation
     {
-        get => (Orientation)GetValue(OrientationProperty);
+        get => GetValue(OrientationProperty);
         set => SetValue(OrientationProperty, value);
     }
 
+    /// <summary>
+    /// Identifies the <see cref="Orientation"/> dependency property.
+    /// </summary>
+    public static readonly StyledProperty<Orientation> OrientationProperty =
+        AvaloniaProperty.Register<AlignableWrapPanel, Orientation>(nameof(Orientation));
+
     public HorizontalAlignment HorizontalContentAlignment
     {
-        get => (HorizontalAlignment)GetValue(HorizontalContentAlignmentProperty);
+        get => GetValue(HorizontalContentAlignmentProperty);
         set => SetValue(HorizontalContentAlignmentProperty, value);
     }
-
+    public static readonly StyledProperty<HorizontalAlignment> HorizontalContentAlignmentProperty =
+        AvaloniaProperty.Register<AlignableWrapPanel, HorizontalAlignment>(nameof(HorizontalContentAlignment));
     /// <summary>
-    ///     Gets or sets the distance between the border and its child object.
+    /// Gets or sets the distance between the border and its child object.
     /// </summary>
     /// <returns>
-    ///     The dimensions of the space between the border and its child as a Thickness value.
-    ///     Thickness is a structure that stores dimension values using pixel measures.
+    /// The dimensions of the space between the border and its child as a Thickness value.
+    /// Thickness is a structure that stores dimension values using pixel measures.
     /// </returns>
     public Thickness Padding
     {
-        get => (Thickness)GetValue(PaddingProperty);
+        get => GetValue(PaddingProperty);
         set => SetValue(PaddingProperty, value);
     }
 
     /// <summary>
-    ///     Gets or sets a value indicating how to arrange child items
+    /// Identifies the Padding dependency property.
+    /// </summary>
+    /// <returns>The identifier for the <see cref="Padding"/> dependency property.</returns>
+    public static readonly StyledProperty<Thickness> PaddingProperty =
+        AvaloniaProperty.Register<AlignableWrapPanel, Thickness>(nameof(Padding));
+
+    /// <summary>
+    /// Gets or sets a value indicating how to arrange child items
     /// </summary>
     public StretchChild StretchChild
     {
-        get => (StretchChild)GetValue(StretchChildProperty);
+        get => GetValue(StretchChildProperty);
         set => SetValue(StretchChildProperty, value);
     }
 
-    private static void LayoutPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is WrapPanel wp)
-        {
-            wp.InvalidateMeasure();
-            wp.InvalidateArrange();
-        }
-    }
+    /// <summary>
+    /// Identifies the <see cref="StretchChild"/> dependency property.
+    /// </summary>
+    /// <returns>The identifier for the <see cref="StretchChild"/> dependency property.</returns>
+    public static readonly StyledProperty<StretchChild> StretchChildProperty =
+        AvaloniaProperty.Register<AlignableWrapPanel, StretchChild>(nameof(StretchChild));
+
+    private readonly List<Row> _rows = new List<Row>();
 
     /// <inheritdoc />
     protected override Size MeasureOverride(Size availableSize)
@@ -151,7 +129,10 @@ public partial class AlignableWrapPanel : Panel
         var childAvailableSize = new Size(
             availableSize.Width - Padding.Left - Padding.Right,
             availableSize.Height - Padding.Top - Padding.Bottom);
-        foreach (var child in Children) child.Measure(childAvailableSize);
+        foreach (var child in Children)
+        {
+            child.Measure(childAvailableSize);
+        }
 
         var requiredSize = UpdateRows(availableSize);
         return requiredSize;
@@ -162,8 +143,10 @@ public partial class AlignableWrapPanel : Panel
     {
         if ((Orientation == Orientation.Horizontal && finalSize.Width < DesiredSize.Width) ||
             (Orientation == Orientation.Vertical && finalSize.Height < DesiredSize.Height))
+        {
             // We haven't received our desired size. We need to refresh the rows.
             UpdateRows(finalSize);
+        }
 
         if (_rows.Count > 0)
         {
@@ -173,24 +156,30 @@ public partial class AlignableWrapPanel : Panel
             {
                 var pos = row.ChildrenRects[0].Position;
                 if (HorizontalContentAlignment is HorizontalAlignment.Center)
+                {
                     pos.U = (finalSize.Width - row.Rect.Size.U) / 2 + Padding.Left;
+                }
                 else if (HorizontalContentAlignment is HorizontalAlignment.Right)
+                {
                     pos.U = finalSize.Width - row.Rect.Size.U - Padding.Left;
+                }
 
                 foreach (var rect in row.ChildrenRects)
                 {
                     var child = Children[childIndex++];
 
 
-                    while (child.Visibility == Visibility.Collapsed)
+                    while (!child.IsVisible)
+                    {
                         // Collapsed children are not added into the rows,
                         // we skip them.
                         child = Children[childIndex++];
+                    }
 
                     var arrangeRect = new UvRect
                     {
                         Position = pos,
-                        Size = new UvMeasure { U = rect.Size.U, V = row.Size.V }
+                        Size = new UvMeasure { U = rect.Size.U, V = row.Size.V },
                     };
 
                     var finalRect = arrangeRect.ToRect(Orientation);
@@ -221,14 +210,16 @@ public partial class AlignableWrapPanel : Panel
         var position = new UvMeasure(Orientation, Padding.Left, Padding.Top);
 
         var currentRow = new Row(new List<UvRect>(), default);
-        var finalMeasure = new UvMeasure(Orientation, 0.0, 0.0);
-
-        void Arrange(UIElement child, bool isLast = false)
+        var finalMeasure = new UvMeasure(Orientation, width: 0.0, height: 0.0);
+        void ArrangeChild(Control child, bool isLast = false)
         {
-            if (child.Visibility == Visibility.Collapsed) return; // if an item is collapsed, avoid adding the spacing
+            if (!child.IsVisible)
+            {
+                return; // if an item is collapsed, avoid adding the spacing
+            }
 
             var desiredMeasure = new UvMeasure(Orientation, child.DesiredSize);
-            if (desiredMeasure.U + position.U + paddingEnd.U > parentMeasure.U)
+            if ((desiredMeasure.U + position.U + paddingEnd.U) > parentMeasure.U)
             {
                 // next row!
                 position.U = paddingStart.U;
@@ -239,7 +230,10 @@ public partial class AlignableWrapPanel : Panel
             }
 
             // Stretch the last item to fill the available space
-            if (isLast) desiredMeasure.U = parentMeasure.U - position.U;
+            if (isLast)
+            {
+                desiredMeasure.U = parentMeasure.U - position.U;
+            }
 
             currentRow.Add(position, desiredMeasure);
 
@@ -249,10 +243,16 @@ public partial class AlignableWrapPanel : Panel
         }
 
         var lastIndex = Children.Count - 1;
-        for (var i = 0; i < lastIndex; i++) Arrange(Children[i]);
+        for (var i = 0; i < lastIndex; i++)
+        {
+            ArrangeChild(Children[i]);
+        }
 
-        Arrange(Children[lastIndex], StretchChild == StretchChild.Last);
-        if (currentRow.ChildrenRects.Count > 0) _rows.Add(currentRow);
+        ArrangeChild(Children[lastIndex], StretchChild == StretchChild.Last);
+        if (currentRow.ChildrenRects.Count > 0)
+        {
+            _rows.Add(currentRow);
+        }
 
         if (_rows.Count == 0)
         {
@@ -266,4 +266,16 @@ public partial class AlignableWrapPanel : Panel
         var finalRect = finalMeasure.Add(paddingEnd).ToSize(Orientation);
         return finalRect;
     }
+}
+
+/// <summary>
+/// Options for whether the final child fills the remaining space in its row or column.
+/// </summary>
+public enum StretchChild
+{
+    /// <summary>Do not apply additional stretching.</summary>
+    None,
+
+    /// <summary>Stretch the final child to fill the remaining space.</summary>
+    Last,
 }

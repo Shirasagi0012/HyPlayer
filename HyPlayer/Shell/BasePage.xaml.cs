@@ -1,18 +1,19 @@
-#region
-
-using Windows.System;
-using Windows.UI.Core;
-using Windows.UI.ViewManagement;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Navigation;
+using System;
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Features.Settings.Services;
 using HyPlayer.Platform.Runtime;
 using HyPlayer.Platform.Runtime.Background;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.Platform.Xaml;
 using HyPlayer.Shell.Input;
 using HyPlayer.Shell.Login;
@@ -21,120 +22,189 @@ using HyPlayer.Shell.Navigation.Services;
 using HyPlayer.Shell.Playback;
 using HyPlayer.Shell.Services;
 using HyPlayer.UI.TeachingTips;
-using TeachingTip = Microsoft.UI.Xaml.Controls.TeachingTip;
-
-#endregion
-
-
-// https://go.microsoft.com/fwlink/?LinkId=402352&clcid=0x804 上介绍了"空白页"项模板
 
 namespace HyPlayer.Shell;
 
 /// <summary>
-///     Root shell page: title bar, navigation frame, and global input.
-///     Account, login, and search logic are delegated to shell components.
+/// Root shell page: title bar, navigation frame, and global input.
+/// Account, login, and search logic are delegated to shell components.
 /// </summary>
-public sealed partial class BasePage : Page
+public sealed partial class BasePage : UserControl
 {
     private readonly ShellLoginService _loginService = Ioc.Default.GetRequiredService<ShellLoginService>();
-
     private readonly NavigationShellViewModel _navigationShell =
         Ioc.Default.GetRequiredService<NavigationShellViewModel>();
-
     private readonly IAppNavigator _navigator = Ioc.Default.GetRequiredService<IAppNavigator>();
     private readonly AppearanceCustomizer _appearance = Ioc.Default.GetRequiredService<AppearanceCustomizer>();
     private readonly IKeyboardShortcutService _keyboardShortcuts =
         Ioc.Default.GetRequiredService<IKeyboardShortcutService>();
     private readonly IMemoryGovernor _memoryGovernor = Ioc.Default.GetRequiredService<IMemoryGovernor>();
     private readonly IPlaybackControlService _playback = Ioc.Default.GetRequiredService<IPlaybackControlService>();
-    private readonly HyPlayer.Domain.Settings.UISettings _setting =
-        Ioc.Default.GetRequiredService<HyPlayer.Domain.Settings.UISettings>();
+    private readonly UISettings _setting = Ioc.Default.GetRequiredService<UISettings>();
     private readonly IShellHostStateService _shellHost = Ioc.Default.GetRequiredService<IShellHostStateService>();
     private readonly PlaybackSurfaceStore _surfaceStore = Ioc.Default.GetRequiredService<PlaybackSurfaceStore>();
     private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
     private readonly ITeachingTipService _teachingTip = Ioc.Default.GetRequiredService<ITeachingTipService>();
 
+    private Window? _attachedWindow;
+    private bool _startupInitialized;
+
     public BasePage()
     {
         InitializeComponent();
-        if (!Windows.ApplicationModel.Package.Current.Id.Name.EndsWith(".Dev")) AppTitleBar.Subtitle = string.Empty;
-        _shellHost.AppTitleBar = AppTitleBar;
-        _teachingTip.Tip = TheTeachingTip;
-
-        _taskRunner.Forget(_playback.InitializeAsync(), "initialize playback control");
-
-        ApplicationView.TerminateAppOnFinalViewClose = false;
-        _navigator.AttachNavigationView(NavMain, BaseFrame, _navigationShell);
-        _navigationShell.UpdateAccountStatus();
-        _keyboardShortcuts.Attach(Window.Current.CoreWindow);
-        Window.Current.CoreWindow.KeyDown += CoreWindow_KeyDown;
-        Window.Current.CoreWindow.PointerPressed += CoreWindow_PointerPressed;
-        _setting.PropertyChanged += OnAppearanceSettingChanged;
-        _appearance.ApplyBackground(CustomBackgroundImage, CustomBackgroundBlur, CustomBackgroundBlurBrush);
+        DataContext = this;
+        SizeChanged += OnBasePageSizeChanged;
     }
 
-    private void OnAppearanceSettingChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    public PlaybackSurfaceStore SurfaceStore => _surfaceStore;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        switch (e.PropertyName)
+        base.OnAttachedToVisualTree(e);
+
+        _shellHost.SearchBox = SearchBox;
+        _teachingTip.Tip = TheTeachingTip;
+        _navigator.AttachNavigationView(NavMain, BaseFrame, _navigationShell);
+        _navigationShell.UpdateAccountStatus();
+
+        _setting.PropertyChanged -= OnAppearanceSettingChanged;
+        _setting.PropertyChanged += OnAppearanceSettingChanged;
+        ApplyWindowBackground();
+        _appearance.ApplyBackground(CustomBackgroundImage);
+        UpdateResponsivePaneMode(Bounds.Width);
+
+        if (TopLevel.GetTopLevel(this) is Window window && !ReferenceEquals(_attachedWindow, window))
         {
-            case nameof(HyPlayer.Domain.Settings.UISettings.CustomUiFontFamily):
-                _appearance.ApplyFont();
-                break;
-            case nameof(HyPlayer.Domain.Settings.UISettings.BackgroundImagePath):
-            case nameof(HyPlayer.Domain.Settings.UISettings.BackgroundImageOpacity):
-            case nameof(HyPlayer.Domain.Settings.UISettings.BackgroundImageBlur):
-            case nameof(HyPlayer.Domain.Settings.UISettings.BackgroundImageStretch):
-                _appearance.ApplyBackground(CustomBackgroundImage, CustomBackgroundBlur, CustomBackgroundBlurBrush);
-                break;
+            DetachWindowHandlers();
+            _attachedWindow = window;
+            _keyboardShortcuts.Attach(window);
+            window.AddHandler(KeyDownEvent, Window_KeyDown, RoutingStrategies.Tunnel);
+            window.AddHandler(PointerPressedEvent, Window_PointerPressed, RoutingStrategies.Tunnel);
+        }
+
+        if (!_startupInitialized)
+        {
+            _startupInitialized = true;
+            RunStartupTasks();
         }
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        base.OnNavigatedFrom(e);
-        Bindings.StopTracking();
+        base.OnDetachedFromVisualTree(e);
+
         _navigator.DetachNavigationView(NavMain);
-        _gamepad.Detach(Window.Current.CoreWindow);
-        _keyboardShortcuts.Detach(Window.Current.CoreWindow);
-        Window.Current.CoreWindow.KeyDown -= CoreWindow_KeyDown;
-        Window.Current.CoreWindow.PointerPressed -= CoreWindow_PointerPressed;
+        DetachWindowHandlers();
         _setting.PropertyChanged -= OnAppearanceSettingChanged;
-        _shellHost.ClearReference(AppTitleBar);
+        _shellHost.ClearReference(SearchBox);
         if (ReferenceEquals(_teachingTip.Tip, TheTeachingTip))
             _teachingTip.Tip = null;
     }
 
-
-    private void CoreWindow_PointerPressed(CoreWindow sender, PointerEventArgs args)
+    private void RunStartupTasks()
     {
-        if (args.CurrentPoint.Properties.IsXButton1Pressed)
-            if (!CollapseExpandedPlayerIfNeeded())
-                _navigator.NavigateBack();
+        _taskRunner.Forget(_playback.InitializeAsync(), "initialize playback control");
+
+        if (!_setting.DisablePopUp)
+        {
+            var dialog = new FAContentDialog
+            {
+                Title = "重要提示",
+                Content = "本软件仅供学习交流使用，下载后请在 24 小时内删除。\r\n请勿使用此软件登录网易云音乐或进行违反网易云音乐用户协议的行为",
+                CloseButtonText = "退出软件",
+                PrimaryButtonText = "我已知晓",
+                IsPrimaryButtonEnabled = true,
+                DefaultButton = FAContentDialogButton.Primary
+            };
+            dialog.CloseButtonClick += (_, _) => (AvaloniaPlatformBridge.TryGetMainTopLevel() as Window)?.Close();
+            dialog.PrimaryButtonClick += (_, _) => _setting.DisablePopUp = true;
+            _ = dialog.ShowAsync();
+        }
+
+        _ = UpdateManager.PopupVersionCheck(true);
+        _taskRunner.Forget(FolderAccessGuard.CheckSavedFoldersAsync(), "check saved folder access");
+        _ = _loginService.TryLoadSavedLoginAsync();
     }
 
-    private void CoreWindow_KeyDown(CoreWindow sender, KeyEventArgs args)
+    private void DetachWindowHandlers()
     {
-        if (args.VirtualKey == VirtualKey.Escape)
+        if (_attachedWindow is null) return;
+        _keyboardShortcuts.Detach(_attachedWindow);
+        _attachedWindow.RemoveHandler(KeyDownEvent, Window_KeyDown);
+        _attachedWindow.RemoveHandler(PointerPressedEvent, Window_PointerPressed);
+        _attachedWindow = null;
+    }
+
+    private void OnBasePageSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        UpdateResponsivePaneMode(e.NewSize.Width);
+    }
+
+    private void UpdateResponsivePaneMode(double width)
+    {
+        if (width <= 0) return;
+        if (width >= 1008)
+            NavMain.PaneDisplayMode = FANavigationViewPaneDisplayMode.Left;
+        else if (width >= 641)
+            NavMain.PaneDisplayMode = FANavigationViewPaneDisplayMode.LeftCompact;
+        else
+            NavMain.PaneDisplayMode = FANavigationViewPaneDisplayMode.LeftMinimal;
+    }
+
+    private void OnAppearanceSettingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(UISettings.CustomUiFontFamily):
+                _appearance.ApplyFont();
+                break;
+            case nameof(UISettings.AcrylicBackgroundStatus):
+                ApplyWindowBackground();
+                break;
+            case nameof(UISettings.BackgroundImagePath):
+            case nameof(UISettings.BackgroundImageOpacity):
+            case nameof(UISettings.BackgroundImageBlur):
+            case nameof(UISettings.BackgroundImageStretch):
+                _appearance.ApplyBackground(CustomBackgroundImage);
+                break;
+        }
+    }
+
+    private void ApplyWindowBackground()
+    {
+        if (!_setting.AcrylicBackgroundStatus)
+        {
+            Background = null;
+            return;
+        }
+
+        if (Avalonia.Application.Current?.TryFindResource("NormalWindowBackgroundAcrylic", ActualThemeVariant, out var res) == true &&
+            res is IBrush brush)
+        {
+            Background = brush;
+        }
+        else
+        {
+            Background = null;
+        }
+    }
+
+    private void Window_PointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (args.GetCurrentPoint(this).Properties.IsXButton1Pressed)
+        {
+            if (!CollapseExpandedPlayerIfNeeded())
+                _navigator.NavigateBack();
+        }
+    }
+
+    private void Window_KeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Escape)
         {
             if (_surfaceStore.IsExpanded && _surfaceStore.RequestEscape()) return;
             CollapseExpandedPlayerIfNeeded();
         }
-    }
-
-    private Brush? GetWindowBackground(bool acrylic)
-    {
-        if (!acrylic) return null;
-        if (!_setting.CustomAcrylic)
-            return Windows.UI.Xaml.Application.Current.Resources["NormalWindowBackgroundAcrylic"] as Brush;
-        var tintColor = (Windows.UI.Color)Windows.UI.Xaml.Application.Current.Resources["SystemRevealAltHighColor"];
-        return new AcrylicBrush
-        {
-            BackgroundSource = AcrylicBackgroundSource.HostBackdrop,
-            TintColor = tintColor,
-            TintOpacity = _setting.CustomTintOpacity,
-            TintLuminosityOpacity = _setting.CustomTintLuminosityOpacity,
-            FallbackColor = tintColor
-        };
     }
 
     private bool CollapseExpandedPlayerIfNeeded()
@@ -145,54 +215,28 @@ public sealed partial class BasePage : Page
         return true;
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
-    {
-        base.OnNavigatedTo(e);
-        if (!_setting.DisablePopUp)
-        {
-            var dialog = new ContentDialog
-            {
-                Title = "重要提示",
-                Content = "本软件仅供学习交流使用，下载后请在 24 小时内删除。\r\n请勿使用此软件登录网易云音乐或进行违反网易云音乐用户协议的行为",
-                CloseButtonText = "退出软件",
-                PrimaryButtonText = "我已知晓",
-                IsPrimaryButtonEnabled = true,
-                DefaultButton = ContentDialogButton.Primary
-            };
-            dialog.CloseButtonClick += (_, _) => _ = ApplicationView.GetForCurrentView().TryConsolidateAsync();
-            dialog.PrimaryButtonClick += (_, _) => _setting.DisablePopUp = true;
-            _ = dialog.ShowAsync();
-        }
-
-        _ = UpdateManager.PopupVersionCheck(true);
-        _taskRunner.Forget(FolderAccessGuard.CheckSavedFoldersAsync(), "check saved folder access");
-        _ = _loginService.TryLoadSavedLoginAsync();
-    }
-
-    private void TheTeachingTip_OnActionButtonClick(TeachingTip sender, object args)
+    private void TheTeachingTip_OnActionButtonClick(FATeachingTip sender, EventArgs args)
     {
         _teachingTip.InvokeAction();
     }
 
-    private void TheTeachingTip_OnCloseButtonClick(TeachingTip sender, object args)
+    private void TheTeachingTip_OnCloseButtonClick(FATeachingTip sender, EventArgs args)
     {
         Ioc.Default.GetRequiredService<ITeachingTipService>().Clear();
     }
 
-    private void BaseFrame_Navigated(object sender, NavigationEventArgs e)
+    private void BaseFrame_Navigated(object sender, FANavigationEventArgs e)
     {
         _navigator.SyncNavigationViewSelection(e.SourcePageType, e.Parameter);
         _memoryGovernor.ScheduleNavigationReclaim();
     }
 
-    // ── TitleBar button handlers ──
-
-    private void AppTitleBar_BackButtonClick(object sender, RoutedEventArgs e)
+    private void AppTitleBar_BackButtonClick(object? sender, RoutedEventArgs e)
     {
         _navigator.NavigateBack();
     }
 
-    private void AppTitleBar_PaneButtonClick(object sender, RoutedEventArgs e)
+    private void AppTitleBar_PaneButtonClick(object? sender, RoutedEventArgs e)
     {
         _navigator.ToggleNavigationPane();
     }

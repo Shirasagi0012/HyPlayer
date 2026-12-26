@@ -1,8 +1,9 @@
 using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
 
 namespace HyPlayer.Shell.Search;
@@ -17,23 +18,18 @@ public sealed partial class ShellSearchBox : UserControl
         InitializeComponent();
     }
 
-    internal bool FocusSearch()
-    {
-        return SearchAutoSuggestBox.Focus(FocusState.Programmatic);
-    }
+    internal bool FocusSearch() => SearchAutoSuggestBox.Focus();
 
-    private async void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    private async void SearchBox_TextChanged(object? sender, TextChangedEventArgs args)
     {
-        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-
         _suggestionCts?.Cancel();
         _suggestionCts?.Dispose();
         _suggestionCts = new CancellationTokenSource();
         var token = _suggestionCts.Token;
-        var keyword = sender.Text;
+        var keyword = SearchAutoSuggestBox.Text;
         if (string.IsNullOrWhiteSpace(keyword))
         {
-            sender.ItemsSource = null;
+            SearchAutoSuggestBox.ItemsSource = null;
             return;
         }
 
@@ -41,36 +37,41 @@ public sealed partial class ShellSearchBox : UserControl
         {
             await Task.Delay(250, token);
             var suggestions = await _viewModel.GetSuggestionsAsync(keyword, token);
-            if (!token.IsCancellationRequested && sender.Text == keyword)
-                sender.ItemsSource = suggestions;
+            if (!token.IsCancellationRequested && SearchAutoSuggestBox.Text == keyword)
+                SearchAutoSuggestBox.ItemsSource = suggestions;
         }
         catch (OperationCanceledException)
         {
-            // A newer keystroke superseded this request.
         }
     }
 
-    private void SearchBox_LostFocus(object sender, RoutedEventArgs e)
+    private void SearchBox_LostFocus(object? sender, RoutedEventArgs e)
     {
         _suggestionCts?.Cancel();
         SearchAutoSuggestBox.ItemsSource = null;
     }
 
-    private void SearchBox_Unloaded(object sender, RoutedEventArgs e)
+    private void SearchBox_Unloaded(object? sender, RoutedEventArgs e)
     {
         _suggestionCts?.Cancel();
         _suggestionCts?.Dispose();
         _suggestionCts = null;
     }
 
-    private void SearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    private void SearchBox_KeyDown(object? sender, KeyEventArgs e)
     {
-        _viewModel.NavigateToSearch(sender.Text);
+        if (e.Key != Key.Enter) return;
+        var text = SearchAutoSuggestBox.Text;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            _viewModel.NavigateToSearch(text);
+            e.Handled = true;
+        }
     }
 
-    private void SearchBox_SuggestionChosen(AutoSuggestBox sender,
-        AutoSuggestBoxSuggestionChosenEventArgs args)
+    private void SearchBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        sender.Text = (string)args.SelectedItem;
+        if (SearchAutoSuggestBox.SelectedItem is string selected)
+            SearchAutoSuggestBox.Text = selected;
     }
 }

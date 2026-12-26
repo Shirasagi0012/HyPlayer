@@ -1,19 +1,14 @@
 using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Data;
+using System.Globalization;
+using Avalonia.Data.Converters;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class ReversedBooleanToVisibilityConverter : IValueConverter
+public sealed class ReversedBooleanToVisibilityConverter : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is true) return Visibility.Collapsed;
-        return Visibility.Visible;
-    }
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is not true;
 
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        throw new NotImplementedException();
-    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is not true;
 }

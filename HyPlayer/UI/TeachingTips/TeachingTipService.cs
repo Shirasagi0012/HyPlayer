@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Threading;
-using Microsoft.UI.Xaml.Controls;
 
 namespace HyPlayer.UI.TeachingTips;
 
@@ -20,6 +20,7 @@ public sealed class TeachingTipService : ITeachingTipService
 
     public Queue<TeachingTipItem> Items { get; } = new();
     public object? Tip { get; set; }
+    public bool IsOpen => Tip is FATeachingTip { IsOpen: true };
 
     public void Clear()
     {
@@ -31,7 +32,7 @@ public sealed class TeachingTipService : ITeachingTipService
     {
         var action = _action;
         _action = null;
-        if (Tip is TeachingTip tip) tip.IsOpen = false;
+        if (Tip is FATeachingTip tip) tip.IsOpen = false;
         action?.Invoke();
     }
 
@@ -45,7 +46,7 @@ public sealed class TeachingTipService : ITeachingTipService
             _ = _uiThreadDispatcher.TryRunAsync(() =>
             {
                 _action = null;
-                if (Tip is TeachingTip tip) tip.IsOpen = false;
+                if (Tip is FATeachingTip tip) tip.IsOpen = false;
             });
             return;
         }
@@ -54,7 +55,7 @@ public sealed class TeachingTipService : ITeachingTipService
         {
             if (Items.Count == 0) return;
             var item = Items.Dequeue();
-            if (Tip is not TeachingTip tip) return;
+            if (Tip is not FATeachingTip tip) return;
             _action = item.Action;
             if (item.Action is not null) _secondCounter = ActionSeconds;
             tip.Title = item.Title;

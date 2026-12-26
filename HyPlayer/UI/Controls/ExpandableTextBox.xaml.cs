@@ -1,104 +1,83 @@
-﻿using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-
-//https://go.microsoft.com/fwlink/?LinkId=234236 上介绍了“用户控件”项模板
+using System;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media;
 
 namespace HyPlayer.UI.Controls;
 
 public sealed partial class ExpandableTextBox : UserControl
 {
-    public static readonly DependencyProperty ButtonTextProperty = DependencyProperty.Register(
-        "ButtonText", typeof(string), typeof(ExpandableTextBox), new PropertyMetadata("展开"));
+    public static readonly StyledProperty<string> ButtonTextProperty =
+        AvaloniaProperty.Register<ExpandableTextBox, string>(nameof(ButtonText), "展开");
 
-    public static readonly DependencyProperty SelectableProperty = DependencyProperty.Register(
-        "Selectable", typeof(bool), typeof(ExpandableTextBox), new PropertyMetadata(true));
+    public static readonly StyledProperty<bool> SelectableProperty =
+        AvaloniaProperty.Register<ExpandableTextBox, bool>(nameof(Selectable), true);
 
-    public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
-        "Text", typeof(string), typeof(ExpandableTextBox), new PropertyMetadata(default(string)));
+    public static readonly StyledProperty<string?> TextProperty =
+        AvaloniaProperty.Register<ExpandableTextBox, string?>(nameof(Text));
 
-    public static readonly DependencyProperty MaxLinesProperty = DependencyProperty.Register(
-        "MaxLines", typeof(int), typeof(ExpandableTextBox), new PropertyMetadata(3, OnMaxLinesChanged));
+    public static readonly StyledProperty<int> MaxLinesProperty =
+        AvaloniaProperty.Register<ExpandableTextBox, int>(nameof(MaxLines), 3);
 
-    public static readonly DependencyProperty TextWrappingProperty = DependencyProperty.Register(
-        "TextWrapping", typeof(TextWrapping), typeof(ExpandableTextBox),
-        new PropertyMetadata(default(TextWrapping)));
+    public static readonly StyledProperty<TextWrapping> TextWrappingProperty =
+        AvaloniaProperty.Register<ExpandableTextBox, TextWrapping>(nameof(TextWrapping));
 
-    public static readonly DependencyProperty ExpandedMaxHeightProperty = DependencyProperty.Register(
-        "ExpandedMaxHeight", typeof(double), typeof(ExpandableTextBox),
-        new PropertyMetadata(double.PositiveInfinity));
-
-#pragma warning disable IDE1006 // Dependency property identifiers follow the XAML XxxProperty convention.
-    private static readonly DependencyProperty ActualMaxLineProperty = DependencyProperty.Register(
-        "ActualMaxLine", typeof(int), typeof(ExpandableTextBox), new PropertyMetadata(3));
-#pragma warning restore IDE1006
+    private static readonly StyledProperty<int> ActualMaxLineProperty =
+        AvaloniaProperty.Register<ExpandableTextBox, int>(nameof(ActualMaxLine), 7);
 
     private bool _isExpanded;
 
     public ExpandableTextBox()
     {
         InitializeComponent();
-        ExpandButton.Visibility = Visibility.Collapsed;
-    }
-
-    public double ExpandedMaxHeight
-    {
-        get => (double)GetValue(ExpandedMaxHeightProperty);
-        set => SetValue(ExpandedMaxHeightProperty, value);
+        MyTextBlock.LayoutUpdated += MyTextBlock_LayoutUpdated;
     }
 
     public string ButtonText
     {
-        get => (string)GetValue(ButtonTextProperty);
+        get => GetValue(ButtonTextProperty);
         set => SetValue(ButtonTextProperty, value);
     }
 
     public bool Selectable
     {
-        get => (bool)GetValue(SelectableProperty);
+        get => GetValue(SelectableProperty);
         set => SetValue(SelectableProperty, value);
     }
 
-    public string Text
+    public string? Text
     {
-        get => (string)GetValue(TextProperty);
+        get => GetValue(TextProperty);
         set => SetValue(TextProperty, value);
     }
 
-
     public int MaxLines
     {
-        get => (int)GetValue(MaxLinesProperty);
+        get => GetValue(MaxLinesProperty);
         set => SetValue(MaxLinesProperty, value);
     }
 
     public TextWrapping TextWrapping
     {
-        get => (TextWrapping)GetValue(TextWrappingProperty);
+        get => GetValue(TextWrappingProperty);
         set => SetValue(TextWrappingProperty, value);
     }
 
-    private int ActualMaxLine
+    public int ActualMaxLine
     {
-        get => (int)GetValue(ActualMaxLineProperty);
-        set => SetValue(ActualMaxLineProperty, value);
+        get => GetValue(ActualMaxLineProperty);
+        private set => SetValue(ActualMaxLineProperty, value);
     }
 
-    private static void OnMaxLinesChanged(DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
+    private void MyTextBlock_LayoutUpdated(object? sender, EventArgs e)
     {
-        if (dependencyObject is ExpandableTextBox control && !control._isExpanded)
-            control.ActualMaxLine = (int)args.NewValue;
+        var isTrimmed = MyTextBlock.TextLayout.TextLines.LastOrDefault()?.HasCollapsed == true;
+        ExpandButton.IsVisible = isTrimmed || _isExpanded;
     }
 
-    private void MyTextBlock_IsTextTrimmedChanged(TextBlock sender, IsTextTrimmedChangedEventArgs args)
-    {
-        if (MyTextBlock.IsTextTrimmed || _isExpanded)
-            ExpandButton.Visibility = Visibility.Visible;
-        else
-            ExpandButton.Visibility = Visibility.Collapsed;
-    }
-
-    private void ExpandOrCollapseText(object sender, RoutedEventArgs e)
+    private void ExpandOrCollapseText(object? sender, RoutedEventArgs e)
     {
         if (_isExpanded)
         {

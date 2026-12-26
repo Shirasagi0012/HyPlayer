@@ -1,26 +1,17 @@
-﻿using System;
+﻿#nullable enable
+using System;
 using System.Net.Http;
-using System.Numerics;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.System;
-using Windows.UI;
-using Windows.UI.Composition;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Hosting;
-using Windows.UI.Xaml.Media.Animation;
-using Windows.UI.Xaml.Media.Imaging;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
-using CommunityToolkit.WinUI.Animations;
-using Microsoft.Graphics.Canvas.Effects;
-using CommunityToolkit.WinUI;
 using HyPlayer.Domain.Settings;
+using HyPlayer.Platform.AppData;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.UI.Controls;
-#nullable enable
 
 public sealed partial class HomePageHeaderImage : UserControl
 {
@@ -30,16 +21,7 @@ public sealed partial class HomePageHeaderImage : UserControl
     private const string CachedImageUrlKey = "Home.BingDailyImage.Url";
     private const string CachedCopyrightKey = "Home.BingDailyImage.Copyright";
     private const string CachedCopyrightUrlKey = "Home.BingDailyImage.CopyrightUrl";
-    private const string GradientSizeKey = "GradientSize";
-    private ExpressionAnimation? _bottomGradientStartPointAnimation;
-    private Compositor? _compositor;
-    private CompositionLinearGradientBrush? _imageGridBottomGradientBrush;
-    private CompositionEffectBrush? _imageGridEffectBrush;
-    private ExpressionAnimation? _imageGridSizeAnimation;
-    private SpriteVisual? _imageGridSpriteVisual;
-    private CompositionSurfaceBrush? _imageGridSurfaceBrush;
-    private Visual? _imageGridVisual;
-    private CompositionVisualSurface? _imageGridVisualSurface;
+
     private readonly HttpClient _httpClient = Ioc.Default.GetRequiredService<HttpClient>();
     private readonly UISettings _uiSettings = Ioc.Default.GetRequiredService<UISettings>();
     private CancellationTokenSource? _imageLoadCancellation;
@@ -47,76 +29,22 @@ public sealed partial class HomePageHeaderImage : UserControl
 
     public HomePageHeaderImage()
     {
-        this.InitializeComponent();
+        InitializeComponent();
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnLoaded(object? sender, RoutedEventArgs e)
     {
-        _imageGridVisual = ElementCompositionPreview.GetElementVisual(ImageGrid);
-        _compositor = _imageGridVisual.Compositor;
-
-        _imageGridSizeAnimation = _compositor.CreateExpressionAnimation("Visual.Size");
-        _imageGridSizeAnimation.SetReferenceParameter("Visual", _imageGridVisual);
-
-        _imageGridVisualSurface = _compositor.CreateVisualSurface();
-        _imageGridVisualSurface.SourceVisual = _imageGridVisual;
-        _imageGridVisualSurface.StartAnimation(nameof(CompositionVisualSurface.SourceSize), _imageGridSizeAnimation);
-
-        _imageGridSurfaceBrush = _compositor.CreateSurfaceBrush(_imageGridVisualSurface);
-        _imageGridSurfaceBrush.Stretch = CompositionStretch.UniformToFill;
-
-        _bottomGradientStartPointAnimation = CreateExpressionAnimation(
-            nameof(CompositionLinearGradientBrush.StartPoint), $"Vector2(0.5, Visual.Size.Y - this.{GradientSizeKey})");
-        SetBottomGradientStartPoint();
-
-        _imageGridBottomGradientBrush = _compositor.CreateLinearGradientBrush();
-        _imageGridBottomGradientBrush.MappingMode = CompositionMappingMode.Absolute;
-        if (_bottomGradientStartPointAnimation is not null)
-            _imageGridBottomGradientBrush.StartAnimation(_bottomGradientStartPointAnimation);
-        var animation = CreateExpressionAnimation(nameof(CompositionLinearGradientBrush.EndPoint),
-            "Vector2(0.5, Visual.Size.Y)");
-        if (animation is not null) _imageGridBottomGradientBrush.StartAnimation(animation);
-        _imageGridBottomGradientBrush.CreateColorStopsWithEasingFunction(EasingType.Sine, EasingMode.EaseInOut, 0f, 1f);
-        var alphaMask = new AlphaMaskEffect
-        {
-            Source = new CompositionEffectSourceParameter("ImageGrid"),
-            AlphaMask = new CompositionEffectSourceParameter("Gradient")
-        };
-
-        var effectFactory = _compositor.CreateEffectFactory(alphaMask);
-        _imageGridEffectBrush = effectFactory.CreateBrush();
-        _imageGridEffectBrush.SetSourceParameter("ImageGrid", _imageGridSurfaceBrush);
-        _imageGridEffectBrush.SetSourceParameter("Gradient", _imageGridBottomGradientBrush);
-
-        _imageGridSpriteVisual = _compositor.CreateSpriteVisual();
-        _imageGridSpriteVisual.RelativeSizeAdjustment = Vector2.One;
-        _imageGridSpriteVisual.Brush = _imageGridEffectBrush;
-
-        ElementCompositionPreview.GetElementVisual(ImageGridSurfaceRec).ParentForTransform = _imageGridVisual;
-
-        ElementCompositionPreview.SetElementChildVisual(ImageGridSurfaceRec, _imageGridSpriteVisual);
-
         _imageLoadCancellation?.Cancel();
         _imageLoadCancellation?.Dispose();
         _imageLoadCancellation = new CancellationTokenSource();
         _ = LoadBingDailyImageAsync(_imageLoadCancellation.Token);
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
+    private void OnUnloaded(object? sender, RoutedEventArgs e)
     {
         _imageLoadCancellation?.Cancel();
         _imageLoadCancellation?.Dispose();
         _imageLoadCancellation = null;
-        ElementCompositionPreview.SetElementChildVisual(ImageGridSurfaceRec, null);
-        _imageGridSpriteVisual?.Dispose();
-        _imageGridEffectBrush?.Dispose();
-        _imageGridSurfaceBrush?.Dispose();
-        _imageGridVisualSurface?.Dispose();
-        _imageGridBottomGradientBrush?.Dispose();
-        _imageGridSizeAnimation?.Dispose();
-        _bottomGradientStartPointAnimation?.Dispose();
-        _bottomGradientStartPointAnimation = null;
-        _imageGridBottomGradientBrush = null;
     }
 
     private async Task LoadBingDailyImageAsync(CancellationToken cancellationToken)
@@ -124,8 +52,7 @@ public sealed partial class HomePageHeaderImage : UserControl
         if (_uiSettings.NoImage)
         {
             HeroImage.Source = null;
-            HeroOverlayImage.Source = null;
-            CopyrightInfoButton.Visibility = Visibility.Collapsed;
+            CopyrightInfoButton.IsVisible = false;
             return;
         }
 
@@ -153,11 +80,10 @@ public sealed partial class HomePageHeaderImage : UserControl
         if (cancellationToken.IsCancellationRequested || dailyImage is null)
             return;
 
-        HeroImage.Source = new BitmapImage(dailyImage.ImageUri);
-        HeroOverlayImage.Source = new BitmapImage(dailyImage.ImageUri);
-        ToolTipService.SetToolTip(CopyrightInfoButton, $"Bing 每日一图 · {dailyImage.Copyright}");
+        HeroImage.Source = dailyImage.ImageUri;
+        ToolTip.SetTip(CopyrightInfoButton, $"Bing 每日一图 · {dailyImage.Copyright}");
         _copyrightUri = dailyImage.CopyrightUri;
-        CopyrightInfoButton.Visibility = Visibility.Visible;
+        CopyrightInfoButton.IsVisible = true;
     }
 
     private static BingDailyImage? ParseBingDailyImage(string json)
@@ -200,74 +126,30 @@ public sealed partial class HomePageHeaderImage : UserControl
 
     private static void CacheDailyImage(BingDailyImage dailyImage)
     {
-        var values = ApplicationData.Current.LocalSettings.Values;
-        values[CachedImageUrlKey] = dailyImage.ImageUri.AbsoluteUri;
-        values[CachedCopyrightKey] = dailyImage.Copyright;
-        values[CachedCopyrightUrlKey] = dailyImage.CopyrightUri?.AbsoluteUri ?? string.Empty;
+        var store = AppData.Current.LocalSettings;
+        store.Set(CachedImageUrlKey, dailyImage.ImageUri.AbsoluteUri);
+        store.Set(CachedCopyrightKey, dailyImage.Copyright);
+        store.Set(CachedCopyrightUrlKey, dailyImage.CopyrightUri?.AbsoluteUri ?? string.Empty);
     }
 
     private static BingDailyImage? GetCachedDailyImage()
     {
-        var values = ApplicationData.Current.LocalSettings.Values;
-        var imageUri = ResolveBingUri(values[CachedImageUrlKey] as string);
+        var store = AppData.Current.LocalSettings;
+        var imageUri = ResolveBingUri(store.TryGet<string>(CachedImageUrlKey, out var url) ? url : null);
         if (imageUri is null)
             return null;
 
-        var copyright = values[CachedCopyrightKey] as string;
-        var copyrightUri = ResolveBingUri(values[CachedCopyrightUrlKey] as string);
+        var copyright = store.TryGet<string>(CachedCopyrightKey, out var cp) ? cp : null;
+        var copyrightUri = ResolveBingUri(store.TryGet<string>(CachedCopyrightUrlKey, out var cpUrl) ? cpUrl : null);
         return new BingDailyImage(imageUri,
             string.IsNullOrWhiteSpace(copyright) ? "图片版权信息由 Bing 提供" : copyright,
             copyrightUri);
     }
 
-    private async void OnCopyrightClick(object sender, RoutedEventArgs e)
+    private async void OnCopyrightClick(object? sender, RoutedEventArgs e)
     {
         if (_copyrightUri is not null)
-            await Launcher.LaunchUriAsync(_copyrightUri);
-    }
-
-    private void OnLoading(FrameworkElement sender, object args)
-    {
-        if (HeroImage.Source == null)
-            HeroImage.GetVisual().Opacity = 0;
-        else
-            AnimateImage();
-    }
-
-    private void SetBottomGradientStartPoint()
-    {
-        _bottomGradientStartPointAnimation?.Properties.InsertScalar(GradientSizeKey, 120);
-    }
-
-    private void OnImageOpened(object sender, RoutedEventArgs e)
-    {
-        AnimateImage();
-    }
-
-    private void AnimateImage()
-    {
-        AnimationBuilder.Create()
-            .Opacity(1, 0, duration: TimeSpan.FromMilliseconds(300), easingMode: EasingMode.EaseOut)
-            .Scale(1, 1.1f, duration: TimeSpan.FromMilliseconds(400), easingMode: EasingMode.EaseOut)
-            .Start(HeroImage);
-
-        AnimationBuilder.Create()
-            .Opacity(0.5, 0, duration: TimeSpan.FromMilliseconds(300), easingMode: EasingMode.EaseOut)
-            .Scale(1, 1.1f, duration: TimeSpan.FromMilliseconds(400), easingMode: EasingMode.EaseOut)
-            .Start(HeroOverlayImage);
-    }
-
-
-    private ExpressionAnimation? CreateExpressionAnimation(string target, string expression)
-    {
-        var ani = _compositor?.CreateExpressionAnimation(expression);
-        if (ani != null)
-        {
-            ani.SetReferenceParameter("Visual", _imageGridVisual);
-            ani.Target = target;
-        }
-
-        return ani;
+            await AvaloniaPlatformBridge.TryLaunchUriAsync(_copyrightUri);
     }
 
     private sealed record BingDailyImage(Uri ImageUri, string Copyright, Uri? CopyrightUri);

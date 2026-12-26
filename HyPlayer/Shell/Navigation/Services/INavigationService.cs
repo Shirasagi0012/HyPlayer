@@ -1,24 +1,24 @@
 using System;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Animation;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Media.Animation;
 
 namespace HyPlayer.Shell.Navigation.Services;
 
 /// <summary>
-///     纯导航服务，封装 Frame 导航操作。
-///     应用级路由由 IAppNavigator 处理；此服务只封装 Frame 导航操作。
+/// 纯导航服务，封装 FAFrame 导航操作。
+/// 应用级路由由 IAppNavigator 处理；此服务只封装 Frame 导航操作。
 /// </summary>
 public interface INavigationService
 {
     /// <summary>根导航 Frame</summary>
-    Frame? RootFrame { get; set; }
+    FAFrame? RootFrame { get; set; }
 
     /// <summary>是否可返回（代理 Frame.CanGoBack）</summary>
     bool CanGoBack { get; }
 
     /// <summary>导航到指定页面</summary>
     void Navigate(Type pageType, object? parameter = null,
-        NavigationTransitionInfo? transition = null);
+        FANavigationTransitionInfo? transition = null);
 
     /// <summary>返回上一页</summary>
     void NavigateBack();

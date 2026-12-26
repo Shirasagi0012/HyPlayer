@@ -1,10 +1,10 @@
-using System;
 using System.Globalization;
+using Avalonia.Controls;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.NeteaseProvider.Constants;
 using HyPlayer.Platform.Playback.LocalProvider;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 using HyPlayer.UI.Dialogs;
-using Windows.UI.Xaml.Controls;
 
 namespace HyPlayer.UI.Lists;
 
@@ -29,8 +29,10 @@ public static class SongPlaylistMenu
     public static MenuFlyout? ForId(string? id)
     {
         if (!ValidId(id)) return null;
-        var add = new MenuFlyoutItem { Text = "添加到歌单", Icon = new SymbolIcon(Symbol.Add) };
+        var add = new MenuItem { Header = "添加到歌单", Icon = new FASymbolIcon { Symbol = FASymbol.Add } };
         add.Click += async (_, _) => await new SongListSelect(id!).ShowAsync();
-        return new MenuFlyout { Items = { add } };
+        var flyout = new MenuFlyout();
+        flyout.Items.Add(add);
+        return flyout;
     }
 }

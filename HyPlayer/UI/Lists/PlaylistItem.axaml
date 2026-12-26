@@ -1,0 +1,96 @@
+<UserControl
+    x:Class="HyPlayer.UI.Lists.PlaylistItem"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Width="200"
+    Height="250"
+    Loaded="UserControl_Loaded"
+    mc:Ignorable="d">
+    <Border
+        CornerRadius="8"
+        ClipToBounds="True"
+        PointerEntered="UIElement_OnPointerEntered"
+        PointerExited="UIElement_OnPointerExited">
+        <Border.ContextFlyout>
+            <MenuFlyout>
+                <MenuItem Click="PlayAllBtn_Click" Header="播放全部">
+                    <MenuItem.Icon>
+                        <fa:FASymbolIcon Symbol="Play" />
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem
+                    x:Name="ItemPublicPlayList"
+                    Click="ItemPublicPlayList_Click"
+                    Header="公开此歌单">
+                    <MenuItem.Icon>
+                        <fa:FASymbolIcon Symbol="People" />
+                    </MenuItem.Icon>
+                </MenuItem>
+                <MenuItem
+                    x:Name="ItemDelPlayList"
+                    Click="ItemDelPlayList_Click"
+                    Foreground="Red"
+                    Header="删除此歌单">
+                    <MenuItem.Icon>
+                        <fa:FASymbolIcon Symbol="Delete" />
+                    </MenuItem.Icon>
+                </MenuItem>
+            </MenuFlyout>
+        </Border.ContextFlyout>
+        <Grid RowDefinitions="*,60">
+            <frieren:ImageEx
+                x:Name="ImageContainer"
+                Grid.RowSpan="2"
+                Width="200"
+                Height="200"
+                CornerRadius="8"
+                IsCacheEnabled="False"
+                Tapped="UIElement_OnTapped" />
+            <Button
+                x:Name="PlayAllBtn"
+                Grid.Row="0"
+                Width="44"
+                Height="44"
+                Margin="0,8,8,0"
+                Padding="0"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Classes="accent"
+                Click="PlayAllBtn_Click"
+                CornerRadius="22"
+                Opacity="0"
+                ToolTip.Tip="播放全部">
+                <Button.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.2" />
+                    </Transitions>
+                </Button.Transitions>
+                <fa:FAFontIcon Foreground="White" Glyph="&#xF5B0;" />
+            </Button>
+            <Border
+                x:Name="GridInfo"
+                Grid.Row="1"
+                Padding="10,6"
+                Background="{DynamicResource PlayListItemLuminosity}"
+                CornerRadius="4"
+                Tapped="UIElement_OnTapped">
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock
+                        x:Name="TextBlockPLName"
+                        FontSize="15"
+                        FontWeight="Bold"
+                        TextTrimming="CharacterEllipsis" />
+                    <TextBlock
+                        x:Name="TextBlockPLAuthor"
+                        FontSize="11"
+                        Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                        TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

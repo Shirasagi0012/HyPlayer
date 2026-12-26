@@ -1,0 +1,16 @@
+﻿<fa:FAContentDialog
+    x:Class="HyPlayer.UI.Dialogs.ArtistSelectDialog"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Title="选择歌手"
+    CloseButtonText="关闭"
+    FontWeight="Bold"
+    mc:Ignorable="d">
+    <ListBox
+        x:Name="ListViewArtists"
+        SelectionChanged="ListViewArtists_OnSelectionChanged"
+        SelectionMode="Single" />
+</fa:FAContentDialog>

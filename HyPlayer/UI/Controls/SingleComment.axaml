@@ -1,0 +1,117 @@
+﻿<UserControl
+    x:Class="HyPlayer.UI.Controls.SingleComment"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:lists="using:HyPlayer.UI.Lists"
+    xmlns:local="using:HyPlayer.UI.Controls"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:Name="Root"
+    x:DataType="local:SingleComment"
+    Loaded="UserControl_Loaded"
+    Unloaded="UserControl_Unloaded"
+    mc:Ignorable="d">
+    <StackPanel Orientation="Vertical">
+        <Border
+            Margin="12,12,12,0"
+            Padding="12"
+            Background="{DynamicResource SystemControlBackgroundListLowBrush}"
+            CornerRadius="8,8,0,0">
+            <StackPanel Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <local:PersonPicture
+                        x:Name="UserAvatar"
+                        Width="32"
+                        Height="32"
+                        ProfilePicture="{Binding #Root.State.CommentUserDisplay.AvatarUri}"
+                        Tapped="NavToUser_Tapped" />
+                    <StackPanel>
+                        <Button
+                            x:Name="Nickname"
+                            Padding="0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="NavToUser_Click"
+                            Content="{Binding #Root.State.CommentUserDisplay.User.Name}" />
+                        <TextBlock
+                            x:Name="SendTimeText"
+                            FontSize="12"
+                            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+                            Text="{Binding #Root.MainComment.SendTime}" />
+                    </StackPanel>
+                </StackPanel>
+                <SelectableTextBlock
+                    x:Name="CommentContent"
+                    FontSize="15"
+                    Text="{Binding #Root.MainComment.Content}"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
+        <Expander
+            x:Name="FloorCommentsExpander"
+            Margin="12,0,12,8"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            Collapsed="FloorCommentsExpander_Collapsed"
+            CornerRadius="0,0,8,8"
+            Expanded="FloorCommentsExpander_Expanding">
+            <Expander.Header>
+                <StackPanel
+                    HorizontalAlignment="Right"
+                    Orientation="Horizontal"
+                    Spacing="6">
+                    <ToggleButton
+                        x:Name="Like"
+                        Height="35"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        Click="Like_Click"
+                        IsChecked="{Binding #Root.MainComment.HasLiked, Mode=OneWay}"
+                        ToolTip.Tip="点赞">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <fa:FAFontIcon FontSize="15" Glyph="&#xE19F;" />
+                            <TextBlock x:Name="LikeCountTB" Text="{Binding #Root.MainComment.LikedCount}" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Name="ReplyBtn"
+                        Height="35"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        IsChecked="{Binding #FloorCommentsExpander.IsExpanded, Mode=TwoWay}"
+                        ToolTip.Tip="回复">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <fa:FAFontIcon FontSize="15" Glyph="&#xE134;" />
+                            <TextBlock x:Name="ReplyCountIndicator" Text="{Binding #Root.MainComment.ReplyCount}" />
+                        </StackPanel>
+                    </ToggleButton>
+                </StackPanel>
+            </Expander.Header>
+            <StackPanel Orientation="Vertical" Spacing="8">
+                <Grid ColumnDefinitions="*,80" IsVisible="False">
+                    <TextBox
+                        x:Name="ReplyText"
+                        Grid.Column="0"
+                        Margin="12,0,0,0" />
+                    <Button
+                        x:Name="SendReply"
+                        Grid.Column="1"
+                        Margin="12,0"
+                        Classes="accent"
+                        Click="SendReply_Click"
+                        Content="回复" />
+                </Grid>
+                <lists:CommentsList x:Name="FloorCommentsList" />
+                <local:LoadStateView x:Name="FloorLoadView" RingSize="20" />
+                <Button
+                    x:Name="LoadMore"
+                    HorizontalAlignment="Stretch"
+                    Click="LoadMore_Click"
+                    Content="重试"
+                    IsVisible="False" />
+            </StackPanel>
+        </Expander>
+    </StackPanel>
+</UserControl>

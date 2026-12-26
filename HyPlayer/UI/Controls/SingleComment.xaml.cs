@@ -1,50 +1,36 @@
-#region
-
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.UI.Popups;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Imaging;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Loading;
+using HyPlayer.Application.Navigation;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Domain;
+using HyPlayer.Domain.Navigation;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Account.Services;
-using HyPlayer.Features.User;
 using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using HyPlayer.Shell.Login;
-using HyPlayer.Shell.Navigation;
-using HyPlayer.Shell.Navigation.Services;
 using HyPlayer.UI.Lists.IncrementalLoading;
 using ObservableCollections;
-using Microsoft.UI.Xaml.Controls;
-
-#endregion
-
-//https://go.microsoft.com/fwlink/?LinkId=234236 上介绍了"用户控件"项模板
 
 namespace HyPlayer.UI.Controls;
 
 public sealed partial class SingleComment : UserControl
 {
-    public static readonly DependencyProperty AvatarSourceProperty =
-        DependencyProperty.Register("AvatarSource", typeof(BitmapImage), typeof(SingleComment),
-            new PropertyMetadata(null));
-
-    public static readonly DependencyProperty MainCommentProperty =
-        DependencyProperty.Register("MainComment", typeof(CommentBase), typeof(SingleComment),
-            new PropertyMetadata(null, OnMainCommentChanged)); //主评论
+    public static readonly StyledProperty<CommentBase?> MainCommentProperty =
+        AvaloniaProperty.Register<SingleComment, CommentBase?>(nameof(MainComment));
 
     private readonly UISettings _setting = Ioc.Default.GetRequiredService<UISettings>();
-
     private readonly SwitchingIncrementalSource<CommentBase> _floorCommentSource = new();
     private readonly IncrementalLoadingCollection<SwitchingIncrementalSource<CommentBase>, CommentBase> _floorComments;
     private readonly NotifyCollectionChangedSynchronizedViewList<CommentBase> _floorCommentsView;
@@ -63,20 +49,24 @@ public sealed partial class SingleComment : UserControl
             FloorComments_LoadFailed);
         _floorCommentsView = _floorComments.ToNotifyCollectionChanged();
         InitializeComponent();
+        FloorCommentsList.Comments = _floorCommentsView;
+        FloorCommentsList.IncrementalSource = _floorComments;
     }
 
     public SingleCommentState State { get; } = new();
 
-    public BitmapImage AvatarSource
-    {
-        get => (BitmapImage)GetValue(AvatarSourceProperty);
-        set => SetValue(AvatarSourceProperty, value);
-    }
-
     public CommentBase? MainComment
     {
-        get => (CommentBase?)GetValue(MainCommentProperty);
+        get => GetValue(MainCommentProperty);
         set => SetValue(MainCommentProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == MainCommentProperty)
+            ApplyMainComment(change.NewValue as CommentBase);
     }
 
     private async Task ResetAndLoadFloorCommentsAsync()
@@ -94,7 +84,7 @@ public sealed partial class SingleComment : UserControl
             mainComment,
             itemId,
             typeId));
-        LoadMore.Visibility = Visibility.Collapsed;
+        LoadMore.IsVisible = false;
         if (_floorLoad is null)
         {
             _floorLoad = new LoadState("回复", Ioc.Default.GetRequiredService<ILoadEnvironment>())
@@ -110,7 +100,7 @@ public sealed partial class SingleComment : UserControl
 
     private void FloorComments_LoadingStarted()
     {
-        LoadMore.Visibility = Visibility.Collapsed;
+        LoadMore.IsVisible = false;
         if (_floorComments.Count == 0 && _floorLoad is { } load)
             _floorAttempt = load.Begin(RetryFloorCommentsAsync, out _);
     }
@@ -134,11 +124,11 @@ public sealed partial class SingleComment : UserControl
             return;
         }
 
-        LoadMore.Visibility = Visibility.Visible;
+        LoadMore.IsVisible = true;
         Ioc.Default.GetRequiredService<INotificationService>().ShowFailure("加载回复失败", exception);
     }
 
-    private async void Like_Click(object sender, RoutedEventArgs e)
+    private async void Like_Click(object? sender, RoutedEventArgs e)
     {
         var mainComment = MainComment;
         if (mainComment is null)
@@ -166,62 +156,71 @@ public sealed partial class SingleComment : UserControl
         LikeCountTB.Text = mainComment.LikedCount.ToString();
     }
 
-    private void Delete_Click(object sender, RoutedEventArgs e)
+    private void NavToUser_Tapped(object? sender, TappedEventArgs e) => NavigateToSender();
+
+    private void NavToUser_Click(object? sender, RoutedEventArgs e) => NavigateToSender();
+
+    private void NavigateToSender()
     {
-        throw new NotImplementedException();
-        // NOTE: Comment delete functionality not yet implemented
+        if (MainComment?.Sender?.ActualId is { Length: > 0 } userId &&
+            Ioc.Default.GetService<IAppRouteNavigator>() is { } navigator)
+            _ = navigator.NavigateAsync(new AppRoute.Me(userId));
     }
 
-    private void NavToUser_Click(object sender, RoutedEventArgs e)
-    {
-        if (MainComment is { } mainComment)
-            Ioc.Default.GetRequiredService<INavigationService>().Navigate(typeof(Me), mainComment.Sender?.ActualId);
-    }
-
-    private async void SendReply_Click(object sender, RoutedEventArgs e)
+    private async void SendReply_Click(object? sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrWhiteSpace(ReplyText.Text) && Ioc.Default.GetRequiredService<IAuthService>().IsLoggedIn)
         {
             try
             {
-                // NOTE: Comment send functionality not yet implemented
                 ReplyText.Text = string.Empty;
                 await Task.Delay(1000);
                 _ = ResetAndLoadFloorCommentsAsync();
             }
             catch (Exception ex)
             {
-                var dlg = new MessageDialog(ex.Message, "出现问题，评论失败");
-                await dlg.ShowAsync();
+                await new FAContentDialog
+                {
+                    Title = "出现问题，评论失败",
+                    Content = ex.Message,
+                    CloseButtonText = "确定"
+                }.ShowAsync();
             }
         }
         else if (string.IsNullOrWhiteSpace(ReplyText.Text))
         {
-            var dlg = new MessageDialog("评论不能为空");
-            await dlg.ShowAsync();
+            await new FAContentDialog
+            {
+                Title = "提示",
+                Content = "评论不能为空",
+                CloseButtonText = "确定"
+            }.ShowAsync();
         }
         else
         {
-            var autoLoginState = Ioc.Default.GetRequiredService<NavigationShellViewModel>().AutoLoginState;
-            var dlg = new MessageDialog(autoLoginState == AutoLoginState.None ? "请先登录" : "登录尚未完成，请稍候再试");
-            await dlg.ShowAsync();
+            var env = Ioc.Default.GetRequiredService<ILoadEnvironment>();
+            await new FAContentDialog
+            {
+                Title = "提示",
+                Content = env.IsLoginPending ? "登录尚未完成，请稍候再试" : "请先登录",
+                CloseButtonText = "确定"
+            }.ShowAsync();
         }
     }
 
-    private void LoadMore_Click(object sender, RoutedEventArgs e)
+    private void LoadMore_Click(object? sender, RoutedEventArgs e)
     {
         _ = RetryFloorCommentsAsync();
     }
 
-
-    private void UserControl_Loaded(object sender, RoutedEventArgs e)
+    private void UserControl_Loaded(object? sender, RoutedEventArgs e)
     {
         _isLoaded = true;
         if (MainComment is { } comment)
             _ = LoadCommentUserAsync(comment, _commentLoadVersion);
     }
 
-    private void UserControl_Unloaded(object sender, RoutedEventArgs e)
+    private void UserControl_Unloaded(object? sender, RoutedEventArgs e)
     {
         _isLoaded = false;
         _commentLoadVersion++;
@@ -230,14 +229,12 @@ public sealed partial class SingleComment : UserControl
         _floorComments.Clear();
     }
 
-    private void FloorCommentsExpander_Expanding(Expander sender,
-        ExpanderExpandingEventArgs args)
+    private void FloorCommentsExpander_Expanding(object? sender, RoutedEventArgs args)
     {
         _ = ResetAndLoadFloorCommentsAsync();
     }
 
-    private void FloorCommentsExpander_Collapsed(Expander sender,
-        ExpanderCollapsedEventArgs args)
+    private void FloorCommentsExpander_Collapsed(object? sender, RoutedEventArgs args)
     {
         _floorLoad?.Cancel();
         _floorCommentSource.Reset(null);
@@ -256,13 +253,6 @@ public sealed partial class SingleComment : UserControl
         return (await uriResult.GetResourceAsync())?.ToString();
     }
 
-    private static void OnMainCommentChanged(DependencyObject dependencyObject,
-        DependencyPropertyChangedEventArgs args)
-    {
-        if (dependencyObject is SingleComment control)
-            control.ApplyMainComment(args.NewValue as CommentBase);
-    }
-
     private void ApplyMainComment(CommentBase? comment)
     {
         var version = ++_commentLoadVersion;
@@ -274,23 +264,22 @@ public sealed partial class SingleComment : UserControl
         if (comment is null)
         {
             State.CommentUserDisplay = null;
-            UserAvatarBitmap.UriSource = null;
             Nickname.Content = null;
             SendTimeText.Text = string.Empty;
             CommentContent.Text = string.Empty;
             Like.IsChecked = false;
             LikeCountTB.Text = string.Empty;
             ReplyCountIndicator.Text = string.Empty;
-            ReplyBtn.Visibility = Visibility.Collapsed;
-            FloorCommentsExpander.Visibility = Visibility.Collapsed;
+            ReplyBtn.IsVisible = false;
+            FloorCommentsExpander.IsVisible = false;
             return;
         }
 
         State.CommentUserDisplay = CreateUserDisplay(comment, null);
         LikeCountTB.Text = comment.LikedCount.ToString();
         ReplyCountIndicator.Text = comment.ReplyCount.ToString();
-        ReplyBtn.Visibility = Visibility.Visible;
-        FloorCommentsExpander.Visibility = comment.IsMainComment ? Visibility.Visible : Visibility.Collapsed;
+        ReplyBtn.IsVisible = true;
+        FloorCommentsExpander.IsVisible = comment.IsMainComment;
 
         if (_isLoaded)
             _ = LoadCommentUserAsync(comment, version);
@@ -344,9 +333,7 @@ public sealed partial class SingleComment : UserControl
         string typeId) : IIncrementalSource<CommentBase>
     {
         private int _offset;
-
         private string? _pageToken;
-
         private bool _hasMore = true;
 
         public async Task<IEnumerable<CommentBase>> GetPagedItemsAsync(

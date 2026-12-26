@@ -1,12 +1,15 @@
 #nullable enable
-using Windows.UI.Xaml.Controls;
+using System;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Domain.Settings;
 
 namespace HyPlayer.UI.Dialogs;
 
-public sealed partial class ThirdPartyLyricSourcesDialog : ContentDialog
+public sealed partial class ThirdPartyLyricSourcesDialog : FAContentDialog
 {
+    protected override Type StyleKeyOverride => typeof(FAContentDialog);
+
     public ThirdPartyLyricSourcesDialog()
     {
         InitializeComponent();

@@ -1,29 +1,25 @@
 using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Data;
+using System.Globalization;
+using Avalonia;
+using Avalonia.Data.Converters;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class DateConverter : IValueConverter
+public sealed class DateConverter : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (value is long || value is int) return FriendFormat(GetDateTimeFromTimeStamp((long)value));
-
+        if (value is long l) return FriendFormat(GetDateTimeFromTimeStamp(l));
+        if (value is int i) return FriendFormat(GetDateTimeFromTimeStamp(i));
         if (value is DateTime time) return FriendFormat(time);
-
         return null;
     }
 
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        return DependencyProperty.UnsetValue;
-    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        AvaloniaProperty.UnsetValue;
 
-    public static DateTime GetDateTimeFromTimeStamp(long timestamp)
-    {
-        return new DateTime(1970, 1, 1).AddTicks(timestamp * 10000);
-    }
+    public static DateTime GetDateTimeFromTimeStamp(long timestamp) =>
+        new DateTime(1970, 1, 1).AddTicks(timestamp * 10000);
 
     public static string FriendFormat(DateTime dateTime)
     {
@@ -31,8 +27,8 @@ public partial class DateConverter : IValueConverter
         {
             var now = DateTime.UtcNow.Ticks;
             var tick = dateTime.Ticks;
-            var diff_ = now - tick;
-            var diffDt = new DateTime(diff_);
+            var diff = now - tick;
+            var diffDt = new DateTime(diff);
             if (diffDt.Year <= 1 && diffDt.Month < 4)
             {
                 if (diffDt.Month <= 1)
@@ -40,11 +36,7 @@ public partial class DateConverter : IValueConverter
                     if (diffDt.Day <= 1)
                     {
                         if (diffDt.Hour < 1)
-                        {
-                            if (diffDt.Minute < 2) return "刚刚";
-
-                            return $"{diffDt.Minute}分钟前";
-                        }
+                            return diffDt.Minute < 2 ? "刚刚" : $"{diffDt.Minute}分钟前";
 
                         return $"{diffDt.Hour}小时前";
                     }

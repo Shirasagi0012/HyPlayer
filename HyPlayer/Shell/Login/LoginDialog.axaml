@@ -1,0 +1,35 @@
+<fa:FAContentDialog
+    x:Class="HyPlayer.Shell.Login.LoginDialog"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    Title="登录"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonText="登录">
+    <StackPanel Width="340" Spacing="12">
+        <TextBlock FontWeight="SemiBold" Text="密码登录" />
+        <TextBox
+            x:Name="TextBoxAccount"
+            KeyDown="TextBoxAccount_OnKeyDown"
+            PlaceholderText="手机 / 邮箱" />
+        <TextBox
+            x:Name="TextBoxPassword"
+            KeyDown="TextBoxPassword_OnKeyDown"
+            PasswordChar="●"
+            PlaceholderText="密码" />
+        <TextBlock
+            FontSize="12"
+            Foreground="{DynamicResource SystemControlForegroundBaseMediumBrush}"
+            Text="登录代表你同意相关条款" />
+        <fa:FAInfoBar
+            x:Name="InfoBarLoginHint"
+            Title=""
+            IsClosable="True"
+            IsOpen="False" />
+        <HyperlinkButton
+            HorizontalAlignment="Right"
+            Content="无法登录?"
+            NavigateUri="https://blog.kengwang.com.cn/hyplayer-login-help" />
+    </StackPanel>
+</fa:FAContentDialog>

@@ -1,3 +1,5 @@
+using HyPlayer.Domain.Comments;
+
 namespace HyPlayer.Domain.Navigation;
 
 public abstract record AppRoute
@@ -63,6 +65,10 @@ public abstract record AppRoute
     public sealed record PodcastEpisodes(string Kind) : AppRoute;
 
     public sealed record Radio(string Id) : AppRoute;
+
+    public sealed record Comments(CommentTarget Target) : AppRoute;
+
+    public sealed record Search(string? Keyword = null) : AppRoute;
 
     public sealed record Settings : AppRoute;
 

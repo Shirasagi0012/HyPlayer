@@ -1,21 +1,19 @@
 using System;
-using Windows.UI.Xaml.Data;
-using Windows.UI.Xaml.Media.Imaging;
+using System.Globalization;
+using Avalonia.Data.Converters;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class ImageUrlToImageSourceConverter : IValueConverter
+public sealed class ImageUrlToImageSourceConverter : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         if (value is not string url || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
             return null;
         var separator = string.IsNullOrEmpty(uri.Query) ? "?" : "&";
-        return new BitmapImage(new Uri(url + separator + "param=70y70"));
+        return new Uri(url + separator + "param=70y70");
     }
 
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        throw new NotImplementedException();
-    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

@@ -1,11 +1,7 @@
-﻿using Windows.UI.Xaml.Controls.Primitives;
+﻿using Avalonia.Controls;
 
 namespace HyPlayer.UI.Controls.CardButton;
 
-public sealed partial class CardButton : ButtonBase
+public sealed class CardButton : Button
 {
-    public CardButton()
-    {
-        DefaultStyleKey = typeof(CardButton);
-    }
 }

@@ -1,0 +1,75 @@
+<fa:FAContentDialog
+    x:Class="HyPlayer.UI.Dialogs.ThirdPartyLyricSourcesDialog"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:dialogs="using:HyPlayer.UI.Dialogs"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    x:Name="DialogRoot"
+    x:DataType="dialogs:ThirdPartyLyricSourcesDialog"
+    Title="第三方歌词来源"
+    CloseButtonText="关闭"
+    DefaultButton="Close">
+    <fa:FAContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
+    </fa:FAContentDialog.Resources>
+    <ScrollViewer
+        Width="600"
+        MaxHeight="560"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,12,0" Spacing="8">
+            <TextBlock FontWeight="SemiBold" Text="AMLL TTML Database" />
+            <fa:FASettingsExpander Header="使用 AMLL TTML Database">
+                <fa:FASettingsExpander.Footer>
+                    <ToggleSwitch IsChecked="{Binding #DialogRoot.Lyric.EnableAmllTtmlDb, Mode=TwoWay}" />
+                </fa:FASettingsExpander.Footer>
+            </fa:FASettingsExpander>
+            <fa:FASettingsExpander
+                Description="[NCM_ID] 为网易云音乐 ID 占位符，默认使用国内源，请求不到时自动尝试备用源"
+                Header="镜像地址"
+                IsVisible="{Binding #DialogRoot.Lyric.EnableAmllTtmlDb, Mode=OneWay}">
+                <fa:FASettingsExpander.Footer>
+                    <TextBox
+                        MinWidth="260"
+                        Text="{Binding #DialogRoot.Lyric.AmllTtmlMirrorUrl, Mode=TwoWay}" />
+                </fa:FASettingsExpander.Footer>
+            </fa:FASettingsExpander>
+
+            <TextBlock Margin="0,8,0,0" FontWeight="SemiBold" Text="酷狗音乐" />
+            <fa:FASettingsExpander Description="仅在 AMLL 没有结果时使用，包含翻译和罗马音" Header="使用酷狗音乐歌词">
+                <fa:FASettingsExpander.Footer>
+                    <ToggleSwitch IsChecked="{Binding #DialogRoot.Lyric.EnableKugou, Mode=TwoWay}" />
+                </fa:FASettingsExpander.Footer>
+            </fa:FASettingsExpander>
+
+            <TextBlock Margin="0,8,0,0" FontWeight="SemiBold" Text="LRCLIB" />
+            <fa:FASettingsExpander Description="仅在 AMLL 和酷狗音乐都没有结果时使用" Header="使用 LRCLIB">
+                <fa:FASettingsExpander.Footer>
+                    <ToggleSwitch IsChecked="{Binding #DialogRoot.Lyric.EnableLrclib, Mode=TwoWay}" />
+                </fa:FASettingsExpander.Footer>
+            </fa:FASettingsExpander>
+            <fa:FASettingsExpander
+                Description="可填写自建的 LRCLIB 服务地址"
+                Header="服务地址"
+                IsVisible="{Binding #DialogRoot.Lyric.EnableLrclib, Mode=OneWay}">
+                <fa:FASettingsExpander.Footer>
+                    <TextBox
+                        MinWidth="260"
+                        Text="{Binding #DialogRoot.Lyric.LrclibUrl, Mode=TwoWay}" />
+                </fa:FASettingsExpander.Footer>
+            </fa:FASettingsExpander>
+
+            <TextBlock Margin="0,8,0,0" FontWeight="SemiBold" Text="适用范围" />
+            <fa:FASettingsExpander Header="在以下情况可用">
+                <fa:FASettingsExpander.Footer>
+                    <StackPanel Spacing="2">
+                        <CheckBox Content="播放普通歌曲时" IsChecked="{Binding #DialogRoot.Lyric.ThirdPartyLyricsForSongs, Mode=TwoWay}" />
+                        <CheckBox Content="播放音乐网盘歌曲时" IsChecked="{Binding #DialogRoot.Lyric.ThirdPartyLyricsForCloud, Mode=TwoWay}" />
+                        <CheckBox Content="播放本地歌曲时" IsChecked="{Binding #DialogRoot.Lyric.ThirdPartyLyricsForLocal, Mode=TwoWay}" />
+                        <CheckBox Content="播放播客时" IsChecked="{Binding #DialogRoot.Lyric.ThirdPartyLyricsForPrograms, Mode=TwoWay}" />
+                    </StackPanel>
+                </fa:FASettingsExpander.Footer>
+            </fa:FASettingsExpander>
+        </StackPanel>
+    </ScrollViewer>
+</fa:FAContentDialog>

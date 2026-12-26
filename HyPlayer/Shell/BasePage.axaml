@@ -1,0 +1,110 @@
+<UserControl
+    x:Class="HyPlayer.Shell.BasePage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:local="using:HyPlayer.Shell"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:search="using:HyPlayer.Shell.Search"
+    xmlns:shellAccount="using:HyPlayer.Shell.Account"
+    x:DataType="local:BasePage"
+    x:CompileBindings="True"
+    mc:Ignorable="d">
+    <Grid>
+        <Image
+            x:Name="CustomBackgroundImage"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            IsHitTestVisible="False"
+            IsVisible="False" />
+
+        <Grid x:Name="MainGrid" RowDefinitions="48,*">
+            <fa:FATeachingTip
+                x:Name="TheTeachingTip"
+                Title="一个弹窗, 两个弹窗, 三个弹窗, 四个弹窗...zzzzzz"
+                ActionButtonClick="TheTeachingTip_OnActionButtonClick"
+                CloseButtonClick="TheTeachingTip_OnCloseButtonClick"
+                IsLightDismissEnabled="False"
+                PreferredPlacement="TopRight" />
+
+            <Grid
+                x:Name="AppTitleBar"
+                x:FieldModifier="public"
+                Grid.Row="0"
+                Height="48"
+                Margin="0,0,138,0"
+                VerticalAlignment="Top"
+                Background="Transparent"
+                ColumnDefinitions="Auto,*,Auto"
+                WindowDecorationProperties.ElementRole="TitleBar">
+                <StackPanel
+                    Grid.Column="0"
+                    Margin="8,0,8,0"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="4">
+                    <Button
+                        x:Name="PaneButton"
+                        Click="AppTitleBar_PaneButtonClick"
+                        Theme="{StaticResource TitleBarPaneButtonStyle}"
+                        WindowDecorationProperties.ElementRole="User" />
+                    <Button
+                        x:Name="BackButton"
+                        Click="AppTitleBar_BackButtonClick"
+                        IsVisible="{Binding #BaseFrame.CanGoBack}"
+                        Theme="{StaticResource TitleBarBackButtonStyle}"
+                        WindowDecorationProperties.ElementRole="User" />
+                    <Image
+                        Width="20"
+                        Height="20"
+                        Margin="6,0,4,0"
+                        VerticalAlignment="Center"
+                        IsHitTestVisible="False"
+                        Source="avares://HyPlayer/Assets/icon.png" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        IsHitTestVisible="False"
+                        Text="HyPlayer" />
+                </StackPanel>
+
+                <search:ShellSearchBox
+                    x:Name="SearchBox"
+                    Grid.Column="1"
+                    Margin="12,0"
+                    VerticalAlignment="Center"
+                    WindowDecorationProperties.ElementRole="User" />
+
+                <shellAccount:ShellAccountMenu
+                    x:Name="AccountMenu"
+                    Grid.Column="2"
+                    Margin="4,0,8,0"
+                    VerticalAlignment="Center"
+                    WindowDecorationProperties.ElementRole="User" />
+            </Grid>
+
+            <fa:FANavigationView
+                x:Name="NavMain"
+                x:FieldModifier="public"
+                Grid.Row="1"
+                FlowDirection="LeftToRight"
+                IsBackButtonVisible="False"
+                IsBackEnabled="True"
+                IsSettingsVisible="False"
+                IsTabStop="False"
+                PaneDisplayMode="Left"
+                Theme="{StaticResource LeftNavViewDefaultStyle}">
+                <fa:FANavigationView.PaneFooter>
+                    <Grid Height="120" IsVisible="{Binding SurfaceStore.IsPlayBarSpaceReserved}" />
+                </fa:FANavigationView.PaneFooter>
+                <Grid>
+                    <fa:FAFrame
+                        x:Name="BaseFrame"
+                        Navigated="BaseFrame_Navigated" />
+                </Grid>
+            </fa:FANavigationView>
+        </Grid>
+    </Grid>
+</UserControl>

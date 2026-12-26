@@ -1,20 +1,15 @@
 using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Data;
+using System.Globalization;
+using Avalonia.Data.Converters;
 using HyPlayer.Domain;
 
 namespace HyPlayer.UI.Converters;
 
-public partial class ShaderConverter : IValueConverter
+public sealed class ShaderConverter : IValueConverter
 {
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is BackgroundType.Isolation) return Visibility.Visible;
-        return Visibility.Collapsed;
-    }
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is BackgroundType.Isolation;
 
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        throw new NotImplementedException();
-    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

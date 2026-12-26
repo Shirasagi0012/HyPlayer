@@ -803,8 +803,7 @@ public sealed partial class ContainerItemsView : UserControl
 
     private void FlyoutItemRichMedia_Click(object sender, RoutedEventArgs e)
     {
-        if (_contextRow is { } row && !string.IsNullOrWhiteSpace(row.RichMediaId))
-            _navigation.Navigate(typeof(MVPage), row.RichMediaId);
+        // Built-in MV playback removed per migration scope.
     }
 
     private async void FlyoutItemAddToSongList_Click(object sender, RoutedEventArgs e)

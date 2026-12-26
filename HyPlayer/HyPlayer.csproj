@@ -1,131 +1,140 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
-        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
-        <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+        <TargetFramework>net10.0</TargetFramework>
         <Nullable>annotations</Nullable>
-        <UseUwp>true</UseUwp>
-        <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
         <DefaultLanguage>zh-CN</DefaultLanguage>
         <LangVersion>preview</LangVersion>
-        <EnableMsixTooling>true</EnableMsixTooling>
-        <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <PublishAot>true</PublishAot>
         <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
-        <PublishProfile>win-$(Platform).pubxml</PublishProfile>
-        <Platforms>ARM64;x64</Platforms>
-        <Configurations>Debug;Release</Configurations>
-        <WindowsSdkPackageVersion>10.0.26100.87</WindowsSdkPackageVersion>
+        <NoWarn>IL2026;IL3050</NoWarn>
+        <Platforms>x64;arm64</Platforms>
+        <RuntimeIdentifiers>linux-x64;linux-arm64;linux-arm;linux-x86</RuntimeIdentifiers>
     </PropertyGroup>
+
+    <!-- RuntimeIdentifier is set by publish commands. For an unqualified
+         build/run, use the SDK host RID so Linux dotnet run also gets Linux
+         resources without requiring -r linux-x64. -->
+    <PropertyGroup>
+        <HyPlayerRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</HyPlayerRuntimeIdentifier>
+        <HyPlayerRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</HyPlayerRuntimeIdentifier>
+        <IsLinuxBuild Condition="$([System.String]::Copy('$(HyPlayerRuntimeIdentifier)').StartsWith('linux'))">true</IsLinuxBuild>
+        <IsLinuxTarget Condition="'$(TargetFramework)' == 'net10.0' and '$(IsLinuxBuild)' == 'true'">true</IsLinuxTarget>
+        <DefineConstants Condition="'$(IsLinuxTarget)' == 'true'">$(DefineConstants);HYPLAYER_LINUX</DefineConstants>
+
+        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-arm64' or '$(HyPlayerRuntimeIdentifier)' == 'linux-musl-arm64'">aarch64</BassNativeArchitecture>
+        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-arm' or '$(HyPlayerRuntimeIdentifier)' == 'linux-musl-arm'">armhf</BassNativeArchitecture>
+        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-x86'">x86</BassNativeArchitecture>
+        <BassNativeArchitecture Condition="'$(BassNativeArchitecture)' == ''">x86_64</BassNativeArchitecture>
+    </PropertyGroup>
+
     <ItemGroup>
-        <Content Include="Shaders\LikeApple\*.bin">
+        <AvaloniaResource Include="Assets\**" Exclude="Assets\PattleCNN.onnx" />
+    </ItemGroup>
+
+    <!-- Linux-only Avalonia backend and native BASS runtime. -->
+    <ItemGroup Condition="'$(IsLinuxTarget)' == 'true'">
+        <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />
+        <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
+        <PackageReference Include="Tmds.DBus.Generator" Version="0.95.2" PrivateAssets="all" />
+
+        <None Include="..\..\basslib\basslib\libs\$(BassNativeArchitecture)\libbass.so" Link="libbass.so">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </Content>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bassflac\libs\$(BassNativeArchitecture)\libbassflac.so" Link="libbassflac.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bass_aac\libs\$(BassNativeArchitecture)\libbass_aac.so" Link="libbass_aac.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bassape\libs\$(BassNativeArchitecture)\libbassape.so" Link="libbassape.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bass_fx\libs\$(BassNativeArchitecture)\libbass_fx.so" Link="libbass_fx.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
+        <None Include="..\..\basslib\bassmix\libs\$(BassNativeArchitecture)\libbassmix.so" Link="libbassmix.so">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
     </ItemGroup>
+
     <ItemGroup>
-        <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
-        <PackageReference Include="ALRC.Abstraction">
-            <Version>1.3.0</Version>
-        </PackageReference>
-        <PackageReference Include="ALRC.Converters">
-            <Version>1.3.2</Version>
-        </PackageReference>
-        <PackageReference Include="AsyncAwaitBestPractices">
-            <Version>10.0.0</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Labs.Uwp.Controls.TitleBar" Version="0.1.251217-build.2433" />
-        <PackageReference Include="CommunityToolkit.Mvvm">
-            <Version>8.4.2</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Uwp.Animations">
-            <Version>8.2.251219</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Uwp.Behaviors">
-            <Version>8.2.251219</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Uwp.Controls.ColorPicker">
-            <Version>8.2.251219</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Uwp.Controls.Primitives">
-            <Version>8.2.251219</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Uwp.Controls.SettingsControls">
-            <Version>8.2.251219</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Uwp.Converters">
-            <Version>8.2.251219</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Uwp.Extensions">
-            <Version>8.2.251219</Version>
-        </PackageReference>
-        <PackageReference Include="CommunityToolkit.Uwp.Helpers" Version="8.2.251219" />
-        <PackageReference Include="CommunityToolkit.Uwp.Media">
-            <Version>8.2.251219</Version>
-        </PackageReference>
-        <PackageReference Include="ComputeSharp.D2D1.Uwp" Version="3.2.0" />
-        <PackageReference Include="F23.StringSimilarity">
-            <Version>7.0.1</Version>
-        </PackageReference>
-        <PackageReference Include="LiteFM" Version="1.0.3" />
-        <PackageReference Include="Microsoft.UI.Xaml">
-            <Version>2.8.7</Version>
-        </PackageReference>
-        <PackageReference Include="Microsoft.Xaml.Behaviors.Uwp.Managed">
-            <Version>3.0.1</Version>
-        </PackageReference>
-        <PackageReference Include="QRCoder">
-            <Version>1.8.0</Version>
-        </PackageReference>
-        <PackageReference Include="TagLibSharp">
-            <Version>2.3.0</Version>
-        </PackageReference>
-        <PackageReference Include="Vanara.Core" Version="5.0.7" />
-        <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
-        <PackageReference Include="Vortice.DirectX" Version="3.8.3" />
-        <PackageReference Include="Polly">
-            <Version>8.7.0</Version>
-        </PackageReference>
-        <PackageReference Include="Depository">
-            <Version>4.0.1</Version>
-        </PackageReference>
-        <PackageReference Include="Depository.Extensions.DependencyInjection">
-            <Version>4.0.1</Version>
-        </PackageReference>
-        <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML">
-            <Version>1.22.0</Version>
-        </PackageReference>
+        <PackageReference Include="ALRC.Abstraction" Version="1.3.0" />
+        <PackageReference Include="ALRC.Converters" Version="1.3.2" />
+        <PackageReference Include="AsyncAwaitBestPractices" Version="10.0.0" />
+        <PackageReference Include="Avalonia" Version="12.2.2" />
+        <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+        <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
+        <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+        <PackageReference Include="Depository" Version="4.0.1" />
+        <PackageReference Include="Depository.Extensions.DependencyInjection" Version="4.0.1" />
+        <PackageReference Include="F23.StringSimilarity" Version="7.0.1" />
+        <PackageReference Include="FluentAvaloniaUI" Version="3.1.0" />
+        <PackageReference Include="Polly" Version="8.9.1" />
+        <!-- Kept strictly for ListenTogether room-invite QR rendering (QR login itself is removed). -->
+        <PackageReference Include="QRCoder" Version="1.8.0" />
+        <PackageReference Include="TagLibSharp" Version="2.3.0" />
     </ItemGroup>
+
     <ItemGroup>
-        <ProjectReference Include="..\HyPlayer.Frieren\HyPlayer.Frieren.csproj" />
+        <ProjectReference Include="..\HyPlayer.Playback.Abstractions\HyPlayer.Playback.Abstractions.csproj" />
+        <ProjectReference Include="..\HyPlayer.Playback.Bass\HyPlayer.Playback.Bass.csproj" />
         <ProjectReference Include="..\HyPlayer.PlayCore\HyPlayer.PlayCore.Abstraction\HyPlayer.PlayCore.Abstraction.csproj" />
         <ProjectReference Include="..\HyPlayer.PlayCore\HyPlayer.PlayCore\HyPlayer.PlayCore.csproj" />
-        <ProjectReference Include="..\HyPlayer.NeteaseProvider\HyPlayer.NeteaseProvider\HyPlayer.NeteaseProvider.csproj" />
         <ProjectReference Include="..\HyPlayer.NeteaseProvider\HyPlayer.NeteaseApi\HyPlayer.NeteaseApi.csproj" />
-        <ProjectReference Include="..\HyPlayer.UWP.Chopin\HyPlayer.UWP.Chopin.csproj" />
+        <ProjectReference Include="..\HyPlayer.NeteaseProvider\HyPlayer.NeteaseProvider\HyPlayer.NeteaseProvider.csproj" />
+        <ProjectReference Include="..\HyPlayer.Frieren\HyPlayer.Frieren.csproj" />
         <ProjectReference Include="..\Impressionist\Impressionist.csproj" />
         <ProjectReference Include="..\Kawazu\Kawazu\Kawazu.csproj" />
-        <ProjectReference Include="..\Microsoft.Gaming.XboxGameBar.Projection\Microsoft.Gaming.XboxGameBar.Projection.csproj" />
         <ProjectReference Include="..\ObservableCollections\src\ObservableCollections\ObservableCollections.csproj" />
     </ItemGroup>
+
+    <!-- ====================================================================== -->
+    <!-- M4 DEFERRED EXCLUSIONS (advanced audio, Win2D/Shader visuals, etc.)    -->
+    <!-- Restore selectively after M3 core cross-platform app is stable.        -->
+    <!-- ====================================================================== -->
     <ItemGroup>
-      <Content Update="Assets\PattleCNN.onnx">
-        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      </Content>
+        <Compile Remove="LyricRenderer\**\*.cs" />
+        <Compile Remove="UI\Effects\**\*.cs" />
+        <Compile Remove="Features\Playback\Analysis\**\*.cs" />
+        <Compile Remove="Features\Playback\AutoMix\**\*.cs" />
+        <Compile Remove="Features\Playback\Models\**\*.cs" />
+        <Compile Remove="Features\Playback\DynamicCover\**\*.cs" />
+        <Compile Remove="Features\Playback\Transitions\AutoMixTransition.cs" />
+        <Compile Remove="Features\Playback\Transitions\CrossFadeTransition.cs" />
+        <Compile Remove="Features\Playback\Transitions\FadeTransition.cs" />
+        <Compile Remove="Features\Playback\Transitions\GaplessTransition.cs" />
+        <Compile Remove="Features\Playback\Services\ToastLyricService.cs" />
+        <Compile Remove="Features\Playback\Services\ToastLyricContent.cs" />
+        <Compile Remove="Shell\ExpandedPlayer\ExpandedCanvas\**\*.cs" />
+        <Compile Remove="Shell\ExpandedPlayer\ExpandedPlayerDynamicCover.cs" />
+        <Compile Remove="Shell\CompactPlayerPage.xaml.cs" />
     </ItemGroup>
-    <PropertyGroup>
-        <Microsoft_AI_DirectML_SkipDebugLayerCopy>true</Microsoft_AI_DirectML_SkipDebugLayerCopy>
-        <Microsoft_AI_DirectML_SkipLibraryCopy>true</Microsoft_AI_DirectML_SkipLibraryCopy>
-    </PropertyGroup>
-    <Target Name="PublishDirectML" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(Platform)' == 'x64' Or '$(Platform)' == 'arm64'">
-        <PropertyGroup>
-            <HyPlayerDirectMLDir Condition="'$(Platform)' == 'x64'">$(Microsoft_AI_DirectML_Bin_Dir_Windows_x64)</HyPlayerDirectMLDir>
-            <HyPlayerDirectMLDir Condition="'$(Platform)' == 'arm64'">$(Microsoft_AI_DirectML_Bin_Dir_Windows_Arm64)</HyPlayerDirectMLDir>
-        </PropertyGroup>
-        <ItemGroup Condition="'$(HyPlayerDirectMLDir)' != '' And Exists('$(HyPlayerDirectMLDir)\DirectML.dll')">
-            <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'DirectML.dll'" />
-            <ResolvedFileToPublish Include="$(HyPlayerDirectMLDir)\DirectML.dll" RelativePath="DirectML.dll" TargetPath="DirectML.dll" CopyToPublishDirectory="PreserveNewest" />
-        </ItemGroup>
-    </Target>
-    <Import Project="..\ObservableCollections\src\ObservableCollections.SourceGenerator\build\ObservableCollections.SourceGenerator.targets" />
+    <!-- End M4 deferred exclusions. -->
+
+    <!-- ====================================================================== -->
+    <!-- TEMPORARY M1/M2/M3 MIGRATION EXCLUSIONS (must strictly shrink)         -->
+    <!-- Remaining UWP XAML / WinRT files awaiting M1 (platform & Bass),        -->
+    <!-- M2 (shell & shared UI), and M3 (feature pages).                        -->
+    <!-- ====================================================================== -->
+    <ItemGroup>
+        <Compile Remove="App.xaml.cs" />
+        <Compile Remove="MainPage.xaml.cs" />
+        <Compile Remove="Composition\**\*.cs" />
+        <Compile Remove="Application\**\*.cs" />
+        <Compile Remove="Domain\**\*.cs" />
+        <Compile Remove="Platform\**\*.cs" />
+        <Compile Remove="Features\**\*.cs" />
+        <Compile Remove="Shell\**\*.cs" />
+        <Compile Remove="UI\**\*.cs" />
+        <Compile Remove="Classes\JsonDefaultContext.cs" />
+    </ItemGroup>
+    <!-- End temporary M1/M2/M3 exclusions. -->
 </Project>

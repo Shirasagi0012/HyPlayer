@@ -76,7 +76,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
     private readonly IPlayer _player;
     private readonly PlaybackSettings _playbackSettings;
-    private readonly LastFMSettings _lastFmSettings;
     private readonly SmtcPlaybackCommandDispatcher _smtcCommandDispatcher;
     private readonly SmtcTimelineSynchronizer? _smtcTimelineSynchronizer;
     private readonly IGlobalTimerService _globalTimer;
@@ -94,7 +93,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     private TaskCompletionSource? _disposeCompletion;
     private readonly List<Task> _ownedJobs = [];
     private bool _initialized;
-    private long _lastScrobbledGeneration = -1;
     private OwnedCancellation? _deviceRefreshCts;
     private CancellationTokenSource? _lyricCts;
     private OwnedCancellation? _playbackCts;
@@ -121,7 +119,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         INotificationHub playCoreNotificationHub,
         PlaybackStateService state,
         PlaybackSettings playbackSettings,
-        LastFMSettings lastFmSettings,
         ILyricService lyricService,
         IUIThreadDispatcher uiThreadDispatcher,
         IPlaybackNotificationService playbackNotification,
@@ -144,7 +141,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
             playCoreNotificationHub ?? throw new ArgumentNullException(nameof(playCoreNotificationHub));
         _state = state ?? throw new ArgumentNullException(nameof(state));
         _playbackSettings = playbackSettings ?? throw new ArgumentNullException(nameof(playbackSettings));
-        _lastFmSettings = lastFmSettings ?? throw new ArgumentNullException(nameof(lastFmSettings));
         _lyricService = lyricService ?? throw new ArgumentNullException(nameof(lyricService));
         _uiThreadDispatcher = uiThreadDispatcher ?? throw new ArgumentNullException(nameof(uiThreadDispatcher));
         _playbackNotification = playbackNotification ?? throw new ArgumentNullException(nameof(playbackNotification));
@@ -495,29 +491,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         CaptureCurrentPlaybackIdentity();
         _state.IsPlaying = true;
 
-        if (_lastFmSettings.LastFMScrobble
-            && oldSong is not null
-            && _lastScrobbledGeneration != prepared.Generation)
-        {
-            _lastScrobbledGeneration = prepared.Generation;
-            _taskRunner.Forget(
-                ScrobbleSafeAsync(oldSong),
-                "scrobble cross-faded track");
-        }
-
         return promotion;
-    }
-
-    private async Task ScrobbleSafeAsync(SingleSongBase song)
-    {
-        try
-        {
-            await _playbackNotification.ScrobbleAsync(song).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Debug.WriteLine($"Last.fm scrobble failed: {ex}");
-        }
     }
 
     private static bool SameSong(SingleSongBase? left, SingleSongBase? right)
@@ -1460,15 +1434,6 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
                 || _state.NowPlayingProviderItem is null
                 || _playCore.ActivePlayModeId == "ltg")
                 return;
-
-            if (_lastFmSettings.LastFMScrobble
-                && _lastScrobbledGeneration != generation)
-            {
-                _lastScrobbledGeneration = generation;
-                _taskRunner.Forget(
-                    ScrobbleSafeAsync(_state.NowPlayingProviderItem),
-                    "scrobble naturally completed track");
-            }
 
             if (_restriction.HandlesTrackCompleted(_state.NowPlayingProviderItem)) return;
 

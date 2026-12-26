@@ -43,8 +43,6 @@ public sealed partial class BasePage : Page
 
     private readonly IAppNavigator _navigator = Ioc.Default.GetRequiredService<IAppNavigator>();
     private readonly AppearanceCustomizer _appearance = Ioc.Default.GetRequiredService<AppearanceCustomizer>();
-    private readonly IGamepadShortcutService _gamepad =
-        Ioc.Default.GetRequiredService<IGamepadShortcutService>();
     private readonly IKeyboardShortcutService _keyboardShortcuts =
         Ioc.Default.GetRequiredService<IKeyboardShortcutService>();
     private readonly IMemoryGovernor _memoryGovernor = Ioc.Default.GetRequiredService<IMemoryGovernor>();
@@ -68,7 +66,6 @@ public sealed partial class BasePage : Page
         ApplicationView.TerminateAppOnFinalViewClose = false;
         _navigator.AttachNavigationView(NavMain, BaseFrame, _navigationShell);
         _navigationShell.UpdateAccountStatus();
-        _gamepad.Attach(Window.Current.CoreWindow);
         _keyboardShortcuts.Attach(Window.Current.CoreWindow);
         Window.Current.CoreWindow.KeyDown += CoreWindow_KeyDown;
         Window.Current.CoreWindow.PointerPressed += CoreWindow_PointerPressed;

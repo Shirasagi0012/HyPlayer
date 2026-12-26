@@ -67,7 +67,6 @@ public sealed partial class TestPage : Page
         [typeof(LocalMusicPage)] = null,
         [typeof(Me)] = null,
         [typeof(MusicCloudPage)] = null,
-        [typeof(MVPage)] = "14417823",
         [typeof(PageFavorite)] = null,
         [typeof(RadioPage)] = "793914432",
         [typeof(Features.Search.Search)] = "初音未来",

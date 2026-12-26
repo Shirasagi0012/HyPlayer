@@ -18,14 +18,12 @@ using HyPlayer.Composition;
 using HyPlayer.Domain;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.History.Services;
-using HyPlayer.Features.LastFM.Services;
 using HyPlayer.Features.ListenTogether;
 using HyPlayer.Features.Lyrics.Effects;
 using HyPlayer.Features.Lyrics.Services;
 using HyPlayer.Features.Playback.DynamicCover;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Features.Settings.Services;
-using HyPlayer.Features.Widgets.Services;
 using HyPlayer.Platform.Runtime;
 using HyPlayer.Platform.Downloads;
 using HyPlayer.Platform.Playback.LocalProvider;
@@ -38,12 +36,9 @@ using HyPlayer.UI.Playback.PlayBar;
 using HyPlayer.UI.TeachingTips;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using Kawazu;
-using Microsoft.Gaming.XboxGameBar;
 using WinRT;
 using ControlsResourcesVersion = Microsoft.UI.Xaml.Controls.ControlsResourcesVersion;
 using UnhandledExceptionEventArgs = Windows.UI.Xaml.UnhandledExceptionEventArgs;
-using WidgetPage = HyPlayer.Features.Widgets.WidgetPage;
-using WidgetSettingsPage = HyPlayer.Features.Widgets.WidgetSettingsPage;
 using XamlControlsResources = Microsoft.UI.Xaml.Controls.XamlControlsResources;
 
 #endregion
@@ -79,11 +74,6 @@ public sealed partial class App : Windows.UI.Xaml.Application
         DownloadedTrackIndex.ScheduleScan(TimeSpan.FromSeconds(40));
         StorageMaintenance.ScheduleTrim(TimeSpan.FromSeconds(30));
         var uiSettings = AppDepository.Resolve<UISettings>();
-        if (uiSettings.XboxHidePointer)
-        {
-            RequiresPointerMode = ApplicationRequiresPointerMode.WhenRequested;
-            FocusVisualKind = FocusVisualKind.Reveal;
-        }
 
         if (uiSettings.IsOldThemeEnabled)
             foreach (var dictionary in Resources.MergedDictionaries)
@@ -167,47 +157,6 @@ public sealed partial class App : Windows.UI.Xaml.Application
 
     protected override void OnActivated(IActivatedEventArgs args)
     {
-        XboxGameBarWidgetActivatedEventArgs widgetArgs = null;
-        if (args.Kind == ActivationKind.Protocol)
-        {
-            var protocolArgs = args?.As<IProtocolActivatedEventArgs>();
-            var scheme = protocolArgs.Uri.Scheme;
-            if (scheme.Equals("ms-gamebarwidget")) widgetArgs = args.As<XboxGameBarWidgetActivatedEventArgs>();
-        }
-
-        if (widgetArgs != null)
-            if (widgetArgs.IsLaunchActivation)
-            {
-                var widgetFrame = new Frame();
-                _rootFrame = widgetFrame;
-                widgetFrame.NavigationFailed += OnNavigationFailed;
-                Window.Current.Content = widgetFrame;
-
-
-                // Create Game Bar widget object which bootstraps the connection with Game Bar
-                if (widgetArgs.AppExtensionId == "SettingWidget")
-                {
-                    var settingsWidget = new XboxGameBarWidget(
-                        widgetArgs,
-                        Window.Current.CoreWindow,
-                        widgetFrame);
-                    widgetFrame.Navigate(typeof(WidgetSettingsPage), settingsWidget);
-                }
-                else
-                {
-                    var gameBarWidget = new XboxGameBarWidget(
-                        widgetArgs,
-                        Window.Current.CoreWindow,
-                        widgetFrame);
-                    AppDepository.Resolve<IGameBarWidgetService>().Widget = gameBarWidget;
-                    widgetFrame.Navigate(typeof(WidgetPage), gameBarWidget);
-                }
-
-                OnLaunchedOrActivatedAsync(args);
-                Window.Current.Activate();
-            }
-
-        // You can perform whatever behavior you need based on the URI payload.
         base.OnActivated(args);
         if (args.Kind == ActivationKind.ToastNotification)
         {
@@ -232,16 +181,6 @@ public sealed partial class App : Windows.UI.Xaml.Application
             {
                 settings.ExpandAnimation = animation;
             }
-        }
-
-        if (args.Kind == ActivationKind.Protocol)
-        {
-            var launchUri = args?.As<IProtocolActivatedEventArgs>()?.Uri;
-            if (launchUri?.Host == "link.last.fm")
-                AppDepository.Resolve<IBackgroundTaskRunner>().Forget(
-                    AppDepository.Resolve<ILastFmService>()
-                        .CompleteBrowserLoginAsync(launchUri.Query.Replace("?token=", string.Empty)),
-                    "complete Last.FM browser login");
         }
     }
 
@@ -379,7 +318,6 @@ public sealed partial class App : Windows.UI.Xaml.Application
                 HyPlayer.Features.Playback.AutoMix.AutoMixLog.StopAsync(), ResourceSaver.StopAsync(),
                 AppDepository.Resolve<IDynamicCoverService>().ClearCacheAsync());
             await _maintenancePause;
-            AppDepository.Resolve<IGameBarWidgetService>().Widget?.Close();
         }
         catch (Exception ex)
         {

@@ -14,7 +14,6 @@ using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Account.Services;
 using HyPlayer.Features.Downloads.Services;
 using HyPlayer.Features.History.Services;
-using HyPlayer.Features.LastFM.Services;
 using HyPlayer.Features.Lyrics.Effects;
 using HyPlayer.Features.Lyrics.Services;
 using HyPlayer.Features.Lyrics.Services.ThirdParty;
@@ -28,7 +27,6 @@ using HyPlayer.Features.Playback.Services;
 using HyPlayer.Features.Playback.Transitions;
 using HyPlayer.Features.Radio.Services;
 using HyPlayer.Features.Settings.Services;
-using HyPlayer.Features.Widgets.Services;
 using HyPlayer.Platform.Network;
 using HyPlayer.Platform.Playback.AudioServices;
 using HyPlayer.Platform.Playback.LocalProvider;
@@ -37,7 +35,6 @@ using HyPlayer.Platform.Runtime;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.SystemServices;
-using HyPlayer.Platform.Tiles;
 using HyPlayer.Platform.Xaml;
 using HyPlayer.PlayCore;
 using HyPlayer.PlayCore.Abstraction;
@@ -58,8 +55,6 @@ using HyPlayer.UI.Playback.PlayBar;
 using HyPlayer.UI.TeachingTips;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
-using LiteFM;
-using LiteFM.Abstractions;
 using AlbumPageViewModel = HyPlayer.Features.Album.AlbumPageViewModel;
 using ArtistPageViewModel = HyPlayer.Features.Artist.ArtistPageViewModel;
 using FavoriteViewModel = HyPlayer.Features.Library.FavoriteViewModel;
@@ -77,7 +72,6 @@ internal static class HyPlayerComposition
         var uiSettings = new UISettings();
         var apiSettings = new ApiSettings();
         var lyricSettings = new LyricSettings();
-        var lastFmSettings = new LastFMSettings();
         var downloadSettings = new DownloadSettings();
         var localLibrarySettings = new LocalLibrarySettings(downloadSettings);
         // The legacy settings page still exposes its bindings through XamlHelpers.Setting.
@@ -88,7 +82,6 @@ internal static class HyPlayerComposition
         depository.AddSingleton<UISettings>(uiSettings);
         depository.AddSingleton<ApiSettings>(apiSettings);
         depository.AddSingleton<LyricSettings>(lyricSettings);
-        depository.AddSingleton<LastFMSettings>(lastFmSettings);
         depository.AddSingleton<DownloadSettings>(downloadSettings);
         depository.AddSingleton<LocalLibrarySettings>(localLibrarySettings);
         depository.AddSingleton<Setting>(legacySettings);
@@ -120,7 +113,6 @@ internal static class HyPlayerComposition
         depository.AddSingleton<ProviderBase>(neteaseProvider);
         depository.AddSingleton<IContainerManagementProvidable>(neteaseProvider);
         depository.AddSingleton<IAuthenticationProvidable>(neteaseProvider);
-        depository.AddSingleton<IQrAuthenticationProvidable>(neteaseProvider);
         depository.AddSingleton<ISearchSuggestionProvidable>(neteaseProvider);
         depository.AddSingleton<ICommentProvidable>(neteaseProvider);
         depository.AddSingleton<IProvidableItemCommentProvidable>(neteaseProvider);
@@ -164,10 +156,6 @@ internal static class HyPlayerComposition
             DependencyLifetime.Singleton,
             implementationFactory: dep => dep.Resolve<MediaSourceService>());
 
-        depository.AddSingleton<LastFMClient>(
-            new LastFMClient(
-                new LastFMOptions { ApiKey = LastFMConstants.ApiKey, ApiSecret = LastFMConstants.Secret },
-                client));
         depository.AddSingleton<AudioGraphPlayer>();
         depository.Add(
             typeof(IPlayer),
@@ -344,15 +332,12 @@ internal static class HyPlayerComposition
         depository.AddSingleton<IDisplayKeepAwakeService, DisplayKeepAwakeService>();
         depository.AddSingleton<IKawazuStateService, KawazuStateService>();
         depository.AddSingleton<IDiagnosticsStateService, DiagnosticsStateService>();
-        depository.AddSingleton<IGameBarWidgetService, GameBarWidgetService>();
         depository.AddSingleton<IGlobalTimerService, GlobalTimerService>();
         depository.AddSingleton<IMemoryGovernor, MemoryGovernor>();
         depository.AddSingleton<ITeachingTipService, TeachingTipService>();
         depository.AddSingleton<IPlayBarAutoHideService, PlayBarAutoHideService>();
         depository.AddSingleton<IPlaylistCollectionChangeNotifier, PlaylistCollectionChangeNotifier>();
         depository.AddSingleton<IPodcastLibraryService, PodcastLibraryService>();
-        depository.AddSingleton<ILastFmService, LastFmService>();
-        depository.AddSingleton<ITileService, TileService>();
         depository.AddSingleton<ILyricRenderSettingsService, LyricRenderSettingsService>();
         depository.AddSingleton<ToastLyricService>();
     }
@@ -367,7 +352,6 @@ internal static class HyPlayerComposition
         depository.AddSingleton<PlaybackSurfaceStore>();
         depository.AddSingleton<PlaybackShellStateMachine>();
         depository.AddSingleton<IPlaybackSurfaceCoordinator, PlaybackSurfaceCoordinator>();
-        depository.AddSingleton<IGamepadShortcutService, GamepadShortcutService>();
         depository.AddSingleton<IKeyboardShortcutService, KeyboardShortcutService>();
         depository.AddTransient<ShellSearchViewModel>();
         depository.AddSingleton<ShellLoginService>();

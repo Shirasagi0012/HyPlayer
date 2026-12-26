@@ -33,7 +33,6 @@ public class AuthService : IAuthService
     private readonly SemaphoreSlim _likeSongGate = new(1, 1);
     private readonly INotificationService _notification;
     private readonly IPlaylistCollectionChangeNotifier _playlistCollectionChangeNotifier;
-    private readonly IQrAuthenticationProvidable _qrAuthenticationProvider;
 
     private readonly PlaybackStateService _state;
     private readonly IBackgroundTaskRunner _taskRunner;
@@ -44,7 +43,6 @@ public class AuthService : IAuthService
     public AuthService(
         PlaybackStateService state,
         IAuthenticationProvidable authenticationProvider,
-        IQrAuthenticationProvidable qrAuthenticationProvider,
         IProvableItemLikable likableProvider,
         IProviderAdditionalConfigurationProvidable additionalConfigurationProvider,
         IProviderKnownTypeIds knownTypeIds,
@@ -57,7 +55,6 @@ public class AuthService : IAuthService
     {
         _state = state;
         _authenticationProvider = authenticationProvider;
-        _qrAuthenticationProvider = qrAuthenticationProvider;
         _likableProvider = likableProvider;
         _additionalConfigurationProvider = additionalConfigurationProvider;
         _knownTypeIds = knownTypeIds;
@@ -160,34 +157,6 @@ public class AuthService : IAuthService
         catch (Exception ex)
         {
             return new AuthResult(false, ex.ToString());
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task<AuthQrKeyResult> CreateQrLoginKeyAsync()
-    {
-        try
-        {
-            var challenge = await _qrAuthenticationProvider.CreateQrLoginChallengeAsync();
-            return new AuthQrKeyResult(true, challenge.ChallengeId);
-        }
-        catch (Exception ex)
-        {
-            return new AuthQrKeyResult(false, ErrorMessage: ex.Message);
-        }
-    }
-
-    /// <inheritdoc />
-    public async Task<AuthQrCheckResult> CheckQrLoginAsync(string key)
-    {
-        try
-        {
-            var state = await _qrAuthenticationProvider.GetQrLoginStateAsync(key);
-            return new AuthQrCheckResult(MapQrStatusCode(state.Status), state.Message);
-        }
-        catch (Exception ex)
-        {
-            return new AuthQrCheckResult(0, ex.Message);
         }
     }
 
@@ -380,18 +349,6 @@ public class AuthService : IAuthService
             ? null
             : await _itemProvider.GetProvidableItemByIdAsync(
                 _knownTypeIds.UserTypeId + session.UserId, cancellationToken) as PersonBase;
-    }
-
-    private static int MapQrStatusCode(ProviderQrLoginStatus status)
-    {
-        return status switch
-        {
-            ProviderQrLoginStatus.Authorized => 803,
-            ProviderQrLoginStatus.Expired => 800,
-            ProviderQrLoginStatus.WaitingForScan => 801,
-            ProviderQrLoginStatus.WaitingForConfirmation => 802,
-            _ => 0
-        };
     }
 
     private sealed class ProviderSessionPerson(string typeId) : PersonBase, IHasDescription

@@ -39,7 +39,6 @@ public partial class UISettings
     public int expandedCoverShadowDepth { get => ExpandedCoverShadowDepth; set => ExpandedCoverShadowDepth = value; }
     public bool notClearMode { get => NotClearMode; set => NotClearMode = value; }
     public bool playBarMargin { get => PlayBarMargin; set => PlayBarMargin = value; }
-    public bool uiSound { get => UISound; set => UISound = value; }
     public bool displayShuffledList { get => DisplayShuffledList; set => DisplayShuffledList = value; }
     public bool displayMaintain { get => DisplayMaintain; set => DisplayMaintain = value; }
     public bool enableTouchGestureAction { get => EnableTouchGestureAction; set => EnableTouchGestureAction = value; }
@@ -94,9 +93,4 @@ public partial class LyricSettings
     public Color? pureLyricIdleColor { get => PureLyricIdleColor; set => PureLyricIdleColor = value; }
     public Color? pureLyricFocusingColor { get => PureLyricFocusingColor; set => PureLyricFocusingColor = value; }
     public Color? karaokLyricFocusingColor { get => KaraokeLyricFocusingColor; set => KaraokeLyricFocusingColor = value; }
-}
-
-public partial class LastFMSettings
-{
-    public bool useAiDj { get => UseAiDj; set => UseAiDj = value; }
 }

@@ -37,7 +37,6 @@ internal sealed class PersonalFM
 
     private readonly PlayCoreBase _playCore;
     private readonly PlaybackSettings _playbackSettings;
-    private readonly LastFMSettings _lastFmSettings;
     private readonly IProviderSpecialContainerTypeIds _specialContainerTypeIds;
     private readonly HashSet<string> _suppliedItemIds = new(StringComparer.Ordinal);
     private bool _isLoadingNextTrack;
@@ -52,7 +51,6 @@ internal sealed class PersonalFM
         _specialContainerTypeIds = Ioc.Default.GetRequiredService<IProviderSpecialContainerTypeIds>();
         _playbackState = Ioc.Default.GetRequiredService<PlaybackStateService>();
         _playbackSettings = Ioc.Default.GetRequiredService<PlaybackSettings>();
-        _lastFmSettings = Ioc.Default.GetRequiredService<LastFMSettings>();
     }
 
     private bool IsActiveSession => ReferenceEquals(_instance, this) && _playbackState.IsInFm;
@@ -172,7 +170,7 @@ internal sealed class PersonalFM
     private async Task AppendMoreTracksCoreAsync()
     {
         var currentSong = _playbackState.NowPlayingProviderItem;
-        var songs = _lastFmSettings.UseAiDj && currentSong is not null
+        var songs = _playbackSettings.UseAiDj && currentSong is not null
             ? await LoadAiDjAsync(currentSong).ConfigureAwait(false)
             : await LoadPersonalFmAsync().ConfigureAwait(false);
 

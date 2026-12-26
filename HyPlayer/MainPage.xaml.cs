@@ -84,11 +84,6 @@ public sealed partial class MainPage : Page
     {
         Ioc.Default.GetRequiredService<IProviderNetworkConfigurationProvidable>()
             .ConfigureClientNetwork(_apiSettings.RealIp, _apiSettings.UseHttp);
-        if (UISettings.UISound)
-        {
-            ElementSoundPlayer.State = ElementSoundPlayerState.Off;
-            ElementSoundPlayer.SpatialAudioMode = ElementSpatialAudioMode.Off;
-        }
 
         NavigationCacheMode = NavigationCacheMode.Required;
         InitializeComponent();

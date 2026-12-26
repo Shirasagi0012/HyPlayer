@@ -146,7 +146,7 @@ public sealed partial class AppNavigator : IAppNavigator
             AppRoute.LocalMusic => NavigatePage(typeof(LocalMusicPage)),
             AppRoute.Me me => NavigatePage(typeof(Me), me.UserId),
             AppRoute.MusicCloud => NavigatePage(typeof(MusicCloudPage)),
-            AppRoute.MV mv => NavigatePage(typeof(MVPage), mv.Id),
+            AppRoute.MV => Task.CompletedTask,
             AppRoute.Playlist playlist => NavigatePage(typeof(SongListDetail), playlist.Id),
             AppRoute.PodcastEpisodes podcastEpisodes => NavigatePage(typeof(PodcastEpisodesPage),
                 podcastEpisodes.Kind),
@@ -174,7 +174,6 @@ public sealed partial class AppNavigator : IAppNavigator
         if (pageType == typeof(Me)) return new AppRoute.Me();
         if (pageType == typeof(AlbumPage)) return new AppRoute.Album(parameter?.ToString() ?? "");
         if (pageType == typeof(ArtistPage)) return new AppRoute.Artist(parameter?.ToString() ?? "");
-        if (pageType == typeof(MVPage)) return new AppRoute.MV(parameter?.ToString() ?? "");
         if (pageType == typeof(RadioPage)) return new AppRoute.Radio(parameter?.ToString() ?? "");
         if (pageType == typeof(PodcastEpisodesPage))
             return new AppRoute.PodcastEpisodes(parameter?.ToString() ?? "");

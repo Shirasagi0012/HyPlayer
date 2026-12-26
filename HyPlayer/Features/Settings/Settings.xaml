@@ -882,59 +882,6 @@
                                         </controls3:SettingsCard>
                                     </controls3:SettingsExpander.Items>
                                 </controls3:SettingsExpander>
-                                <controls3:SettingsExpander
-                                    HorizontalAlignment="Stretch"
-                                    HorizontalContentAlignment="Stretch"
-                                    Header="Last.FM设定"
-                                    IsExpanded="True">
-                                    <controls3:SettingsExpander.Transitions>
-                                        <TransitionCollection>
-                                            <RepositionThemeTransition />
-                                        </TransitionCollection>
-                                    </controls3:SettingsExpander.Transitions>
-                                    <controls3:SettingsExpander.Items>
-                                        <controls3:SettingsCard Header="上传正在播放至Last.FM">
-                                            <ToggleSwitch
-                                                MinWidth="10"
-                                                HorizontalAlignment="Right"
-                                                IsOn="{x:Bind LastFM.UpdateLastFMNowPlaying, Mode=TwoWay}" />
-                                        </controls3:SettingsCard>
-                                        <controls3:SettingsCard Header="上传播放记录至Last.FM">
-                                            <ToggleSwitch
-                                                MinWidth="10"
-                                                HorizontalAlignment="Right"
-                                                IsOn="{x:Bind LastFM.LastFMScrobble, Mode=TwoWay}" />
-                                        </controls3:SettingsCard>
-                                        <controls3:SettingsCard>
-                                            <Grid>
-                                                <Grid.RowDefinitions>
-                                                    <RowDefinition Height="Auto" />
-                                                    <RowDefinition Height="Auto" />
-                                                </Grid.RowDefinitions>
-                                                <Grid Grid.Row="0" Visibility="{x:Bind LastFM.LastFMSession, Mode=OneWay, Converter={StaticResource SessionToVisibilityConverter}}">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="已登录账号：" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind LastFM.LastFMSession, Mode=OneWay, Converter={StaticResource SessionToStringConverter}}" />
-                                                </Grid>
-                                                <Grid Grid.Row="1">
-                                                    <Button
-                                                        x:Name="LogoffLastFMAccount"
-                                                        Click="LogoffLastFMAccount_Click"
-                                                        Content="登出LastFM账号"
-                                                        Visibility="{x:Bind LastFM.LastFMSession, Mode=OneWay, Converter={StaticResource SessionToVisibilityConverter}}" />
-                                                    <Button
-                                                        x:Name="LoginLastFMAccount"
-                                                        Click="LoginLastFMAccount_Click"
-                                                        Content="登录LastFM账号"
-                                                        Visibility="{x:Bind LastFM.LastFMSession, Mode=OneWay, Converter={StaticResource SessionToVisibilityReverseConverter}}" />
-                                                </Grid>
-                                            </Grid>
-                                        </controls3:SettingsCard>
-                                    </controls3:SettingsExpander.Items>
-                                </controls3:SettingsExpander>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -1319,25 +1266,6 @@
                                                 Minimum="1"
                                                 ToolTipService.ToolTip="{x:Bind AutoHidePlayBarTime.Value}"
                                                 Value="{x:Bind UI.AutoHidePlaybarTime, Mode=TwoWay}" />
-                                        </controls3:SettingsCard>
-                                        <controls3:SettingsCard Header="启用磁贴">
-                                            <ToggleSwitch
-                                                MinWidth="10"
-                                                HorizontalAlignment="Right"
-                                                IsOn="{x:Bind UI.EnableTile, Mode=TwoWay}" />
-                                        </controls3:SettingsCard>
-                                        <controls3:SettingsCard Header="启用磁贴背景" Visibility="{x:Bind UI.EnableTile, Mode=OneWay}">
-                                            <ToggleSwitch
-                                                MinWidth="10"
-                                                HorizontalAlignment="Right"
-                                                IsOn="{x:Bind UI.EnableTileBackground, Mode=TwoWay}" />
-                                        </controls3:SettingsCard>
-                                        <controls3:SettingsCard Header="删除磁贴缓存">
-                                            <Button
-                                                x:Name="BtnClearTileCache"
-                                                HorizontalAlignment="Right"
-                                                Click="BtnClearTileCache_Click"
-                                                Content="清理" />
                                         </controls3:SettingsCard>
                                     </controls3:SettingsExpander.Items>
                                 </controls3:SettingsExpander>
@@ -1869,9 +1797,6 @@
                                         Margin="0,0,-100,0"
                                         IsChecked="{x:Bind Api.SongUrlLazyGet, Mode=TwoWay}" />
                                 </controls3:SettingsCard>
-                                <controls3:SettingsCard Description="不要开启!" Header="Xbox上隐藏指针">
-                                    <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind UI.XboxHidePointer, Mode=TwoWay}" />
-                                </controls3:SettingsCard>
                                 <controls3:SettingsCard Header="开启高级音乐历史存储 (超过 100 首)">
                                     <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind LocalLibrary.AdvancedMusicHistoryStorage, Mode=TwoWay}" />
                                 </controls3:SettingsCard>
@@ -1885,7 +1810,7 @@
                                     <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind LocalLibrary.LocalProgressiveLoad, Mode=TwoWay}" />
                                 </controls3:SettingsCard>
                                 <controls3:SettingsCard Header="私人 FM 时使用 私人 DJ">
-                                    <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind LastFM.UseAiDj, Mode=TwoWay}" />
+                                    <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind Playback.UseAiDj, Mode=TwoWay}" />
                                 </controls3:SettingsCard>
                                 <controls3:SettingsCard Header="保持屏幕常亮">
                                     <CheckBox
@@ -1893,14 +1818,6 @@
                                         Checked="DisplayMaintain_OnChecked"
                                         IsChecked="{x:Bind UI.DisplayMaintain, Mode=TwoWay}"
                                         Unchecked="DisplayMaintain_OnUnchecked" />
-                                </controls3:SettingsCard>
-                                <controls3:SettingsCard Header="开启 UI 音效">
-                                    <CheckBox
-                                        x:Name="ControlSoundCheck"
-                                        Margin="0,0,-100,0"
-                                        Checked="ControlSoundChecked"
-                                        IsChecked="{x:Bind UI.UISound, Mode=TwoWay}"
-                                        Unchecked="ControlSoundUnChecked" />
                                 </controls3:SettingsCard>
                                 <controls3:SettingsCard Header="尝试绕过 CheckToken 接口 (可能被检测)">
                                     <CheckBox Margin="0,0,-100,0" IsChecked="{x:Bind Api.EnableCheckTokenApi, Mode=TwoWay}" />

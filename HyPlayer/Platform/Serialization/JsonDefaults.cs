@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using HyPlayer.Classes;
-using LiteFM;
 
 namespace HyPlayer.Platform.Serialization;
 
@@ -14,7 +13,7 @@ public static class JsonDefaults
     {
         Converters = { new NumberToStringConverter(), new JsonBooleanConverter(), new JsonObjectStringConverter() },
         WriteIndented = true,
-        TypeInfoResolver = JsonTypeInfoResolver.Combine(JsonDefaultContext.Default, LastFMJsonDefaultContext.Default)
+        TypeInfoResolver = JsonDefaultContext.Default
     };
 
     static JsonDefaults()

@@ -6,10 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Windows.Storage.Streams;
 using HyPlayer.Domain.Settings;
-using HyPlayer.Features.LastFM.Services;
 using HyPlayer.NeteaseProvider.Models;
-using HyPlayer.Platform.Runtime.Background;
-using HyPlayer.Platform.Tiles;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
@@ -20,20 +17,16 @@ using HyPlayer.UWP.Chopin.Abstractions.Models;
 namespace HyPlayer.Features.Playback.Services;
 
 /// <summary>
-///     播放通知服务 — 负责 SMTC 显示更新、磁贴刷新、封面下载和 Last.FM Scrobble。
+///     播放通知服务 — 负责系统媒体显示更新和封面下载。
 /// </summary>
 public sealed class PlaybackNotificationService : IPlaybackNotificationService
 {
     private const int CoverPixels = 1024;
     private readonly object _coverPublishGate = new();
     private readonly HttpClient _http;
-    private readonly ILastFmService _lastFm;
     private readonly IPlayer _player;
     private readonly UISettings _uiSettings;
-    private readonly LastFMSettings _lastFmSettings;
     private readonly PlaybackStateService _state;
-    private readonly IBackgroundTaskRunner _taskRunner;
-    private readonly ITileService _tileService;
     private int _coverRequestVersion;
     private int _trackChangeVersion;
     private CoverPreload? _preloadedCover;
@@ -41,21 +34,13 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
     public PlaybackNotificationService(
         PlaybackStateService state,
         UISettings uiSettings,
-        LastFMSettings lastFmSettings,
         HttpClient http,
-        IPlayer player,
-        IBackgroundTaskRunner taskRunner,
-        ITileService tileService,
-        ILastFmService lastFm)
+        IPlayer player)
     {
         _state = state;
         _uiSettings = uiSettings;
-        _lastFmSettings = lastFmSettings;
         _http = http;
         _player = player;
-        _taskRunner = taskRunner;
-        _tileService = tileService;
-        _lastFm = lastFm;
     }
 
     /// <inheritdoc />
@@ -80,10 +65,6 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
                 _state.CoverStreamReference = null;
             }
         }
-
-        await _tileService.UpdateTile(providerItem, _uiSettings.NoImage ? null : _state.CoverStream);
-        if (_lastFmSettings.UpdateLastFMNowPlaying)
-            _taskRunner.Forget(_lastFm.UpdateNowPlayingAsync(providerItem), "update Last.FM now playing");
     }
 
     /// <inheritdoc />
@@ -158,13 +139,6 @@ public sealed class PlaybackNotificationService : IPlaybackNotificationService
         {
             return null;
         }
-    }
-
-    /// <inheritdoc />
-    public async Task ScrobbleAsync(SingleSongBase providerItem)
-    {
-        if (providerItem == null) return;
-        await _lastFm.ScrobbleAsync(providerItem);
     }
 
     private void UpdateSmtcDisplayInfo(SingleSongBase providerItem)

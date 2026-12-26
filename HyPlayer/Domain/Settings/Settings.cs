@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.DependencyInjection;
-using LiteFM.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -31,11 +30,6 @@ namespace HyPlayer.Domain.Settings
         /// Lyric display and rendering settings.
         /// </summary>
         public LyricSettings Lyric { get; } = new LyricSettings();
-
-        /// <summary>
-        /// Last.FM integration settings.
-        /// </summary>
-        public LastFMSettings LastFM { get; } = new LastFMSettings();
 
         // ===================================================================
         // Pass-through delegates — preserves the original public API.
@@ -92,7 +86,6 @@ namespace HyPlayer.Domain.Settings
         public bool AutoHidePlaybar { get => UI.AutoHidePlaybar; set { UI.AutoHidePlaybar = value; OnPropertyChanged(); } }
         public int AutoHidePlaybarTime { get => UI.AutoHidePlaybarTime; set { UI.AutoHidePlaybarTime = value; OnPropertyChanged(); } }
         public bool playBarMargin { get => UI.playBarMargin; set { UI.playBarMargin = value; OnPropertyChanged(); } }
-        public bool uiSound { get => UI.uiSound; set { UI.uiSound = value; OnPropertyChanged(); } }
         public bool displayShuffledList { get => UI.displayShuffledList; set { UI.displayShuffledList = value; OnPropertyChanged(); } }
         public bool displayMaintain { get => UI.displayMaintain; set { UI.displayMaintain = value; OnPropertyChanged(); } }
         public bool enableTouchGestureAction { get => UI.enableTouchGestureAction; set { UI.enableTouchGestureAction = value; OnPropertyChanged(); } }
@@ -103,8 +96,6 @@ namespace HyPlayer.Domain.Settings
         public bool canaryChannelAvailability { get => UI.canaryChannelAvailability; set { UI.canaryChannelAvailability = value; OnPropertyChanged(); } }
         public bool localProgressiveLoad { get => UI.localProgressiveLoad; set { UI.localProgressiveLoad = value; OnPropertyChanged(); } }
         public UpdateSource UpdateSource { get => UI.UpdateSource; set { UI.UpdateSource = value; OnPropertyChanged(); } }
-        public bool EnableTile { get => UI.EnableTile; set { UI.EnableTile = value; OnPropertyChanged(); } }
-        public bool EnableTileBackground { get => UI.EnableTileBackground; set { UI.EnableTileBackground = value; OnPropertyChanged(); } }
 
         // --- ApiSettings delegates ---
 
@@ -161,12 +152,7 @@ namespace HyPlayer.Domain.Settings
         public double IsolationFPS { get => Lyric.IsolationFPS; set { Lyric.IsolationFPS = value; OnPropertyChanged(); } }
         public float IsolationScale { get => Lyric.IsolationScale; set { Lyric.IsolationScale = value; OnPropertyChanged(); } }
         public bool IsolationLightWave { get => Lyric.IsolationLightWave; set { Lyric.IsolationLightWave = value; OnPropertyChanged(); } }
-        // --- LastFMSettings delegates ---
-
-        public LastFMSession LastFMSession { get => LastFM.LastFMSession; set { LastFM.LastFMSession = value; OnPropertyChanged(); } }
-        public bool UpdateLastFMNowPlaying { get => LastFM.UpdateLastFMNowPlaying; set { LastFM.UpdateLastFMNowPlaying = value; OnPropertyChanged(); } }
-        public bool LastFMScrobble { get => LastFM.LastFMScrobble; set { LastFM.LastFMScrobble = value; OnPropertyChanged(); } }
-        public bool useAiDj { get => LastFM.useAiDj; set { LastFM.useAiDj = value; OnPropertyChanged(); } }
+        public bool useAiDj { get => Playback.UseAiDj; set { Playback.UseAiDj = value; OnPropertyChanged(); } }
 
         // ===================================================================
         // Properties that remain directly on Setting (not grouped)

@@ -39,12 +39,6 @@ public interface IAuthService
     /// <summary>使用手机号或邮箱登录。</summary>
     Task<AuthResult> LoginWithPasswordAsync(string account, string password);
 
-    /// <summary>创建二维码登录 Key。</summary>
-    Task<AuthQrKeyResult> CreateQrLoginKeyAsync();
-
-    /// <summary>检查二维码登录状态。</summary>
-    Task<AuthQrCheckResult> CheckQrLoginAsync(string key);
-
     /// <summary>注册当前设备信息。</summary>
     Task<AuthDeviceRegisterResult> RegisterCurrentDeviceAsync();
 

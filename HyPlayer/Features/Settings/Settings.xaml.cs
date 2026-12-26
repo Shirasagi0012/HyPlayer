@@ -41,7 +41,6 @@ using HyPlayer.Platform.Playback.MediaSources;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.Platform.SystemServices;
-using HyPlayer.Platform.Tiles;
 using HyPlayer.Platform.Xaml;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.Shell;
@@ -52,7 +51,6 @@ using HyPlayer.UI.Controls.Primitives;
 using HyPlayer.UI.Dialogs;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
 using Kawazu;
-using LiteFM;
 using Microsoft.Graphics.Canvas.Text;
 using WinRT;
 using ItemsRepeater = Microsoft.UI.Xaml.Controls.ItemsRepeater;
@@ -85,7 +83,6 @@ public sealed partial class Settings : Page
         Ioc.Default.GetRequiredService<IProviderNetworkConfigurationProvidable>();
 
     private readonly IBackgroundTaskRunner _taskRunner = Ioc.Default.GetRequiredService<IBackgroundTaskRunner>();
-    private readonly ITileService _tileService = Ioc.Default.GetRequiredService<ITileService>();
     private int _elapse = 10;
 
     private bool _isUpdatingControls;
@@ -97,7 +94,6 @@ public sealed partial class Settings : Page
     public UISettings UI { get; } = Ioc.Default.GetRequiredService<UISettings>();
     public ApiSettings Api { get; } = Ioc.Default.GetRequiredService<ApiSettings>();
     public LyricSettings Lyric { get; } = Ioc.Default.GetRequiredService<LyricSettings>();
-    public LastFMSettings LastFM { get; } = Ioc.Default.GetRequiredService<LastFMSettings>();
     public DownloadSettings Download { get; } = Ioc.Default.GetRequiredService<DownloadSettings>();
     public LocalLibrarySettings LocalLibrary { get; } = Ioc.Default.GetRequiredService<LocalLibrarySettings>();
 
@@ -478,23 +474,6 @@ public sealed partial class Settings : Page
         if (_elapse-- <= 0) _navigation.Navigate(typeof(TestPage));
     }
 
-
-    private void ControlSoundChecked(object sender, RoutedEventArgs e)
-    {
-        if (_isUpdatingControls) return;
-        UI.UISound = true;
-        ElementSoundPlayer.State = ElementSoundPlayerState.On;
-        ElementSoundPlayer.SpatialAudioMode = ElementSpatialAudioMode.On;
-    }
-
-    private void ControlSoundUnChecked(object sender, RoutedEventArgs e)
-    {
-        if (_isUpdatingControls) return;
-        UI.UISound = false;
-        ElementSoundPlayer.State = ElementSoundPlayerState.Off;
-        ElementSoundPlayer.SpatialAudioMode = ElementSpatialAudioMode.Off;
-    }
-
     private async void ClearHistory_Click(object sender, RoutedEventArgs e)
     {
         await _history.ClearHistoryAsync();
@@ -801,22 +780,6 @@ public sealed partial class Settings : Page
         await SimpleCacher.ClearAllCacheAsync();
         await StorageMaintenance.ClearAudioCacheAsync();
         _ = RefreshCacheUsageAsync();
-    }
-
-    private void LogoffLastFMAccount_Click(object sender, RoutedEventArgs e)
-    {
-        LastFM.LastFMSession = null;
-    }
-
-    private void LoginLastFMAccount_Click(object sender, RoutedEventArgs e)
-    {
-        _ = Launcher.LaunchUriAsync(new Uri(
-            $"https://www.last.fm/api/auth?api_key={Ioc.Default.GetRequiredService<LastFMClient>().Options.ApiKey}&cb=hyplayer://link.last.fm"));
-    }
-
-    private void BtnClearTileCache_Click(object sender, RoutedEventArgs e)
-    {
-        _tileService.ClearAllTiles();
     }
 
     private async void OpenLyricEffectSettings_Click(object sender, RoutedEventArgs e)

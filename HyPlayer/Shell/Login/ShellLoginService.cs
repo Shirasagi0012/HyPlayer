@@ -2,10 +2,8 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Networking.Connectivity;
-using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Imaging;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.Threading;
 using HyPlayer.Domain.Navigation;
@@ -14,8 +12,6 @@ using HyPlayer.Features.Account.Services;
 using HyPlayer.Features.Welcome;
 using HyPlayer.Shell.Navigation;
 using HyPlayer.Shell.Navigation.Services;
-using QRCoder;
-using InfoBarSeverity = Microsoft.UI.Xaml.Controls.InfoBarSeverity;
 
 namespace HyPlayer.Shell.Login;
 
@@ -62,8 +58,6 @@ public sealed class ShellLoginService
         _autoLogin.SlowDetected += OnAutoLoginSlow;
         _autoLogin.AttemptCompleted += OnAutoLoginAttemptCompleted;
     }
-
-    public event EventHandler<QrLoginStatusChangedEventArgs>? QrLoginStatusChanged;
 
     public async Task ShowLoginRequiredDialogAsync()
     {
@@ -224,113 +218,6 @@ public sealed class ShellLoginService
         if (result.IsSuccess) await FinishSuccessfulLoginAsync();
 
         return result;
-    }
-
-    public async Task StartQrLoginAsync(
-        Guid statusSessionId,
-        Func<string, Task> refreshQrImage,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var key = await _auth.CreateQrLoginKeyAsync();
-            if (!key.IsSuccess || key.Key is null)
-            {
-                SendQrLoginStatus(statusSessionId, "获取UniKey失败: " + key.ErrorMessage, InfoBarSeverity.Error);
-                return;
-            }
-
-            var activeKey = key.Key;
-            await refreshQrImage(activeKey);
-            cancellationToken.ThrowIfCancellationRequested();
-            while (!_auth.IsLoggedIn && !cancellationToken.IsCancellationRequested)
-            {
-                var res = await _auth.CheckQrLoginAsync(activeKey);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (res.Code == 800)
-                {
-                    key = await _auth.CreateQrLoginKeyAsync();
-                    if (!key.IsSuccess || key.Key is null)
-                    {
-                        SendQrLoginStatus(statusSessionId, "获取UniKey失败: " + key.ErrorMessage, InfoBarSeverity.Error);
-                        return;
-                    }
-
-                    activeKey = key.Key;
-                    await refreshQrImage(activeKey);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    SendQrLoginStatus(statusSessionId, "请扫描上方二维码登录");
-                }
-                else if (res.Code == 801)
-                {
-                    SendQrLoginStatus(statusSessionId, "请扫描上方二维码登录");
-                }
-                else if (res.Code == 803)
-                {
-                    SendQrLoginStatus(statusSessionId, "登录成功", InfoBarSeverity.Success);
-                    await CompleteExternalLoginAsync();
-                    break;
-                }
-                else if (res.Code == 802)
-                {
-                    SendQrLoginStatus(statusSessionId, "请在手机上授权登录");
-                }
-                else
-                {
-                    SendQrLoginStatus(statusSessionId,
-                        string.IsNullOrEmpty(res.ErrorMessage)
-                            ? "正在刷新扫码状态"
-                            : "检查二维码登录状态失败: " + res.ErrorMessage,
-                        string.IsNullOrEmpty(res.ErrorMessage)
-                            ? InfoBarSeverity.Informational
-                            : InfoBarSeverity.Error);
-                }
-
-                await Task.Delay(2000, cancellationToken);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            SendQrLoginStatus(statusSessionId, "扫码登录发生错误: " + ex.Message, InfoBarSeverity.Error);
-        }
-    }
-
-    private void SendQrLoginStatus(Guid sessionId, string title,
-        InfoBarSeverity severity = InfoBarSeverity.Informational)
-    {
-        QrLoginStatusChanged?.Invoke(this, new QrLoginStatusChangedEventArgs(sessionId, title, severity));
-    }
-
-    public static async Task<BitmapImage> GenerateQrImageAsync(string key)
-    {
-        var qrUri = new Uri("https://music.163.com/login?codekey=" + key);
-        var img = new BitmapImage();
-        var qrGenerator = new QRCodeGenerator();
-        var qrData = qrGenerator.CreateQrCode(qrUri.ToString(), QRCodeGenerator.ECCLevel.M);
-        var qrCode = new BitmapByteQRCode(qrData);
-        var qrImage = qrCode.GetGraphic(20);
-        using (var stream = new InMemoryRandomAccessStream())
-        {
-            using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
-            {
-                writer.WriteBytes(qrImage);
-                await writer.StoreAsync();
-            }
-
-            await img.SetSourceAsync(stream);
-        }
-
-        return img;
-    }
-
-    public void NavigateToThirdPartyLogin(string provider)
-    {
-        _currentLoginDialog?.Hide();
-        _navigation.Navigate(typeof(ThirdPartyLogin), provider);
     }
 
     private void ClearCurrentLoginDialog(ContentDialog dialog)

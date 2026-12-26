@@ -222,15 +222,6 @@ public partial class UISettings : SettingsBase
     }
 
     /// <summary>
-    ///     Whether UI sounds are enabled.
-    /// </summary>
-    public bool UISound
-    {
-        get => GetSettings(nameof(UISound), false);
-        set => SetSettings(nameof(UISound), value);
-    }
-
-    /// <summary>
     ///     Whether to display shuffled list.
     /// </summary>
     public bool DisplayShuffledList
@@ -369,18 +360,6 @@ public partial class UISettings : SettingsBase
         set => SetSettings(nameof(UpdateSource), (int)value);
     }
 
-    public bool EnableTile
-    {
-        get => GetSettings(nameof(EnableTile), false);
-        set => SetSettings(nameof(EnableTile), value);
-    }
-
-    public bool EnableTileBackground
-    {
-        get => GetSettings(nameof(EnableTileBackground), false);
-        set => SetSettings(nameof(EnableTileBackground), value);
-    }
-
     public ExpandedControlStyle ExpandedControlStyle
     {
         get => GetSettings(nameof(ExpandedControlStyle), ExpandedControlStyle.Apple);
@@ -409,12 +388,6 @@ public partial class UISettings : SettingsBase
     {
         get => GetSettings(nameof(PlaybarProgressiveBlur), true);
         set => SetSettings(nameof(PlaybarProgressiveBlur), value);
-    }
-
-    public bool XboxHidePointer
-    {
-        get => GetSettings(nameof(XboxHidePointer), false);
-        set => SetSettings(nameof(XboxHidePointer), value);
     }
 
     public bool IsOldThemeEnabled

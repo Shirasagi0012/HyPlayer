@@ -417,6 +417,12 @@ public partial class PlaybackSettings : SettingsBase
         set => SetSettings(nameof(PowerSavingBackup), value);
     }
 
+    public bool UseAiDj
+    {
+        get => GetSettings(nameof(UseAiDj), false);
+        set => SetSettings(nameof(UseAiDj), value);
+    }
+
     // TODO(settings-applier): PlaybackSettings still applies several playback side effects directly
     // (EnableAudioGain, AudioRenderDevice, EnableFFT/ShowSpectrum).
     // Keep the current behavior for compatibility; migrate these setters behind a dedicated

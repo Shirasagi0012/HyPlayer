@@ -107,7 +107,14 @@ public sealed class CanvasFontFace
     internal CanvasFontFace(SKTypeface typeface)
     {
         Typeface = typeface;
-        using var font = new SKFont(typeface, 100f) { Edging = SKFontEdging.SubpixelAntialias, Subpixel = true };
+        using var font = new SKFont(typeface, 100f)
+        {
+            Edging = SKFontEdging.Antialias,
+            Subpixel = true,
+            LinearMetrics = true,
+            BaselineSnap = false,
+            Hinting = SKFontHinting.None
+        };
         var m = font.Metrics;
         // DirectWrite Ascent & Descent are positive design-unit metrics.
         Ascent = Math.Max(1f, -m.Ascent);
@@ -189,9 +196,11 @@ public sealed class CanvasFontFace
     public SKFont CreateSkFont(float fontSize) =>
         new(Typeface, fontSize)
         {
-            Edging = SKFontEdging.SubpixelAntialias,
+            Edging = SKFontEdging.Antialias,
             Subpixel = true,
-            Hinting = SKFontHinting.Slight
+            LinearMetrics = true,
+            BaselineSnap = false,
+            Hinting = SKFontHinting.None
         };
 
     public Rect GetGlyphRunBounds(

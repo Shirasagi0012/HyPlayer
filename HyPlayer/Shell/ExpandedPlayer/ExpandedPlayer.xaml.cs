@@ -102,7 +102,7 @@ public sealed partial class ExpandedPlayer : UserControl
     private readonly LyricClock _lyricClock = new();
     private readonly LyricTrackGuard _lyricTrackGuard = new();
     private readonly CoverColorRefreshGate _coverColorGate = new(Stopwatch.Frequency * CoverRefreshPendingSeconds);
-    private readonly float[] _fftScratch = new float[FFTProcessor.SpectrumBinCount];
+    private readonly float[] _pcmScratch = new float[FFTProcessor.FftSize];
     private readonly DispatcherTimer _rotateTimer = new() { Interval = TimeSpan.FromMilliseconds(33) };
 
     private List<Color> _albumColors = [];
@@ -1572,8 +1572,8 @@ public sealed partial class ExpandedPlayer : UserControl
     {
         if (_isCleanedUp) return;
         SyncCanvasState();
-        if (_player.EnableFFTProcessing && _player.TryReadPrimaryFft(_fftScratch, out var sampleRate))
-            _fft.ProcessBassFftMagnitudes(_fftScratch, sampleRate);
+        if (_player.EnableFFTProcessing && _player.TryReadPrimaryPcm(_pcmScratch, out var sampleRate))
+            _fft.ProcessFFT(_pcmScratch, sampleRate);
         if (_canvasState.FramePacer.MarkUpdate(Stopwatch.GetTimestamp()))
             _expandedCanvasHost.Update(LuminousBackground, timing);
         TryPauseIdleLyricCanvas();

@@ -5,7 +5,7 @@ using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 
 namespace HyPlayer.Platform.Playback.AudioServices;
 
-public sealed class BassAudioTicket : AudioTicketBase, IAudioTicketVolumeState
+public sealed class NativeAudioTicket : AudioTicketBase, IAudioTicketVolumeState
 {
     private int _disposeState;
 

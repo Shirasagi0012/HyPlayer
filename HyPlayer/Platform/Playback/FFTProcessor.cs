@@ -83,37 +83,6 @@ public sealed class FFTProcessor
         return true;
     }
 
-    /// <summary>
-    /// Feeds pre-computed normalized FFT bin magnitudes (e.g. from BASS BASS_DATA_FFT1024).
-    /// BASS returns 512 Hanning-windowed magnitudes scaled to ~[0, 1] (equivalent to |X[k]| / (N/2)).
-    /// </summary>
-    public bool ProcessBassFftMagnitudes(ReadOnlySpan<float> bassBins, int sampleRate = 48000)
-    {
-        if (bassBins.Length < SpectrumBinCount) return false;
-
-        lock (_bufferLock)
-        {
-            _sampleRate = Math.Max(1, sampleRate);
-            for (var i = 0; i < SpectrumBinCount; i++)
-            {
-                var raw = bassBins[i];
-                if (!float.IsFinite(raw) || raw < 0f) raw = 0f;
-                // Convert BASS normalized magnitude (|X[k]| / (N/2)) to match Chopin's |X[k]| / N convention.
-                var normalized = raw * 0.5f;
-                _fftMagnitudes[i] = normalized;
-
-                var unscaledMag = normalized * FftSize;
-                var db = 20f * MathF.Log10(unscaledMag + 1e-9f) + 20f;
-                _linearMagnitudes[i] = float.IsFinite(db) ? MathF.Max(0f, db) : 0f;
-            }
-
-            ProcessBandsLogarithmically();
-            _version++;
-        }
-
-        return true;
-    }
-
     public void Reset()
     {
         lock (_bufferLock)

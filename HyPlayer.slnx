@@ -16,7 +16,7 @@
     <Platform Solution="*|x64" Project="x64" />
   </Project>
   <Project Path="HyPlayer.Playback.Abstractions/HyPlayer.Playback.Abstractions.csproj" />
-  <Project Path="HyPlayer.Playback.Bass/HyPlayer.Playback.Bass.csproj" />
+  <Project Path="HyPlayer.Playback.Audio/HyPlayer.Playback.Audio.csproj" />
   <Project Path="HyPlayer.PlayCore/HyPlayer.PlayCore.Abstraction/HyPlayer.PlayCore.Abstraction.csproj">
     <Platform Solution="*|arm64" Project="ARM64" />
     <Platform Solution="*|x64" Project="x64" />

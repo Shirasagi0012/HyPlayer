@@ -14,9 +14,9 @@ using static HyPlayer.PlayCore.Abstraction.Interfaces.AudioServices.IPlaybackSpe
 namespace HyPlayer.Platform.Playback.AudioServices;
 
 /// <summary>
-/// Cross-platform PlayCore AudioService backed by HyPlayer.Playback.Bass (IPlayer).
+/// Cross-platform PlayCore AudioService backed by HyPlayer.Playback.Audio (IPlayer).
 /// </summary>
-public sealed class BassAudioService :
+public sealed class NativeAudioService :
     AudioServiceBase,
     IPlayAudioTicketService,
     IPauseAudioTicketService,
@@ -31,25 +31,25 @@ public sealed class BassAudioService :
     private readonly SemaphoreSlim _initializeLock = new(1, 1);
     private readonly IPlayer _player;
     private readonly PlaybackSettings _setting;
-    private readonly List<BassAudioTicket> _tickets = [];
+    private readonly List<NativeAudioTicket> _tickets = [];
     private readonly object _ticketSyncRoot = new();
     private bool _audioGainEnabled;
     private double _lastPrimaryGain = 1d;
-    private BassAudioTicket? _lastPreparedTicket;
+    private NativeAudioTicket? _lastPreparedTicket;
     private long _pendingFadeInTicks;
 
-    public BassAudioService(IPlayer player, PlaybackSettings setting)
+    public NativeAudioService(IPlayer player, PlaybackSettings setting)
     {
         _player = player;
         _setting = setting;
         _audioGainEnabled = setting.EnableAudioGain;
     }
 
-    public override string Id => "hyplayer.bass";
+    public override string Id => "hyplayer.audio";
 
     public double PlaybackSpeed { get; set; } = 1d;
 
-    public override string Name => "HyPlayer BASS AudioService";
+    public override string Name => "HyPlayer Cross-Platform AudioService";
 
     public Task<List<AudioTicketBase>> GetAudioTicketListAsync(CancellationToken ctk = default)
     {
@@ -59,8 +59,8 @@ public sealed class BassAudioService :
     public Task SeekAudioTicketAsync(AudioTicketBase audioTicket, double position, CancellationToken ctk = default)
     {
         ctk.ThrowIfCancellationRequested();
-        if (audioTicket is BassAudioTicket bassTicket)
-            _player.SeekPlaybackSource(TimeSpan.FromMilliseconds(position), bassTicket.PlaybackSource);
+        if (audioTicket is NativeAudioTicket nativeTicket)
+            _player.SeekPlaybackSource(TimeSpan.FromMilliseconds(position), nativeTicket.PlaybackSource);
 
         return Task.CompletedTask;
     }
@@ -68,10 +68,10 @@ public sealed class BassAudioService :
     public Task ChangeVolumeAsync(AudioTicketBase ticket, double volume, CancellationToken ctk = default)
     {
         ctk.ThrowIfCancellationRequested();
-        if (ticket is BassAudioTicket bassTicket)
+        if (ticket is NativeAudioTicket nativeTicket)
         {
-            bassTicket.Volume = volume;
-            ApplyEffectiveVolume(bassTicket);
+            nativeTicket.Volume = volume;
+            ApplyEffectiveVolume(nativeTicket);
         }
 
         return Task.CompletedTask;
@@ -114,7 +114,7 @@ public sealed class BassAudioService :
     private double ResolveAudioGain(MusicResourceBase resource) =>
         AudioGainCalculator.Calculate(resource as IAudioGainMetadata, _audioGainEnabled, _lastPrimaryGain);
 
-    private void RefreshAudioGain(BassAudioTicket ticket)
+    private void RefreshAudioGain(NativeAudioTicket ticket)
     {
         var gain = ResolveAudioGain(ticket.MusicResource);
         if (gain == ticket.AudioGain) return;
@@ -122,13 +122,13 @@ public sealed class BassAudioService :
         ApplyEffectiveVolume(ticket);
     }
 
-    private void ApplyEffectiveVolume(BassAudioTicket ticket)
+    private void ApplyEffectiveVolume(NativeAudioTicket ticket)
     {
         var effective = Math.Clamp(ticket.Volume * ticket.AudioGain, 0d, 1d);
         _player.SetPlaybackSourceOutputVolume(effective, ticket.PlaybackSource);
     }
 
-    private void RememberPrimaryGain(BassAudioTicket ticket)
+    private void RememberPrimaryGain(NativeAudioTicket ticket)
     {
         lock (_ticketSyncRoot)
         {
@@ -140,10 +140,10 @@ public sealed class BassAudioService :
     public Task PauseAudioTicketAsync(AudioTicketBase ticket, CancellationToken ctk = default)
     {
         ctk.ThrowIfCancellationRequested();
-        if (ticket is BassAudioTicket bassTicket)
+        if (ticket is NativeAudioTicket nativeTicket)
         {
-            _player.PausePlaybackSource(bassTicket.PlaybackSource);
-            bassTicket.Status = AudioTicketStatus.Paused;
+            _player.PausePlaybackSource(nativeTicket.PlaybackSource);
+            nativeTicket.Status = AudioTicketStatus.Paused;
         }
 
         return Task.CompletedTask;
@@ -152,22 +152,22 @@ public sealed class BassAudioService :
     public Task PlayAudioTicketAsync(AudioTicketBase ticket, CancellationToken ctk = default)
     {
         ctk.ThrowIfCancellationRequested();
-        if (ticket is BassAudioTicket bassTicket)
+        if (ticket is NativeAudioTicket nativeTicket)
         {
             var fadeTicks = Interlocked.Exchange(ref _pendingFadeInTicks, 0);
             if (fadeTicks > 0)
             {
-                var targetEffective = Math.Clamp(bassTicket.Volume * bassTicket.AudioGain, 0d, 1d);
-                _player.SetPlaybackSourceOutputVolume(0d, bassTicket.PlaybackSource);
-                _player.PlayPlaybackSource(bassTicket.PlaybackSource);
-                _player.SlidePlaybackSourceVolume(targetEffective, TimeSpan.FromTicks(fadeTicks), bassTicket.PlaybackSource);
+                var targetEffective = Math.Clamp(nativeTicket.Volume * nativeTicket.AudioGain, 0d, 1d);
+                _player.SetPlaybackSourceOutputVolume(0d, nativeTicket.PlaybackSource);
+                _player.PlayPlaybackSource(nativeTicket.PlaybackSource);
+                _player.SlidePlaybackSourceVolume(targetEffective, TimeSpan.FromTicks(fadeTicks), nativeTicket.PlaybackSource);
             }
             else
             {
-                _player.PlayPlaybackSource(bassTicket.PlaybackSource);
+                _player.PlayPlaybackSource(nativeTicket.PlaybackSource);
             }
-            bassTicket.Status = AudioTicketStatus.Playing;
-            RememberPrimaryGain(bassTicket);
+            nativeTicket.Status = AudioTicketStatus.Playing;
+            RememberPrimaryGain(nativeTicket);
         }
 
         return Task.CompletedTask;
@@ -176,15 +176,15 @@ public sealed class BassAudioService :
     public Task ChangePlaybackSpeedAsync(AudioTicketBase ticket, double playbackSpeed, CancellationToken ctk = default)
     {
         ctk.ThrowIfCancellationRequested();
-        if (ticket is BassAudioTicket bassTicket)
-            ApplyPlaybackSpeed(bassTicket.PlaybackSource, playbackSpeed);
+        if (ticket is NativeAudioTicket nativeTicket)
+            ApplyPlaybackSpeed(nativeTicket.PlaybackSource, playbackSpeed);
 
         return Task.CompletedTask;
     }
 
     public void ApplyPlaybackSpeed(IPlaybackSource source, double playbackSpeed)
     {
-        _player.SetPlaybackSourceSpeed(playbackSpeed, source);
+        _player.SetPlaybackSourceSpeed(playbackSpeed, source, !_setting.SpeedChangesPitch);
     }
 
     public void ApplyPlaybackSpeedToAll(double playbackSpeed)
@@ -287,21 +287,21 @@ public sealed class BassAudioService :
     public Task SetPrimaryAudioTicketAsync(AudioTicketBase ticket, CancellationToken ctk = default)
     {
         ctk.ThrowIfCancellationRequested();
-        if (ticket is not BassAudioTicket bassTicket)
-            throw new ArgumentException("Ticket does not belong to BassAudioService.", nameof(ticket));
+        if (ticket is not NativeAudioTicket nativeTicket)
+            throw new ArgumentException("Ticket does not belong to NativeAudioService.", nameof(ticket));
 
-        _player.SetPrimaryPlaybackSource(bassTicket.PlaybackSource);
-        RememberPrimaryGain(bassTicket);
+        _player.SetPrimaryPlaybackSource(nativeTicket.PlaybackSource);
+        RememberPrimaryGain(nativeTicket);
         return Task.CompletedTask;
     }
 
     public Task StopTicketAsync(AudioTicketBase ticket, CancellationToken ctk = default)
     {
         ctk.ThrowIfCancellationRequested();
-        if (ticket is BassAudioTicket bassTicket)
+        if (ticket is NativeAudioTicket nativeTicket)
         {
-            _player.PausePlaybackSource(bassTicket.PlaybackSource);
-            bassTicket.Status = AudioTicketStatus.Stopped;
+            _player.PausePlaybackSource(nativeTicket.PlaybackSource);
+            nativeTicket.Status = AudioTicketStatus.Stopped;
         }
 
         return Task.CompletedTask;
@@ -313,7 +313,7 @@ public sealed class BassAudioService :
         return await CreateAudioTicketAsync(musicResource, true, ctk: ctk);
     }
 
-    public async Task<BassAudioTicket> CreateAudioTicketAsync(
+    public async Task<NativeAudioTicket> CreateAudioTicketAsync(
         MusicResourceBase musicResource,
         bool setAsPrimarySource,
         double? initialVolume = null,
@@ -335,7 +335,7 @@ public sealed class BassAudioService :
         }
     }
 
-    private async Task<BassAudioTicket> ConnectTicketAsync(
+    private async Task<NativeAudioTicket> ConnectTicketAsync(
         MusicResourceBase musicResource, bool setAsPrimarySource, double? initialVolume, CancellationToken ctk)
     {
         ctk.ThrowIfCancellationRequested();
@@ -377,9 +377,9 @@ public sealed class BassAudioService :
             }).ConfigureAwait(false);
 
             if (Math.Abs(PlaybackSpeed - 1d) > 0.001d)
-                _player.SetPlaybackSourceSpeed(PlaybackSpeed, source);
+                _player.SetPlaybackSourceSpeed(PlaybackSpeed, source, !_setting.SpeedChangesPitch);
 
-            var ticket = new BassAudioTicket
+            var ticket = new NativeAudioTicket
             {
                 Status = AudioTicketStatus.Paused,
                 AudioServiceId = Id,
@@ -418,7 +418,7 @@ public sealed class BassAudioService :
 
     public override Task DisposeAudioTicketAsync(AudioTicketBase audioTicket, CancellationToken ctk = default)
     {
-        if (audioTicket is not BassAudioTicket ticket || !ticket.TryBeginDispose())
+        if (audioTicket is not NativeAudioTicket ticket || !ticket.TryBeginDispose())
             return Task.CompletedTask;
 
         try

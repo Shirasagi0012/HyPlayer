@@ -44,7 +44,7 @@ using HyPlayer.PlayCore.Abstraction.Interfaces.Playback;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models.Notifications;
 using HyPlayer.PlayCore.PlayListControllers;
-using HyPlayer.Playback.BassEngine;
+using HyPlayer.Playback.Audio;
 using HyPlayer.Shell.Playback;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 
@@ -142,12 +142,12 @@ internal static partial class HyPlayerComposition
             implementationFactory: dep => dep.Resolve<MediaSourceService>());
 
         depository.AddSingleton<FFTProcessor>();
-        depository.AddSingleton<BassPlayer>();
+        depository.AddSingleton<MiniaudioPlayer>();
         depository.Add(
             typeof(IPlayer),
-            typeof(BassPlayer),
+            typeof(MiniaudioPlayer),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassPlayer>());
+            implementationFactory: dep => dep.Resolve<MiniaudioPlayer>());
     }
 
     private static void ConfigurePlayCore(IDepository depository)
@@ -191,57 +191,57 @@ internal static partial class HyPlayerComposition
             typeof(Chopin),
             DependencyLifetime.Singleton,
             implementationFactory: dep => dep.Resolve<Chopin>());
-        depository.AddSingleton<BassAudioService>();
+        depository.AddSingleton<NativeAudioService>();
         depository.Add(
             typeof(AudioServiceBase),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IPlayAudioTicketService),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IPauseAudioTicketService),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IStopAudioTicketService),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IAudioTicketSeekableService),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IOutgoingVolumeChangeable),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IAudioTicketVolumeChangeable),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IPlaybackSpeedChangeable.IPlaybackRateChangeableService),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IPreparedAudioTicketService),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(IAudioTicketListProvidable),
-            typeof(BassAudioService),
+            typeof(NativeAudioService),
             DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<BassAudioService>());
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
     }
 
     private static void ConfigurePlaybackServices(IDepository depository)

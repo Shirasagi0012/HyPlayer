@@ -22,11 +22,6 @@
         <IsLinuxBuild Condition="$([System.String]::Copy('$(HyPlayerRuntimeIdentifier)').StartsWith('linux'))">true</IsLinuxBuild>
         <IsLinuxTarget Condition="'$(TargetFramework)' == 'net10.0' and '$(IsLinuxBuild)' == 'true'">true</IsLinuxTarget>
         <DefineConstants Condition="'$(IsLinuxTarget)' == 'true'">$(DefineConstants);HYPLAYER_LINUX</DefineConstants>
-
-        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-arm64' or '$(HyPlayerRuntimeIdentifier)' == 'linux-musl-arm64'">aarch64</BassNativeArchitecture>
-        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-arm' or '$(HyPlayerRuntimeIdentifier)' == 'linux-musl-arm'">armhf</BassNativeArchitecture>
-        <BassNativeArchitecture Condition="'$(HyPlayerRuntimeIdentifier)' == 'linux-x86'">x86</BassNativeArchitecture>
-        <BassNativeArchitecture Condition="'$(BassNativeArchitecture)' == ''">x86_64</BassNativeArchitecture>
     </PropertyGroup>
 
     <ItemGroup>
@@ -37,7 +32,7 @@
         </None>
     </ItemGroup>
 
-    <!-- Linux-only Avalonia backend and native BASS runtime. -->
+    <!-- Linux-only Avalonia backend and DBus integration. -->
     <ItemGroup Condition="'$(IsLinuxTarget)' == 'true'">
         <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />
         <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
@@ -47,31 +42,6 @@
         <AdditionalFiles Include="Platform\System\Linux\DBus\org.mpris.MediaPlayer2.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Handler" />
         <AdditionalFiles Include="Platform\System\Linux\DBus\org.mpris.MediaPlayer2.Player.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Handler" />
         <AdditionalFiles Include="Platform\System\Linux\DBus\org.freedesktop.Notifications.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Proxy" />
-
-        <None Include="..\..\basslib\basslib\libs\$(BassNativeArchitecture)\libbass.so" Link="libbass.so">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-        </None>
-        <None Include="..\..\basslib\bassflac\libs\$(BassNativeArchitecture)\libbassflac.so" Link="libbassflac.so">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-        </None>
-        <None Include="..\..\basslib\bass_aac\libs\$(BassNativeArchitecture)\libbass_aac.so" Link="libbass_aac.so">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-        </None>
-        <None Include="..\..\basslib\bassape\libs\$(BassNativeArchitecture)\libbassape.so" Link="libbassape.so">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-        </None>
-        <None Include="..\..\basslib\bass_fx\libs\$(BassNativeArchitecture)\libbass_fx.so" Link="libbass_fx.so">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-        </None>
-        <None Include="..\..\basslib\bassmix\libs\$(BassNativeArchitecture)\libbassmix.so" Link="libbassmix.so">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-        </None>
     </ItemGroup>
 
     <ItemGroup>
@@ -94,7 +64,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\HyPlayer.Playback.Abstractions\HyPlayer.Playback.Abstractions.csproj" />
-        <ProjectReference Include="..\HyPlayer.Playback.Bass\HyPlayer.Playback.Bass.csproj" />
+        <ProjectReference Include="..\HyPlayer.Playback.Audio\HyPlayer.Playback.Audio.csproj" />
         <ProjectReference Include="..\HyPlayer.PlayCore\HyPlayer.PlayCore.Abstraction\HyPlayer.PlayCore.Abstraction.csproj" />
         <ProjectReference Include="..\HyPlayer.PlayCore\HyPlayer.PlayCore\HyPlayer.PlayCore.csproj" />
         <ProjectReference Include="..\HyPlayer.NeteaseProvider\HyPlayer.NeteaseApi\HyPlayer.NeteaseApi.csproj" />

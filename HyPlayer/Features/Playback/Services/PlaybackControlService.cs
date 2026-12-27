@@ -46,7 +46,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     IDisposable,
     IAsyncDisposable
 {
-    private readonly BassAudioService _audioService;
+    private readonly NativeAudioService _audioService;
 
     private static readonly TimeSpan _progressiveSeekWait = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan _resumeFadeIn = TimeSpan.FromMilliseconds(220);
@@ -117,7 +117,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         IPlaybackNotificationService playbackNotification,
         IBackgroundTaskRunner taskRunner,
         IEnumerable<IMusicResourceProvidable> musicResourceProviders,
-        BassAudioService audioService,
+        NativeAudioService audioService,
         IEnumerable<ITrackTransition> transitions,
         IMediaSourceService mediaSourceService,
         INotificationService notification,
@@ -1558,7 +1558,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
             DescribePlaybackSource(song));
     }
 
-    private BassAudioTicket? FindIdleProgressiveTicket() => null;
+    private NativeAudioTicket? FindIdleProgressiveTicket() => null;
 
     private async Task<bool> EnsureSeekableAsync(CancellationToken ct = default)
     {
@@ -1588,7 +1588,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
             await Task.Delay(250, ct).ConfigureAwait(false);
             var current = _playCore.CurrentPlayingTicket;
-            if (current is BassAudioTicket { PlaybackSource.PlaybackStatus: PlaybackStatus.Playing })
+            if (current is NativeAudioTicket { PlaybackSource.PlaybackStatus: PlaybackStatus.Playing })
                 return true;
         }
 
@@ -1600,7 +1600,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     private bool IsCurrentTicketSource(IPlaybackSource? source)
     {
         return source is not null
-               && _playCore.CurrentPlayingTicket is BassAudioTicket ticket
+               && _playCore.CurrentPlayingTicket is NativeAudioTicket ticket
                && ReferenceEquals(ticket.PlaybackSource, source);
     }
 
@@ -1650,7 +1650,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
 
     private void CaptureCurrentPlaybackIdentity()
     {
-        _currentSource = _playCore.CurrentPlayingTicket is BassAudioTicket ticket
+        _currentSource = _playCore.CurrentPlayingTicket is NativeAudioTicket ticket
             ? ticket.PlaybackSource
             : _player.PrimaryPlaybackSource;
         _loadedSong = _state.NowPlayingProviderItem;

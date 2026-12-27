@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Loading;
@@ -121,9 +122,10 @@ public sealed partial class AppNavigator : IAppNavigator
         if (_navigationView is null || _shellViewModel is null) return;
 
         var route = InferRoute(pageType, parameter);
+        var requireVisualAttachment = _navigationView.IsAttachedToVisualTree();
         _navigationView.SelectedItem = route is null
             ? null
-            : FindNavigationViewItem(_navigationView.MenuItems, _shellViewModel.FindNode(route));
+            : FindNavigationViewItem(_navigationView.MenuItems, _shellViewModel.FindNode(route), requireVisualAttachment);
     }
 
     public void ToggleNavigationPane()
@@ -491,16 +493,32 @@ public sealed partial class AppNavigator : IAppNavigator
         };
     }
 
-    private FANavigationViewItem? FindNavigationViewItem(IList<object> items, NavigationNode? targetNode)
+    private FANavigationViewItem? FindNavigationViewItem(
+        IList<object> items,
+        NavigationNode? targetNode,
+        bool requireVisualAttachment)
     {
         if (targetNode is null) return null;
 
         foreach (var item in items)
         {
             if (item is not FANavigationViewItem navigationItem) continue;
+            if (!navigationItem.IsVisible) continue;
 
             if (ReferenceEquals(navigationItem.Tag, targetNode))
-                return navigationItem;
+                return IsSelectableForIndicator(navigationItem, requireVisualAttachment) ? navigationItem : null;
+
+            // FluentAvalonia 3.1's FANavigationView.AnimateSelectionChanged enters an infinite
+            // Dispatcher.UIThread.Post loop when SelectedItem is a FANavigationViewItem whose
+            // SelectionIndicator is null (e.g. a child inside a collapsed parent group or a
+            // virtualized off-screen item). Never select an unexpanded/unattached child item;
+            // fall back to the visible collapsed parent group instead.
+            if (!navigationItem.IsExpanded)
+            {
+                if (navigationItem.Tag is NavigationNode collapsedParent && ContainsNode(collapsedParent, targetNode))
+                    return IsSelectableForIndicator(navigationItem, requireVisualAttachment) ? navigationItem : null;
+                continue;
+            }
 
             if (navigationItem.HasUnrealizedChildren && navigationItem.Tag is NavigationNode parent)
             {
@@ -508,13 +526,19 @@ public sealed partial class AppNavigator : IAppNavigator
                 RealizeChildren(navigationItem);
             }
 
-            var childItem = FindNavigationViewItem(navigationItem.MenuItems, targetNode);
+            var childItem = FindNavigationViewItem(navigationItem.MenuItems, targetNode, requireVisualAttachment);
             if (childItem is not null)
                 return childItem;
+
+            if (navigationItem.Tag is NavigationNode expandedParent && ContainsNode(expandedParent, targetNode))
+                return IsSelectableForIndicator(navigationItem, requireVisualAttachment) ? navigationItem : null;
         }
 
         return null;
     }
+
+    private static bool IsSelectableForIndicator(FANavigationViewItem item, bool requireVisualAttachment) =>
+        item.IsVisible && (!requireVisualAttachment || (item.IsAttachedToVisualTree() && item.IsEffectivelyVisible));
 
     private static bool ContainsNode(NavigationNode parent, NavigationNode target)
     {

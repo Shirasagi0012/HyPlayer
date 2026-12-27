@@ -32,6 +32,8 @@ public interface IPlayer
     void PausePlaybackSource(IPlaybackSource playbackSource);
     void PlayPlaybackSource(IPlaybackSource playbackSource);
     void SetPlaybackSourceSpeed(double speed, IPlaybackSource playbackSource);
+    void SetPlaybackSourceSpeed(double speed, IPlaybackSource playbackSource, bool preservePitch) =>
+        SetPlaybackSourceSpeed(speed, playbackSource);
     double GetPlaybackSourceSpeed(IPlaybackSource playbackSource);
     void SetOutputVolume(double volume);
     void SetPlaybackSourceOutputVolume(double volume, IPlaybackSource playbackSource);
@@ -39,6 +41,6 @@ public interface IPlayer
     double GetPlaybackSourceOutputVolume(IPlaybackSource playbackSource);
     void SetPrimaryPlaybackSource(IPlaybackSource playbackSource);
     bool TryGetPrimaryClock(out long timestamp, out TimeSpan position, out double speed);
-    bool TryReadPrimaryFft(float[] fft512, out int sampleRate);
+    bool TryReadPrimaryPcm(float[] monoSamples, out int sampleRate);
     Task ChangePlayerServiceImplementation(IAudioSettings settings);
 }

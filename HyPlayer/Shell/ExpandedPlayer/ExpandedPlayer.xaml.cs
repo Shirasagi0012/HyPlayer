@@ -137,6 +137,10 @@ public sealed partial class ExpandedPlayer : UserControl
     private ExpandedWindowMode _windowMode = ExpandedWindowMode.Both;
     private Color? _albumMainColor;
     private double _lastChangedLyricWidth;
+    private double _lastAppliedFontSize;
+    private float _lastAppliedDpi;
+    private TopLevel? _attachedTopLevel;
+    private Window? _attachedWindow;
     private SingleSongBase? _lyricEventSong;
     private CancellationTokenSource? _lyricSourceCts;
 
@@ -910,8 +914,18 @@ public sealed partial class ExpandedPlayer : UserControl
     private void SyncLyricViewport()
     {
         if (_isCleanedUp || _canvasResourcesReleased) return;
-        _canvasState.RasterizationScale = LuminousBackground.Dpi / 96f;
-        ApplyLyricLineSpacing();
+        var pageWidth = Bounds.Width > 0 ? Bounds.Width : _nowWidth;
+        if (pageWidth > 0)
+        {
+            LyricShowSize = _uiSettings.LyricSize <= 0
+                ? Math.Max(pageWidth / 40.0, 32)
+                : _uiSettings.LyricSize;
+        }
+
+        var dpi = _attachedTopLevel is { RenderScaling: > 0 } topLevel
+            ? (float)(96.0 * Math.Max(0.5, topLevel.RenderScaling))
+            : LuminousBackground.Dpi;
+        _canvasState.RasterizationScale = dpi / 96f;
         var origin = RightPanel.TranslatePoint(new Point(0, 0), LuminousBackground) ?? new Point(_nowWidth * 0.5, 30);
         var lyricX = (float)origin.X;
         var lyricY = (float)origin.Y;
@@ -919,21 +933,31 @@ public sealed partial class ExpandedPlayer : UserControl
         var height = RightPanel.Bounds.Height > 0 ? (float)RightPanel.Bounds.Height : Math.Max(1, _nowHeight);
         if (width <= 0 || height <= 0) return;
 
-        if (Math.Abs(_lastChangedLyricWidth - width) > 0.5 || Math.Abs(_lastRedesignHeight - height) > 0.5 ||
+        var viewportChanged = _needsRedesign ||
+            Math.Abs(_lastChangedLyricWidth - width) > 0.5 ||
+            Math.Abs(_lastRedesignHeight - height) > 0.5 ||
             Math.Abs(_canvasState.LyricRenderXOffset - lyricX) > 0.5f ||
-            Math.Abs(_canvasState.LyricRenderYOffset - lyricY) > 0.5f)
+            Math.Abs(_canvasState.LyricRenderYOffset - lyricY) > 0.5f ||
+            Math.Abs(_lastAppliedDpi - dpi) > 0.5f;
+        var fontChanged = Math.Abs(_lastAppliedFontSize - LyricShowSize) > 0.05;
+
+        if (viewportChanged || fontChanged)
         {
+            _needsRedesign = false;
             _canvasState.LyricRenderXOffset = lyricX;
             _canvasState.LyricRenderYOffset = lyricY;
             _lastRedesignHeight = (int)height;
-            _lyricBox.Redesign((float)width, height, LuminousBackground.Dpi);
+            _lastChangedLyricWidth = width;
+            _lastAppliedDpi = dpi;
+            _lastAppliedFontSize = LyricShowSize;
+            ApplyLyricLineSpacing();
+            _lyricBox.Redesign((float)width, height, dpi);
             _lyricBox.ChangeRenderFontSize((float)LyricShowSize,
                 _lyricSettings.TranslationSize > 0 ? _lyricSettings.TranslationSize : (float)LyricShowSize / 2,
                 _lyricSettings.RomajiSize > 0 ? _lyricSettings.RomajiSize : (float)LyricShowSize / 2,
                 _lyricSettings.SublineLyricSize,
                 _lyricSettings.SublineTranslationSize,
                 _lyricSettings.SublineRomajiSize);
-            _lastChangedLyricWidth = width;
             WakeLyricCanvas();
         }
     }
@@ -1343,6 +1367,7 @@ public sealed partial class ExpandedPlayer : UserControl
             LyricWidth = CalculateLyricWidth();
         }
 
+        AttachTopLevelListeners();
         ApplyBackgroundVisibility();
         ViewModel.SyncFromState();
         OnSongChange();
@@ -1671,10 +1696,58 @@ public sealed partial class ExpandedPlayer : UserControl
         CleanupPageReferences();
     }
 
+    private void AttachTopLevelListeners()
+    {
+        DetachTopLevelListeners();
+        _attachedTopLevel = TopLevel.GetTopLevel(this);
+        if (_attachedTopLevel is not null)
+            _attachedTopLevel.ScalingChanged += OnTopLevelScalingChanged;
+        if (_attachedTopLevel is Window win)
+        {
+            _attachedWindow = win;
+            _attachedWindow.PropertyChanged += OnWindowPropertyChanged;
+        }
+        UpdateTitleBarForWindowState();
+    }
+
+    private void DetachTopLevelListeners()
+    {
+        if (_attachedTopLevel is not null)
+        {
+            _attachedTopLevel.ScalingChanged -= OnTopLevelScalingChanged;
+            _attachedTopLevel = null;
+        }
+        if (_attachedWindow is not null)
+        {
+            _attachedWindow.PropertyChanged -= OnWindowPropertyChanged;
+            _attachedWindow = null;
+        }
+    }
+
+    private void OnTopLevelScalingChanged(object? sender, EventArgs e)
+    {
+        if (_isCleanedUp) return;
+        SyncLyricViewport();
+    }
+
+    private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (_isCleanedUp || e.Property != Window.WindowStateProperty) return;
+        UpdateTitleBarForWindowState();
+    }
+
+    private void UpdateTitleBarForWindowState()
+    {
+        var isFullScreen = _attachedWindow?.WindowState == WindowState.FullScreen;
+        ExpandedTitleBar.IsHitTestVisible = !isFullScreen;
+        BtnToggleFullScreen.IsChecked = isFullScreen;
+    }
+
     private void CleanupPageReferences()
     {
         if (_isCleanedUp) return;
         _isCleanedUp = true;
+        DetachTopLevelListeners();
         _boundlessHideTimer.Stop();
         _rotateTimer.Stop();
         _lyricSourceCts?.Cancel();

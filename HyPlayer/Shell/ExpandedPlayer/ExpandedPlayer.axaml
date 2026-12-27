@@ -373,6 +373,18 @@
             </Button>
         </Grid>
 
+        <!-- Draggable title bar strip matching MainWindow's 48px client-area title bar (excluding right 138px caption buttons) -->
+        <Border
+            x:Name="ExpandedTitleBar"
+            Grid.Row="0"
+            Grid.RowSpan="2"
+            Height="48"
+            Margin="0,0,138,0"
+            VerticalAlignment="Top"
+            Background="Transparent"
+            ZIndex="3"
+            WindowDecorationProperties.ElementRole="TitleBar" />
+
         <!-- Collapse button (top-center chevron) -->
         <Button
             x:Name="BtnCollapsePage"
@@ -384,6 +396,7 @@
             VerticalAlignment="Top"
             Classes="expanded-ghost"
             ZIndex="4"
+            WindowDecorationProperties.ElementRole="User"
             Click="BtnCollapsePage_Click"
             CornerRadius="12"
             IsHitTestVisible="False"

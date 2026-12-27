@@ -1,8 +1,8 @@
 #nullable enable
 
-using Microsoft.Graphics.Canvas.Text;
+using Avalonia.Media;
+using HyPlayer.LyricRenderer.Skia;
 using System.Numerics;
-using Windows.UI;
 
 namespace HyPlayer.LyricRenderer.Text;
 

@@ -1,10 +1,9 @@
 #nullable enable
 
 using System.Collections.Generic;
-using Windows.UI;
-using Windows.UI.Xaml;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer.Abstraction;
-using Microsoft.Graphics.Canvas;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.LyricRenderer.Text;
 

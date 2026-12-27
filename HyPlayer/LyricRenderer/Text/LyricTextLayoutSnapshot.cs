@@ -1,10 +1,10 @@
 #nullable enable
 
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Text;
+using Avalonia;
+using Avalonia.Media;
+using HyPlayer.LyricRenderer.Skia;
 using System;
 using System.Collections.Generic;
-using Windows.Foundation;
 
 namespace HyPlayer.LyricRenderer.Text;
 
@@ -36,8 +36,8 @@ public sealed partial class LyricTextLayoutSnapshot : IDisposable
     public required float RenderingHeight { get; init; }
     public required float ScalingCenterX { get; init; }
     public float StableMinimumWidth { get; init; } = float.PositiveInfinity;
-    public required Windows.UI.Color IdleColor { get; init; }
-    public required Windows.UI.Color FocusingColor { get; init; }
+    public required Color IdleColor { get; init; }
+    public required Color FocusingColor { get; init; }
     public required IReadOnlyList<LyricGlyphCluster> LyricGlyphClusters { get; init; }
     public required IReadOnlyList<LyricGlyphCluster> TransliterationGlyphClusters { get; init; }
     public required IReadOnlyList<LyricGlyphCluster> TranslationGlyphClusters { get; init; }

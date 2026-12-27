@@ -1,7 +1,5 @@
 ﻿#nullable enable
-using Windows.UI;
-using Windows.UI.Text;
-using Windows.UI.Xaml;
+using Avalonia.Media;
 
 namespace HyPlayer.LyricRenderer.Abstraction;
 
@@ -15,8 +13,8 @@ public class RenderTypography
         FocusingColor = Colors.Yellow,
         LyricFontSize = 24,
         TranslationFontSize = 16,
-        FontWeight = FontWeights.Normal,
-        FontStyle = Windows.UI.Text.FontStyle.Normal,
+        FontWeight = Avalonia.Media.FontWeight.Normal,
+        FontStyle = Avalonia.Media.FontStyle.Normal,
         Font = "Microsoft YaHei UI"
     };
 

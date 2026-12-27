@@ -3,8 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Text;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.LyricRenderer.Text;
 
@@ -32,7 +31,7 @@ internal sealed partial class LyricGlyphPlanCollector(
         CanvasGlyph[] glyphs,
         bool isSideways,
         uint bidiLevel,
-        object brush,
+        object? brush,
         CanvasTextMeasuringMode measuringMode,
         string localeName,
         string textString,
@@ -141,7 +140,7 @@ internal sealed partial class LyricGlyphPlanCollector(
         float strikethroughThickness,
         float strikethroughOffset,
         CanvasTextDirection textDirection,
-        object brush,
+        object? brush,
         CanvasTextMeasuringMode measuringMode,
         string localeName,
         CanvasGlyphOrientation glyphOrientation)
@@ -155,7 +154,7 @@ internal sealed partial class LyricGlyphPlanCollector(
         float underlineOffset,
         float runHeight,
         CanvasTextDirection textDirection,
-        object brush,
+        object? brush,
         CanvasTextMeasuringMode measuringMode,
         string localeName,
         CanvasGlyphOrientation glyphOrientation)
@@ -167,7 +166,7 @@ internal sealed partial class LyricGlyphPlanCollector(
         ICanvasTextInlineObject inlineObject,
         bool isSideways,
         bool isRightToLeft,
-        object brush,
+        object? brush,
         CanvasGlyphOrientation glyphOrientation)
     {
     }

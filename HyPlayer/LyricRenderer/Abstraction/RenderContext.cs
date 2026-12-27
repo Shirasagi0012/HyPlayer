@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using HyPlayer.LyricRenderer.Abstraction.Render;
-using Microsoft.Graphics.Canvas;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.LyricRenderer.Abstraction;
 

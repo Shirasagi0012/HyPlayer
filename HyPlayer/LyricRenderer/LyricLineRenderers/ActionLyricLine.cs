@@ -1,12 +1,8 @@
 using System;
-using Windows.UI;
-using Windows.UI.Text;
-using Windows.UI.Xaml;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer.Abstraction;
 using HyPlayer.LyricRenderer.Abstraction.Render;
-using HyPlayer.UI.Effects;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Text;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.LyricRenderer.LyricLineRenderers;
 
@@ -114,7 +110,7 @@ public partial class ActionLyricLine : RenderingLyricLine
             WordWrapping = CanvasWordWrapping.Wrap,
             Direction = CanvasTextDirection.LeftToRightThenTopToBottom,
             FontFamily = TypographySelector(t => t?.Font, context),
-            FontWeight = FontWeights.Normal
+            FontWeight = FontWeight.Normal
         };
 
         _textLayout = new CanvasTextLayout(session, Text, _textFormat,

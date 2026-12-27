@@ -1,0 +1,28 @@
+<ui:FAContentDialog
+    x:Class="HyPlayer.UI.Dialogs.LyricEffectSettingsDialog"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    xmlns:skia="using:HyPlayer.LyricRenderer.Skia"
+    Title="行切换特效"
+    PrimaryButtonText="保存"
+    CloseButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="Dialog_Save"
+    Closed="Dialog_Closed">
+    <ui:FAContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">1000</x:Double>
+    </ui:FAContentDialog.Resources>
+    <Grid Width="900" Height="600" ColumnDefinitions="320,*">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="EditorPanel" Margin="0,0,20,0" Spacing="10" />
+        </ScrollViewer>
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+            <TextBlock Text="效果预览" FontSize="18" Margin="0,0,0,12" />
+            <Border Grid.Row="1" Background="#CC141418" CornerRadius="8" ClipToBounds="True">
+                <skia:SkiaCanvasControl x:Name="PreviewCanvas" DrawFrame="Preview_Draw" SizeChanged="Preview_SizeChanged" Unloaded="Preview_Unloaded" />
+            </Border>
+            <TextBlock x:Name="StatusText" Grid.Row="2" TextWrapping="Wrap" Margin="0,12,0,0" />
+        </Grid>
+    </Grid>
+</ui:FAContentDialog>

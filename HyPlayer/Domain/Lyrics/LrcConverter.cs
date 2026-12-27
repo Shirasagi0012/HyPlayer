@@ -1,5 +1,6 @@
 using ALRC.Abstraction;
 using ALRC.Converters;
+using Avalonia.Media;
 using HyPlayer.Domain.Lyrics.LyricEnhancers;
 using HyPlayer.LyricRenderer.Abstraction;
 using HyPlayer.LyricRenderer.Abstraction.Render;
@@ -11,8 +12,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using Windows.UI.Text;
-using Windows.UI.Xaml;
 
 namespace HyPlayer.Domain.Lyrics;
 
@@ -302,7 +301,7 @@ public static class LrcConverter
         return line;
     }
 
-    private static Windows.UI.Color? TryParseColor(string? source, string? styleId)
+    private static Color? TryParseColor(string? source, string? styleId)
     {
         if (string.IsNullOrWhiteSpace(source)) return null;
         var text = source.Trim();
@@ -315,7 +314,7 @@ public static class LrcConverter
                 8 => uint.Parse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
                 _ => throw new FormatException()
             };
-            return Windows.UI.Color.FromArgb(
+            return Color.FromArgb(
                 (byte)(value >> 24),
                 (byte)(value >> 16),
                 (byte)(value >> 8),

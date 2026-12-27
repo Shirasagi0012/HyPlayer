@@ -1,20 +1,17 @@
+using Avalonia;
+using Avalonia.Input;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer.Abstraction;
 using HyPlayer.LyricRenderer.Abstraction.Render;
 using HyPlayer.LyricRenderer.Animator;
 using HyPlayer.LyricRenderer.Animator.EaseFunctions;
 using HyPlayer.LyricRenderer.RollingCalculators;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.UI;
+using HyPlayer.LyricRenderer.Skia;
 using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Linq;
-using Windows.Foundation;
-using Windows.UI;
 using System.Threading;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media.Animation;
 
 //https://go.microsoft.com/fwlink/?LinkId=234236 上介绍了“用户控件”项模板
 
@@ -1220,9 +1217,9 @@ namespace HyPlayer.LyricRenderer
             return -1;
         }
 
-        public void LyricView_OnPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+        public void LyricView_OnPointerWheelChanged(object sender, PointerWheelEventArgs e)
         {
-            ScrollBy(e.GetCurrentPoint((UIElement)sender).Properties.MouseWheelDelta);
+            ScrollBy((int)Math.Round(e.Delta.Y * 120.0));
         }
 
         internal void ScrollBy(int delta)
@@ -1256,7 +1253,7 @@ namespace HyPlayer.LyricRenderer
         }
 
 
-        public void LyricView_OnPointerMoved(object sender, PointerRoutedEventArgs e)
+        public void LyricView_OnPointerMoved(object sender, PointerEventArgs e)
         {
             lock (_frameGate)
             {
@@ -1266,13 +1263,13 @@ namespace HyPlayer.LyricRenderer
             OnChanged?.Invoke();
         }
 
-        private void LyricView_OnPointerMovedCore(object sender, PointerRoutedEventArgs e)
+        private void LyricView_OnPointerMovedCore(object sender, PointerEventArgs e)
         {
-            // 指针事件
-            // 获取在指针范围的行（二分法查找）
-            if (e.Pointer.PointerDeviceType == Windows.Devices.Input.PointerDeviceType.Mouse)
+            var relativeTo = sender as Visual;
+            var pos = e.GetPosition(relativeTo);
+            if (e.Pointer.Type == PointerType.Mouse)
             {
-                var focusingLine = FindLineAt(e.GetCurrentPoint((UIElement)sender).Position);
+                var focusingLine = FindLineAt(pos);
                 if (Context.PointerFocusingIndex == focusingLine) return;
                 if (Context.PointerFocusingIndex != -1 && Context.LyricLines.Count > Context.PointerFocusingIndex)
                     Context.LyricLines[Context.PointerFocusingIndex].GoToReactionState(ReactionState.Leave, Context);
@@ -1282,7 +1279,7 @@ namespace HyPlayer.LyricRenderer
             }
             else if (_pointerPressed == true && _lastPointerPressedYValue != null)
             {
-                var yValue = e.GetCurrentPoint((UIElement)sender).Position.Y;
+                var yValue = pos.Y;
                 var delta = (long)(yValue - _lastPointerPressedYValue);
                 if (Math.Abs(delta) > 20)
                 {
@@ -1295,7 +1292,6 @@ namespace HyPlayer.LyricRenderer
                 var max = (long)Context.LyricLines.Where(p => p.EndTime < Context.CurrentLyricTime)
                     .Sum(p => p.RenderingHeight);
                 Context.ScrollingDelta = Math.Clamp(Context.ScrollingDelta + 2 * delta, min, max); //限制滚动范围
-                //Debug.WriteLine(Context.ScrollingDelta);
                 Context.IsScrolling = true;
                 _lastWheelTime = Context.RenderTick;
                 _forceScrollReset = false;
@@ -1305,11 +1301,11 @@ namespace HyPlayer.LyricRenderer
             }
             else if (_lastPointerPressedYValue == null)
             {
-                _lastPointerPressedYValue = e.GetCurrentPoint((UIElement)sender).Position.Y;
+                _lastPointerPressedYValue = pos.Y;
             }
         }
 
-        public void LyricView_OnPointerExited(object sender, PointerRoutedEventArgs e)
+        public void LyricView_OnPointerExited(object sender, PointerEventArgs e)
         {
             lock (_frameGate)
             {
@@ -1318,7 +1314,7 @@ namespace HyPlayer.LyricRenderer
             OnChanged?.Invoke();
         }
 
-        private void LyricView_OnPointerExitedCore(object sender, PointerRoutedEventArgs e)
+        private void LyricView_OnPointerExitedCore(object sender, PointerEventArgs e)
         {
             if (Context.PointerFocusingIndex != -1 && Context.LyricLines.Count > Context.PointerFocusingIndex)
                 Context.LyricLines[Context.PointerFocusingIndex].GoToReactionState(ReactionState.Leave, Context);
@@ -1328,7 +1324,7 @@ namespace HyPlayer.LyricRenderer
         }
 
 
-        public void LyricView_OnPointerPressed(object sender, PointerRoutedEventArgs e)
+        public void LyricView_OnPointerPressed(object sender, PointerPressedEventArgs e)
         {
             lock (_frameGate)
             {
@@ -1336,12 +1332,12 @@ namespace HyPlayer.LyricRenderer
             }
         }
 
-        private void LyricView_OnPointerPressedCore(object sender, PointerRoutedEventArgs e)
+        private void LyricView_OnPointerPressedCore(object sender, PointerPressedEventArgs e)
         {
             _pointerPressed = true;
         }
 
-        public void LyricView_PointerReleased(object sender, PointerRoutedEventArgs e)
+        public void LyricView_PointerReleased(object sender, PointerReleasedEventArgs e)
         {
             lock (_frameGate)
             {
@@ -1349,13 +1345,13 @@ namespace HyPlayer.LyricRenderer
             }
         }
 
-        private void LyricView_PointerReleasedCore(object sender, PointerRoutedEventArgs e)
+        private void LyricView_PointerReleasedCore(object sender, PointerReleasedEventArgs e)
         {
             _pointerPressed = false;
             _lastPointerPressedYValue = null;
         }
 
-        public void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+        public void OnDoubleTapped(object sender, TappedEventArgs e)
         {
             RenderingLyricLine? clicked;
             lock (_frameGate)
@@ -1365,15 +1361,13 @@ namespace HyPlayer.LyricRenderer
             }
             RaiseScrollPreviewChanged();
             OnChanged?.Invoke();
-            // Navigation can unload the canvas and join its game loop. Do not
-            // hold the frame gate while invoking application callbacks.
             if (clicked is not null) OnLyricLineClicked?.Invoke(clicked);
         }
 
-        private RenderingLyricLine? OnDoubleTappedCore(object sender, DoubleTappedRoutedEventArgs e)
+        private RenderingLyricLine? OnDoubleTappedCore(object sender, TappedEventArgs e)
         {
             RenderingLyricLine? clicked = null;
-            var position = e.GetPosition((UIElement)sender);
+            var position = e.GetPosition(sender as Visual);
             for (var renderOffsetsKey = 0; renderOffsetsKey < Context.RenderOffsets.Count; renderOffsetsKey++)
             {
                 if (Context.LyricLines[renderOffsetsKey].Hidden)
@@ -1393,7 +1387,7 @@ namespace HyPlayer.LyricRenderer
             return clicked;
         }
 
-        private void LyricView_Tapped(object sender, TappedRoutedEventArgs e)
+        public void LyricView_Tapped(object sender, TappedEventArgs e)
         {
             _jumpedLyrics = false;
         }

@@ -5,15 +5,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using System.Threading;
-using Windows.Data.Text;
 
 namespace HyPlayer.LyricRenderer.Text;
 
 internal static class InferredLyricWordTokenizer
 {
-    private static int _fallbackReported;
-
     public static IReadOnlyList<LyricTextToken> Infer(
         string text,
         string? transliteration,
@@ -24,9 +20,6 @@ internal static class InferredLyricWordTokenizer
         var spans = GetWordSpans(text);
         if (spans.Count == 0)
         {
-            if (Interlocked.Exchange(ref _fallbackReported, 1) == 0)
-                System.Diagnostics.Debug.WriteLine(
-                    "Windows WordsSegmenter 未能为歌词生成 Word；本次会话后续同类行将静默回退到 Unicode grapheme。");
             spans = GetGraphemeSpans(text);
         }
         var transliterationSlices = SplitProportionally(transliteration, spans.Count);
@@ -55,31 +48,68 @@ internal static class InferredLyricWordTokenizer
 
     private static List<(int Start, int Length)> GetWordSpans(string text)
     {
-        try
-        {
-            var segmenter = new WordsSegmenter(DetectLanguage(text));
-            var segments = segmenter.GetTokens(text)
-                .Select(item => item.SourceTextSegment)
-                .Where(item => item.Length > 0)
-                .OrderBy(item => item.StartPosition)
-                .ToList();
-            if (segments.Count == 0) return [];
+        var starts = StringInfo.ParseCombiningCharacters(text);
+        if (starts.Length == 0) return [];
 
-            var spans = new List<(int Start, int Length)>(segments.Count);
-            for (var index = 0; index < segments.Count; index++)
-            {
-                var start = index == 0 ? 0 : (int)segments[index].StartPosition;
-                var end = index == segments.Count - 1
-                    ? text.Length
-                    : (int)segments[index + 1].StartPosition;
-                if (end > start) spans.Add((start, end - start));
-            }
-            return spans;
-        }
-        catch
+        var spans = new List<(int Start, int Length)>(starts.Length);
+        var i = 0;
+        while (i < starts.Length)
         {
-            return [];
+            var tokenStart = starts[i];
+            var firstEnd = i + 1 < starts.Length ? starts[i + 1] : text.Length;
+            Rune.DecodeFromUtf16(text.AsSpan(tokenStart, firstEnd - tokenStart), out var rune, out _);
+
+            if (IsWordChar(rune))
+            {
+                i++;
+                while (i < starts.Length)
+                {
+                    var s = starts[i];
+                    var e = i + 1 < starts.Length ? starts[i + 1] : text.Length;
+                    Rune.DecodeFromUtf16(text.AsSpan(s, e - s), out var nextRune, out _);
+                    if (!IsWordChar(nextRune)) break;
+                    i++;
+                }
+            }
+            else
+            {
+                i++;
+            }
+
+            // Attach immediately following whitespace/punctuation to the preceding token so reveal flows continuously.
+            while (i < starts.Length)
+            {
+                var s = starts[i];
+                var e = i + 1 < starts.Length ? starts[i + 1] : text.Length;
+                Rune.DecodeFromUtf16(text.AsSpan(s, e - s), out var trailRune, out _);
+                if (!Rune.IsWhiteSpace(trailRune) && !IsTrailingPunctuation(trailRune)) break;
+                i++;
+            }
+
+            var tokenEnd = i < starts.Length ? starts[i] : text.Length;
+            if (tokenEnd > tokenStart)
+                spans.Add((tokenStart, tokenEnd - tokenStart));
         }
+
+        return spans;
+    }
+
+    private static bool IsWordChar(Rune rune)
+    {
+        var v = rune.Value;
+        // CJK ideographs and Kana are segmented individually like WordsSegmenter.
+        if (v is (>= 0x3040 and <= 0x30FF) or (>= 0x3400 and <= 0x9FFF) or (>= 0xF900 and <= 0xFAFF))
+            return false;
+        return Rune.IsLetterOrDigit(rune) || v == '\'' || v == '\u2019';
+    }
+
+    private static bool IsTrailingPunctuation(Rune rune)
+    {
+        var cat = Rune.GetUnicodeCategory(rune);
+        return cat is UnicodeCategory.OtherPunctuation
+            or UnicodeCategory.ClosePunctuation
+            or UnicodeCategory.FinalQuotePunctuation
+            or UnicodeCategory.DashPunctuation;
     }
 
     private static List<(int Start, int Length)> GetGraphemeSpans(string text)

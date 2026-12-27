@@ -1,15 +1,12 @@
 #nullable enable
 using ALRC.Abstraction;
+using Avalonia;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer.Animator;
-using HyPlayer.UI.Effects;
-using Microsoft.Graphics.Canvas.Effects;
-using Windows.Foundation;
-using Microsoft.Graphics.Canvas;
+using HyPlayer.LyricRenderer.Skia;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Windows.UI;
-using Windows.UI.Xaml;
 
 namespace HyPlayer.LyricRenderer.Abstraction.Render;
 

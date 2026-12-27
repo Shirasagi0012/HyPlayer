@@ -1,14 +1,12 @@
 using System;
 using System.Numerics;
-using Windows.Foundation;
-using Windows.UI.Xaml.Media.Animation;
+using Avalonia;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer.Abstraction;
 using HyPlayer.LyricRenderer.Abstraction.Render;
 using HyPlayer.LyricRenderer.Animator;
 using HyPlayer.LyricRenderer.Animator.EaseFunctions;
-using HyPlayer.UI.Effects;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Brushes;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.LyricRenderer.LyricLineRenderers;
 
@@ -61,7 +59,7 @@ public partial class ProgressBarRenderingLyricLine : RenderingLyricLine
         {
             var surplus = (LeaveAnimationDuration - remain) * 1.0f / LeaveAnimationDuration;
             progress = AnimationEaseFunction.Ease(Math.Clamp(surplus, 0, 1));
-            focusingColor.A = (byte)(160 - 160 * progress);
+            focusingColor = Color.FromArgb((byte)(160 - 160 * progress), focusingColor.R, focusingColor.G, focusingColor.B);
             fill = new Rect(x + Width * progress, y, Width - Width * progress, Height);
         }
         else
@@ -69,7 +67,7 @@ public partial class ProgressBarRenderingLyricLine : RenderingLyricLine
             progress = Math.Clamp(
                 (context.CurrentLyricTime - StartTime - EnterAnimationDuration) * 1.0 /
                 (EndTime - StartTime - EnterAnimationDuration - LeaveAnimationDuration), 0, 1);
-            focusingColor.A = (byte)(100 + 60 * progress);
+            focusingColor = Color.FromArgb((byte)(100 + 60 * progress), focusingColor.R, focusingColor.G, focusingColor.B);
             fill = new Rect(x, y, Width * progress, Height);
         }
 
@@ -91,13 +89,13 @@ public partial class ProgressBarRenderingLyricLine : RenderingLyricLine
         canvasGradientStop[0] = new CanvasGradientStop
         {
             Position = 0,
-            Color = baseColor with { A = 64 }
+            Color = Color.FromArgb(64, baseColor.R, baseColor.G, baseColor.B)
         };
 
         canvasGradientStop[1] = new CanvasGradientStop
         {
             Position = 1,
-            Color = baseColor with { A = 32 }
+            Color = Color.FromArgb(32, baseColor.R, baseColor.G, baseColor.B)
         };
 
         _baseGradientBrush = new CanvasLinearGradientBrush(session, canvasGradientStop)

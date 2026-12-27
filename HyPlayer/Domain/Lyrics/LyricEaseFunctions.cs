@@ -1,5 +1,5 @@
 using System;
-using Windows.UI.Xaml.Media.Animation;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.Domain.Lyrics;
 

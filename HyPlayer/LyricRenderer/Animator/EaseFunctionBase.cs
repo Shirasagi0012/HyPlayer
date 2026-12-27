@@ -1,4 +1,4 @@
-﻿using Windows.UI.Xaml.Media.Animation;
+﻿using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.LyricRenderer.Animator;
 

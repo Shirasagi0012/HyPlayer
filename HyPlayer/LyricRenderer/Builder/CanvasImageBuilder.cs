@@ -1,8 +1,7 @@
 ﻿using System.Numerics;
-using Windows.Foundation;
-using Windows.UI;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Effects;
+using Avalonia;
+using Avalonia.Media;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.LyricRenderer.Builder;
 

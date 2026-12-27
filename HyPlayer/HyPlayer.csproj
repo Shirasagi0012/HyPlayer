@@ -105,12 +105,6 @@
     <!-- Restore selectively after M3 core cross-platform app is stable.        -->
     <!-- ====================================================================== -->
     <ItemGroup>
-        <Compile Remove="Domain\Lyrics\LrcConverter.cs" />
-        <Compile Remove="Domain\Lyrics\LyricEaseFunctions.cs" />
-        <Compile Remove="Domain\Lyrics\LyricRenderComposer.cs" />
-        <Compile Remove="Domain\Lyrics\LyricRenderOption.cs" />
-        <Compile Remove="LyricRenderer\**\*.cs" />
-        <Compile Remove="UI\Effects\**\*.cs" />
         <Compile Remove="UI\Behaviors\ButtonContentSnapBehavior.cs" />
         <Compile Remove="UI\Behaviors\HorizontalWheelScrollAnimation.cs" />
         <Compile Remove="UI\Controls\CompositionGradientBrushExtensions.cs" />
@@ -121,12 +115,8 @@
         <Compile Remove="UI\Controls\Primitives\PressSpring.cs" />
         <Compile Remove="UI\Controls\Primitives\TextGlowEffect.cs" />
         <Compile Remove="UI\Dialogs\AutoMixSettingsDialog.xaml.cs" />
-        <Compile Remove="UI\Dialogs\FocusedLyricEffectSettingsDialog.xaml.cs" />
-        <Compile Remove="UI\Dialogs\LyricEffectSettingsDialog.xaml.cs" />
-        <Compile Remove="UI\Dialogs\LyricRenderSettingsEditor.cs" />
         <Compile Remove="UI\Dialogs\LyricShareDialog.xaml.cs" />
         <Compile Remove="UI\Dialogs\LyricShareItem.cs" />
-        <Compile Remove="Features\Lyrics\Effects\**\*.cs" />
         <Compile Remove="Features\Netease\Legacy\CloudUpload.cs" />
         <Compile Remove="Features\Playback\Analysis\**\*.cs" />
         <Compile Remove="Features\Playback\AutoMix\**\*.cs" />

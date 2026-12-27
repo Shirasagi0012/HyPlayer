@@ -1,16 +1,13 @@
 #nullable enable
 
+using Avalonia;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer.Abstraction;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Text;
+using HyPlayer.LyricRenderer.Skia;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using Windows.Foundation;
-using Windows.UI;
-using Windows.UI.Text;
-using Windows.UI.Xaml;
 
 namespace HyPlayer.LyricRenderer.Text;
 
@@ -31,7 +28,7 @@ public sealed class Win2DLyricTextLayouter : ILyricTextLayouter
             request.LyricFontSize,
             request.Alignment,
             request.FontFamily,
-            FontWeights.SemiBold,
+            FontWeight.SemiBold,
             CanvasWordWrapping.WholeWord);
 
         var hasTokenTransliteration = tokens.Any(t => !string.IsNullOrEmpty(t.Transliteration));
@@ -52,7 +49,7 @@ public sealed class Win2DLyricTextLayouter : ILyricTextLayouter
                 request.TransliterationFontSize,
                 request.Alignment,
                 request.FontFamily,
-                FontWeights.Normal,
+                FontWeight.Normal,
                 CanvasWordWrapping.Wrap);
             transliterationLayout = new CanvasTextLayout(
                 request.Session,
@@ -69,7 +66,7 @@ public sealed class Win2DLyricTextLayouter : ILyricTextLayouter
                 request.TranslationFontSize,
                 request.Alignment,
                 request.FontFamily,
-                FontWeights.Normal,
+                FontWeight.Normal,
                 CanvasWordWrapping.Wrap);
             translationLayout = new CanvasTextLayout(
                 request.Session,

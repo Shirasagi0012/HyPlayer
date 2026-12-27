@@ -1,490 +1,427 @@
+#nullable enable
 using System;
+using System.Diagnostics;
 using System.Numerics;
-using HyPlayer.UWP.Chopin.Utils;
-using Microsoft.Graphics.Canvas;
-using SharpGen.Runtime;
-using Vortice.Direct3D;
-using Vortice.Direct3D11;
-using Vortice.Mathematics;
-using Format = Vortice.DXGI.Format;
+using HyPlayer.LyricRenderer.Skia;
+using SkiaSharp;
 
 namespace HyPlayer.UI.Effects.LikeApple;
 
 /// <summary>
-/// Owns the D3D11 pipeline state used by the Apple Music-inspired renderer.
-/// Shader I/O remains outside this class so pipeline construction is synchronous.
+/// SkiaSharp GPU implementation of Apple Music's TSLBackdrop 4-stage pipeline:
+/// 1) ArtworkFill + 3 rotating artwork instances (120s / 70s / 90s cycles, instance 2 parented to 0)
+/// 2) Quarter-resolution separable Gaussian blur (sigma 42.5..80 with zero-border coverage normalization)
+/// 3) Animated Catmull-Clark subdivided pinch mesh (SKCanvas.DrawVertices)
+/// 4) SKSL treated material (1.4x sat -> clamp -> 0.70x sat -> BlackScrimAlpha -> half-LSB dither -> clamp [0.07, 0.97])
 /// </summary>
-internal sealed unsafe partial class LikeAppleRenderPipeline : IDisposable
+internal sealed class LikeAppleRenderPipeline : IDisposable
 {
-    private readonly ID3D11Device _device;
-    private readonly ID3D11DeviceContext _context;
+    private const float TwoPi = 6.2831853071795864769f;
+    private const float MeshWarpTimeScale = 5.0f;
 
-    private ID3D11VertexShader _rotationVertexShader = null!;
-    private ID3D11VertexShader _artworkFillVertexShader = null!;
-    private ID3D11VertexShader _fullscreenVertexShader = null!;
-    private ID3D11VertexShader _pinchVertexShader = null!;
-    private ID3D11PixelShader _rotationPixelShader = null!;
-    private ID3D11PixelShader _horizontalBlurPixelShader = null!;
-    private ID3D11PixelShader _verticalBlurPixelShader = null!;
-    private ID3D11PixelShader _ordinaryMaterialPixelShader = null!;
-    private ID3D11PixelShader _materialTreatedPixelShader = null!;
-    private ID3D11PixelShader _materialCompositePixelShader = null!;
-    private ID3D11PixelShader _pinchPixelShader = null!;
-    private ID3D11PixelShader _pinchCompositePixelShader = null!;
-    private ID3D11InputLayout _quadInputLayout = null!;
-    private ID3D11InputLayout _pinchInputLayout = null!;
-    private ID3D11Buffer _quadVertexBuffer = null!;
-    private ID3D11Buffer _quadIndexBuffer = null!;
-    private ID3D11Buffer _pinchVertexBuffer = null!;
-    private ID3D11Buffer _pinchIndexBuffer = null!;
-    private ID3D11Buffer _frameConstantBuffer = null!;
-    private ID3D11SamplerState _linearClampSampler = null!;
-    private ID3D11SamplerState _linearZeroBorderSampler = null!;
-    private ID3D11RasterizerState _rasterizerState = null!;
-    private int _pinchIndexCount;
-    private bool _disposed;
+    private const string TreatedMaterialSksl = """
+        uniform shader sourceTex;
+        uniform float blackScrimAlpha;
+        uniform float outputDitherStrength;
 
-    public LikeAppleRenderPipeline(
-        CanvasDevice canvasDevice,
-        LikeAppleShaderBytecode shaderBytecode,
-        LikeApplePinchVertex[] pinchVertices,
-        ushort[] pinchIndices)
+        float3 applySaturation(float3 color, float saturation) {
+            float3 redColumn = float3(
+                0.2126 + 0.7873 * saturation,
+                0.2126 - 0.2126 * saturation,
+                0.2126 - 0.2126 * saturation);
+            float3 greenColumn = float3(
+                0.7152 - 0.7152 * saturation,
+                0.7152 + 0.2848 * saturation,
+                0.7152 - 0.7152 * saturation);
+            float3 blueColumn = float3(
+                0.0722 - 0.0722 * saturation,
+                0.0722 - 0.0722 * saturation,
+                0.0722 + 0.9278 * saturation);
+            return redColumn * color.r + greenColumn * color.g + blueColumn * color.b;
+        }
+
+        float3 applyTreatedMaterial(float3 color) {
+            color = applySaturation(color, 1.4);
+            color = clamp(color, -0.752941, 1.25098);
+            color = applySaturation(color, 0.70);
+            return mix(color, float3(0.0), blackScrimAlpha);
+        }
+
+        half4 main(float2 coord) {
+            float4 s = float4(sourceTex.eval(coord));
+            float3 unpremul = s.rgb / max(s.a, 1.0 / 65535.0);
+            float3 color = applyTreatedMaterial(unpremul);
+
+            float dither = fract(52.9829189 * fract(dot(coord, float2(0.06711056, 0.00583715)))) - 0.5;
+            color += dither * (outputDitherStrength / 255.0);
+
+            return half4(half3(clamp(color, 0.07, 0.97)), 1.0);
+        }
+        """;
+
+    private static readonly Lazy<SKRuntimeEffect?> TreatedEffect = new(() =>
     {
-        _device = Win2DDirect3DBridge.GetDirect3DDevice(canvasDevice);
-        _context = _device.ImmediateContext;
-        try
-        {
-            CreateResources(shaderBytecode, pinchVertices, pinchIndices);
-        }
-        catch
-        {
-            Dispose();
-            throw;
-        }
+        var effect = SKRuntimeEffect.CreateShader(TreatedMaterialSksl, out var err);
+        if (effect is null)
+            Debug.WriteLine($"[LikeAppleRenderPipeline] SKSL compile error: {err}");
+        return effect;
+    });
+
+    private LikeApplePinchVertex[] _meshVertices;
+    private ushort[] _meshIndices;
+    private SKPoint[] _vertexPositions = [];
+    private SKPoint[] _vertexTexCoords = [];
+
+    public LikeAppleRenderPipeline(LikeApplePinchVertex[] meshVertices, ushort[] meshIndices)
+    {
+        _meshVertices = meshVertices;
+        _meshIndices = meshIndices;
+        EnsureVertexBuffers(meshVertices.Length);
     }
 
-    public LikeAppleGpuArtwork CreateArtwork(CanvasBitmap bitmap)
+    public void UpdatePinchMesh(LikeApplePinchVertex[] meshVertices, ushort[] meshIndices)
     {
-        ID3D11Texture2D texture = Win2DDirect3DBridge.GetTexture2D(bitmap);
-        ID3D11ShaderResourceView? view = null;
-        try
-        {
-            view = _device.CreateShaderResourceView(texture);
-            return new LikeAppleGpuArtwork(bitmap, texture, view);
-        }
-        catch
-        {
-            view?.Dispose();
-            texture.Dispose();
-            bitmap.Dispose();
-            throw;
-        }
+        _meshVertices = meshVertices;
+        _meshIndices = meshIndices;
+        EnsureVertexBuffers(meshVertices.Length);
     }
 
-    public LikeAppleRenderSurface CreateSurface(int width, int height)
+    private void EnsureVertexBuffers(int count)
     {
-        var description = new Texture2DDescription
+        if (_vertexPositions.Length != count)
         {
-            Width = (uint)width,
-            Height = (uint)height,
-            MipLevels = 1,
-            ArraySize = 1,
-            Format = Format.R16G16B16A16_Float,
-            SampleDescription = new Vortice.DXGI.SampleDescription(1, 0),
-            Usage = ResourceUsage.Default,
-            BindFlags = BindFlags.RenderTarget | BindFlags.ShaderResource,
-            CPUAccessFlags = CpuAccessFlags.None,
-            MiscFlags = ResourceOptionFlags.None,
-        };
-        ID3D11Texture2D texture = _device.CreateTexture2D(description);
-        ID3D11RenderTargetView? renderTarget = null;
-        ID3D11ShaderResourceView? shaderResource = null;
-        try
-        {
-            renderTarget = _device.CreateRenderTargetView(texture);
-            shaderResource = _device.CreateShaderResourceView(texture);
-            return new LikeAppleRenderSurface(
-                texture,
-                renderTarget,
-                shaderResource,
-                width,
-                height);
+            _vertexPositions = new SKPoint[count];
+            _vertexTexCoords = new SKPoint[count];
         }
-        catch
-        {
-            shaderResource?.Dispose();
-            renderTarget?.Dispose();
-            texture.Dispose();
-            throw;
-        }
-    }
-
-    public LikeAppleRenderSurface CreateOutputSurface(
-        CanvasRenderTarget outputTarget,
-        int width,
-        int height)
-    {
-        ID3D11Texture2D? texture = Win2DDirect3DBridge.GetTexture2D(outputTarget);
-        try
-        {
-            ID3D11RenderTargetView renderTarget = _device.CreateRenderTargetView(texture);
-            var surface = new LikeAppleRenderSurface(
-                texture,
-                renderTarget,
-                null,
-                width,
-                height);
-            texture = null;
-            return surface;
-        }
-        finally
-        {
-            texture?.Dispose();
-        }
-    }
-
-    public void UpdatePinchMesh(
-        LikeApplePinchVertex[] pinchVertices,
-        ushort[] pinchIndices)
-    {
-        ID3D11Buffer replacementVertices = _device.CreateBuffer(
-            pinchVertices,
-            BindFlags.VertexBuffer);
-        ID3D11Buffer replacementIndices;
-        try
-        {
-            replacementIndices = _device.CreateBuffer(
-                pinchIndices,
-                BindFlags.IndexBuffer);
-        }
-        catch
-        {
-            replacementVertices.Dispose();
-            throw;
-        }
-
-        ID3D11Buffer previousVertices = _pinchVertexBuffer;
-        ID3D11Buffer previousIndices = _pinchIndexBuffer;
-        _pinchVertexBuffer = replacementVertices;
-        _pinchIndexBuffer = replacementIndices;
-        _pinchIndexCount = pinchIndices.Length;
-        previousVertices.Dispose();
-        previousIndices.Dispose();
-    }
-
-    public void PrepareFrame()
-    {
-        _context.VSSetConstantBuffer(0, _frameConstantBuffer);
-        _context.PSSetConstantBuffer(0, _frameConstantBuffer);
-        _context.PSSetSampler(0, _linearClampSampler);
-        _context.PSSetSampler(1, _linearZeroBorderSampler);
-        _context.RSSetState(_rasterizerState);
-    }
-
-    public void UpdateConstants(in LikeAppleFrameConstants constants)
-    {
-        _context.UpdateSubresource(in constants, _frameConstantBuffer);
     }
 
     public void RenderBackdrop(
-        LikeAppleGpuArtwork currentArtwork,
-        LikeAppleGpuArtwork? previousArtwork,
-        LikeAppleRenderSurface rotationSurface,
-        LikeAppleRenderSurface horizontalBlurSurface,
-        LikeAppleRenderSurface verticalBlurSurface)
+        SKImage currentArtwork,
+        SKImage? previousArtwork,
+        in LikeAppleFrameConstants constants,
+        SKSurface rotationSurface,
+        SKSurface blurredSurface)
     {
-        RenderRotationPass(currentArtwork, previousArtwork, rotationSurface);
-        RenderBlurPass(
-            RequireShaderResource(rotationSurface),
-            horizontalBlurSurface,
-            _horizontalBlurPixelShader);
-        RenderBlurPass(
-            RequireShaderResource(horizontalBlurSurface),
-            verticalBlurSurface,
-            _verticalBlurPixelShader);
+        var w = rotationSurface.Canvas.DeviceClipBounds.Width;
+        var h = rotationSurface.Canvas.DeviceClipBounds.Height;
+        if (w <= 0 || h <= 0) return;
+
+        // Pass 1: ArtworkFill + 3 rotating artwork instances onto rotationSurface
+        var rotCanvas = rotationSurface.Canvas;
+        rotCanvas.Clear(SKColors.Transparent);
+
+        var mix = Math.Clamp(constants.TextureTransitionMix, 0f, 1f);
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+
+        // Background fill (ArtworkFillVertex): covers viewport with (uv - 0.5) / ViewScale + 0.5
+        DrawArtworkFill(rotCanvas, currentArtwork, previousArtwork, mix, constants.ViewScale, w, h, sampling);
+
+        // Three rotating instances matching RotationVertex exactly
+        var imageScale = constants.ImageScales.X;
+        for (var instanceId = 0; instanceId < 3; instanceId++)
+        {
+            DrawRotatingInstance(
+                rotCanvas,
+                currentArtwork,
+                previousArtwork,
+                mix,
+                instanceId,
+                constants.Time,
+                constants.RotationScale,
+                constants.ViewScale,
+                imageScale,
+                w,
+                h,
+                sampling);
+        }
+
+        rotCanvas.Flush();
+        using var rotSnapshot = rotationSurface.Snapshot();
+
+        // Pass 2: Gaussian blur on GPU onto blurredSurface
+        var blurCanvas = blurredSurface.Canvas;
+        blurCanvas.Clear(SKColors.Transparent);
+        var sigmaX = MathF.Max(0.1f, 42.5f * constants.BlurScale.X);
+        var sigmaY = MathF.Max(0.1f, 42.5f * constants.BlurScale.Y);
+        using var blurFilter = SKImageFilter.CreateBlur(sigmaX, sigmaY, SKShaderTileMode.Decal);
+        using var blurPaint = new SKPaint
+        {
+            IsAntialias = true,
+            ImageFilter = blurFilter
+        };
+        blurCanvas.DrawImage(rotSnapshot, 0, 0, sampling, blurPaint);
+        blurCanvas.Flush();
     }
 
     public void RenderComposite(
-        LikeAppleRenderSurface lyricsBackdrop,
-        LikeAppleRenderSurface ordinaryBackdrop,
-        LikeAppleRenderSurface outputSurface,
-        float lyricsModeMix)
+        SKSurface lyricsBlurSurface,
+        SKSurface ordinaryBlurSurface,
+        SKSurface outputSurface,
+        int outputWidth,
+        int outputHeight,
+        in LikeAppleFrameConstants constants)
     {
-        SetViewport(outputSurface.Width, outputSurface.Height);
-        SetRenderTarget(outputSurface.RenderTargetView);
-        _context.ClearRenderTargetView(
-            outputSurface.RenderTargetView,
-            new Color4(0f, 0f, 0f, 1f));
+        var canvas = outputSurface.Canvas;
+        canvas.Clear(SKColors.Black);
 
-        if (lyricsModeMix <= 0f)
+        var lyricsMix = Math.Clamp(constants.LyricsModeMix, 0f, 1f);
+        var needsOrdinary = lyricsMix < 0.9999f;
+        var needsLyrics = lyricsMix > 0.0001f;
+
+        if (needsOrdinary)
         {
-            BindPixelShaderResources(RequireShaderResource(ordinaryBackdrop));
-            DrawFullscreenMaterial(_ordinaryMaterialPixelShader);
+            using var ordinaryImg = ordinaryBlurSurface.Snapshot();
+            DrawOrdinaryPass(canvas, ordinaryImg, outputWidth, outputHeight, constants, 1f);
+        }
+
+        if (needsLyrics)
+        {
+            using var lyricsImg = lyricsBlurSurface.Snapshot();
+            DrawPinchPass(canvas, lyricsImg, outputWidth, outputHeight, constants, needsOrdinary ? lyricsMix : 1f);
+        }
+
+        canvas.Flush();
+    }
+
+    private static void DrawArtworkFill(
+        SKCanvas canvas,
+        SKImage current,
+        SKImage? previous,
+        float mix,
+        Vector2 viewScale,
+        int width,
+        int height,
+        SKSamplingOptions sampling)
+    {
+        // Inverse of (uv - 0.5) / viewScale + 0.5: draws artwork scaled by viewScale around center.
+        var drawW = width * viewScale.X;
+        var drawH = height * viewScale.Y;
+        var dest = new SKRect(
+            (width - drawW) * 0.5f,
+            (height - drawH) * 0.5f,
+            (width + drawW) * 0.5f,
+            (height + drawH) * 0.5f);
+
+        DrawBlendedArtwork(canvas, current, previous, mix, dest, sampling);
+    }
+
+    private static void DrawRotatingInstance(
+        SKCanvas canvas,
+        SKImage current,
+        SKImage? previous,
+        float mix,
+        int instanceId,
+        float time,
+        float rotationScale,
+        Vector2 viewScale,
+        float imageScale,
+        int width,
+        int height,
+        SKSamplingOptions sampling)
+    {
+        var timeScale = instanceId switch { 1 => 70f, 2 => 90f, _ => 120f };
+        var modelScale = instanceId == 0 ? 1.4f : 0.7f;
+        var translation = instanceId switch
+        {
+            1 => new Vector2(-0.25f, 0.15f),
+            2 => new Vector2(0.7f, 0.7f),
+            _ => Vector2.Zero
+        };
+
+        var angle = time * rotationScale * TwoPi / timeScale;
+        var parentAngle = instanceId == 2 ? time * rotationScale * TwoPi / 120f : 0f;
+
+        // Compute the 4 NDC quad corners (-1,-1), (1,-1), (1,1), (-1,1) using RotationVertex math,
+        // or directly build the exact 2D affine matrix from quad [-1,1] -> pixel coordinates!
+        // In RotationVertex (Y up in NDC):
+        // p = RotateCCW(p, angle) * modelScale + translation
+        // p = p * viewScale
+        // if (instanceId == 2) p = RotateCCW(p, parentAngle)
+        // p = p * imageScale
+        // screenX = (p.x * 0.5 + 0.5) * width
+        // screenY = (0.5 - p.y * 0.5) * height
+        Vector2 TransformCorner(float nx, float ny)
+        {
+            var p = RotateCCW(new Vector2(nx, ny), angle);
+            p *= modelScale;
+            p += translation;
+            p *= viewScale;
+            if (instanceId == 2) p = RotateCCW(p, parentAngle);
+            p *= imageScale;
+            return new Vector2((p.X * 0.5f + 0.5f) * width, (0.5f - p.Y * 0.5f) * height);
+        }
+
+        // Affine mapping from source rect [0..1, 0..1] (top-left = NDC (-1,1), top-right = (1,1), bottom-left = (-1,-1))
+        var tl = TransformCorner(-1f, 1f);
+        var tr = TransformCorner(1f, 1f);
+        var bl = TransformCorner(-1f, -1f);
+
+        var axisX = tr - tl;
+        var axisY = bl - tl;
+        var matrix = new SKMatrix(
+            axisX.X, axisY.X, tl.X,
+            axisX.Y, axisY.Y, tl.Y,
+            0f, 0f, 1f);
+
+        var save = canvas.Save();
+        try
+        {
+            canvas.Concat(in matrix);
+            DrawBlendedArtwork(canvas, current, previous, mix, new SKRect(0, 0, 1, 1), sampling);
+        }
+        finally
+        {
+            canvas.RestoreToCount(save);
+        }
+    }
+
+    private static Vector2 RotateCCW(Vector2 v, float angle)
+    {
+        var (s, c) = MathF.SinCos(angle);
+        return new Vector2(c * v.X - s * v.Y, s * v.X + c * v.Y);
+    }
+
+    private static void DrawBlendedArtwork(
+        SKCanvas canvas,
+        SKImage current,
+        SKImage? previous,
+        float mix,
+        SKRect dest,
+        SKSamplingOptions sampling)
+    {
+        if (previous is not null && mix < 0.9999f)
+        {
+            using var prevPaint = new SKPaint { IsAntialias = true };
+            canvas.DrawImage(previous, new SKRect(0, 0, previous.Width, previous.Height), dest, sampling, prevPaint);
+
+            if (mix > 0.0001f)
+            {
+                using var curPaint = new SKPaint
+                {
+                    IsAntialias = true,
+                    Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(mix * 255f), 0, 255))
+                };
+                canvas.DrawImage(current, new SKRect(0, 0, current.Width, current.Height), dest, sampling, curPaint);
+            }
+        }
+        else
+        {
+            using var curPaint = new SKPaint { IsAntialias = true };
+            canvas.DrawImage(current, new SKRect(0, 0, current.Width, current.Height), dest, sampling, curPaint);
+        }
+    }
+
+    private static void DrawOrdinaryPass(
+        SKCanvas canvas,
+        SKImage blurredImage,
+        int outputWidth,
+        int outputHeight,
+        in LikeAppleFrameConstants constants,
+        float opacity)
+    {
+        var effect = TreatedEffect.Value;
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
+        var scaleX = outputWidth / (float)Math.Max(1, blurredImage.Width);
+        var scaleY = outputHeight / (float)Math.Max(1, blurredImage.Height);
+        var imgMatrix = SKMatrix.CreateScale(scaleX, scaleY);
+
+        if (effect is null)
+        {
+            using var fb = new SKPaint { Color = new SKColor(255, 255, 255, (byte)(opacity * 255f)) };
+            canvas.DrawImage(blurredImage, new SKRect(0, 0, outputWidth, outputHeight), sampling, fb);
             return;
         }
 
-        if (lyricsModeMix >= 1f)
+        using var imgShader = blurredImage.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, sampling, imgMatrix);
+        var uniforms = new SKRuntimeEffectUniforms(effect)
         {
-            BindPixelShaderResources(RequireShaderResource(lyricsBackdrop));
-            DrawFullscreenMaterial(_materialTreatedPixelShader);
-            DrawPinchMesh(_pinchPixelShader);
-            return;
+            ["blackScrimAlpha"] = constants.BlackScrimAlpha,
+            ["outputDitherStrength"] = constants.OutputDitherStrength
+        };
+        var children = new SKRuntimeEffectChildren(effect)
+        {
+            ["sourceTex"] = imgShader
+        };
+        using var shader = effect.ToShader(uniforms, children);
+        using var paint = new SKPaint
+        {
+            Shader = shader,
+            Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
+        };
+        canvas.DrawRect(0, 0, outputWidth, outputHeight, paint);
+    }
+
+    private void DrawPinchPass(
+        SKCanvas canvas,
+        SKImage blurredImage,
+        int outputWidth,
+        int outputHeight,
+        in LikeAppleFrameConstants constants,
+        float opacity)
+    {
+        // Exact PinchVertex time-warp formula
+        var phase = MathF.Acos(Math.Clamp(MathF.Sin(constants.Time * MathF.PI / MeshWarpTimeScale), -1f, 1f)) / MathF.PI;
+        var mixValue = phase * phase * (3f - 2f * phase);
+
+        var texW = (float)Math.Max(1, blurredImage.Width);
+        var texH = (float)Math.Max(1, blurredImage.Height);
+        var pt = constants.PinchTextureTransform;
+        var vertices = _meshVertices;
+
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            var v = vertices[i];
+            var warped = Vector2.Lerp(v.From, v.To, mixValue);
+            _vertexPositions[i] = new SKPoint(
+                (warped.X * 0.5f + 0.5f) * outputWidth,
+                (0.5f - warped.Y * 0.5f) * outputHeight);
+            var u = v.TextureCoordinate.X * pt.X + pt.Z;
+            var tv = v.TextureCoordinate.Y * pt.Y + pt.W;
+            _vertexTexCoords[i] = new SKPoint(u * texW, tv * texH);
         }
 
-        BindPixelShaderResources(
-            RequireShaderResource(lyricsBackdrop),
-            RequireShaderResource(ordinaryBackdrop));
-        DrawFullscreenMaterial(_materialCompositePixelShader);
-        DrawPinchMesh(_pinchCompositePixelShader);
-    }
+        var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
+        using var imgShader = blurredImage.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, sampling);
 
-    public void CompleteFrame()
-    {
-        UnbindPixelShaderResources(2);
-        SetRenderTarget(null);
-    }
-
-    public void ThrowIfDeviceRemoved()
-    {
-        var removedReason = _device.DeviceRemovedReason;
-        if (removedReason.Failure)
+        var effect = TreatedEffect.Value;
+        SKShader? finalShader = null;
+        try
         {
-            removedReason.CheckError();
+            if (effect is not null)
+            {
+                var uniforms = new SKRuntimeEffectUniforms(effect)
+                {
+                    ["blackScrimAlpha"] = constants.BlackScrimAlpha,
+                    ["outputDitherStrength"] = constants.OutputDitherStrength
+                };
+                var children = new SKRuntimeEffectChildren(effect)
+                {
+                    ["sourceTex"] = imgShader
+                };
+                finalShader = effect.ToShader(uniforms, children);
+            }
+
+            using var paint = new SKPaint
+            {
+                IsAntialias = false,
+                Shader = finalShader ?? imgShader,
+                Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
+            };
+            using var skVertices = SKVertices.CreateCopy(
+                SKVertexMode.Triangles,
+                _vertexPositions,
+                _vertexTexCoords,
+                null,
+                _meshIndices);
+            canvas.DrawVertices(skVertices, SKBlendMode.Dst, paint);
+        }
+        finally
+        {
+            finalShader?.Dispose();
         }
     }
-
-    public void ClearState() => _context.ClearState();
-
-    public void ClearAndFlush()
-    {
-        _context.ClearState();
-        _context.Flush();
-    }
-
-    private void CreateResources(
-        LikeAppleShaderBytecode shaderBytecode,
-        LikeApplePinchVertex[] pinchVertices,
-        ushort[] pinchIndices)
-    {
-        _rotationVertexShader = CreateVertexShader(shaderBytecode.RotationVertex);
-        _artworkFillVertexShader = CreateVertexShader(shaderBytecode.ArtworkFillVertex);
-        _fullscreenVertexShader = CreateVertexShader(shaderBytecode.FullscreenVertex);
-        _pinchVertexShader = CreateVertexShader(shaderBytecode.PinchVertex);
-        _rotationPixelShader = CreatePixelShader(shaderBytecode.RotationPixel);
-        _horizontalBlurPixelShader = CreatePixelShader(shaderBytecode.BlurHorizontalPixel);
-        _verticalBlurPixelShader = CreatePixelShader(shaderBytecode.BlurVerticalPixel);
-        _ordinaryMaterialPixelShader = CreatePixelShader(shaderBytecode.OrdinaryMaterialPixel);
-        _materialTreatedPixelShader = CreatePixelShader(shaderBytecode.MaterialTreatedPixel);
-        _materialCompositePixelShader = CreatePixelShader(shaderBytecode.MaterialCompositePixel);
-        _pinchPixelShader = CreatePixelShader(shaderBytecode.PinchPixel);
-        _pinchCompositePixelShader = CreatePixelShader(shaderBytecode.PinchCompositePixel);
-
-        _quadInputLayout = _device.CreateInputLayout(
-        [
-            new InputElementDescription("POSITION", 0, Format.R32G32B32A32_Float, 0, 0),
-            new InputElementDescription("TEXCOORD", 0, Format.R32G32_Float, 16, 0),
-        ],
-            shaderBytecode.RotationVertex);
-        _pinchInputLayout = _device.CreateInputLayout(
-        [
-            new InputElementDescription("FROMPOS", 0, Format.R32G32_Float, 0, 0),
-            new InputElementDescription("TOPOS", 0, Format.R32G32_Float, 8, 0),
-            new InputElementDescription("TEXCOORD", 0, Format.R32G32_Float, 16, 0),
-        ],
-            shaderBytecode.PinchVertex);
-
-        LikeAppleQuadVertex[] quadVertices =
-        [
-            new(new Vector4(-1f, -1f, 0f, 1f), new Vector2(0f, 1f)),
-            new(new Vector4(-1f, 1f, 0f, 1f), new Vector2(0f, 0f)),
-            new(new Vector4(1f, 1f, 0f, 1f), new Vector2(1f, 0f)),
-            new(new Vector4(1f, -1f, 0f, 1f), new Vector2(1f, 1f)),
-        ];
-        ushort[] quadIndices = [0, 1, 2, 2, 3, 0];
-        _quadVertexBuffer = _device.CreateBuffer(quadVertices, BindFlags.VertexBuffer);
-        _quadIndexBuffer = _device.CreateBuffer(quadIndices, BindFlags.IndexBuffer);
-        _pinchVertexBuffer = _device.CreateBuffer(pinchVertices, BindFlags.VertexBuffer);
-        _pinchIndexBuffer = _device.CreateBuffer(pinchIndices, BindFlags.IndexBuffer);
-        _pinchIndexCount = pinchIndices.Length;
-        _frameConstantBuffer = _device.CreateBuffer(
-            (uint)sizeof(LikeAppleFrameConstants),
-            BindFlags.ConstantBuffer,
-            ResourceUsage.Default,
-            CpuAccessFlags.None,
-            ResourceOptionFlags.None,
-            0);
-
-        _linearClampSampler = CreateLinearSampler(TextureAddressMode.Clamp);
-        _linearZeroBorderSampler = CreateLinearSampler(TextureAddressMode.Border);
-        _rasterizerState = _device.CreateRasterizerState(
-            new RasterizerDescription(
-                CullMode.None,
-                FillMode.Solid));
-    }
-
-    private ID3D11SamplerState CreateLinearSampler(TextureAddressMode addressMode)
-    {
-        return _device.CreateSamplerState(new SamplerDescription(
-            Filter.MinMagMipLinear,
-            addressMode,
-            0f,
-            1,
-            ComparisonFunction.Never,
-            0f,
-            float.MaxValue));
-    }
-
-    private void RenderRotationPass(
-        LikeAppleGpuArtwork currentArtwork,
-        LikeAppleGpuArtwork? previousArtwork,
-        LikeAppleRenderSurface rotationSurface)
-    {
-        SetViewport(rotationSurface.Width, rotationSurface.Height);
-        SetRenderTarget(rotationSurface.RenderTargetView);
-        _context.ClearRenderTargetView(
-            rotationSurface.RenderTargetView,
-            new Color4(0f, 0f, 0f, 1f));
-        _context.IASetInputLayout(_quadInputLayout);
-        _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        BindVertexBuffer(_quadVertexBuffer, sizeof(LikeAppleQuadVertex));
-        _context.IASetIndexBuffer(_quadIndexBuffer, Format.R16_UInt, 0);
-        _context.VSSetShader(_rotationVertexShader, null, 0);
-        _context.PSSetShader(_rotationPixelShader, null, 0);
-        BindPixelShaderResources(
-            currentArtwork.ShaderResourceView,
-            previousArtwork?.ShaderResourceView ?? currentArtwork.ShaderResourceView);
-
-        _context.VSSetShader(_artworkFillVertexShader, null, 0);
-        _context.DrawIndexed(6, 0, 0);
-        _context.VSSetShader(_rotationVertexShader, null, 0);
-        _context.DrawIndexedInstanced(6, 3, 0, 0, 0);
-        UnbindPixelShaderResources(2);
-    }
-
-    private void RenderBlurPass(
-        ID3D11ShaderResourceView source,
-        LikeAppleRenderSurface target,
-        ID3D11PixelShader shader)
-    {
-        SetViewport(target.Width, target.Height);
-        SetRenderTarget(target.RenderTargetView);
-        _context.IASetInputLayout(_quadInputLayout);
-        _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        BindVertexBuffer(_quadVertexBuffer, sizeof(LikeAppleQuadVertex));
-        _context.IASetIndexBuffer(_quadIndexBuffer, Format.R16_UInt, 0);
-        _context.VSSetShader(_fullscreenVertexShader, null, 0);
-        _context.PSSetShader(shader, null, 0);
-        BindPixelShaderResources(source);
-        _context.DrawIndexed(6, 0, 0);
-        UnbindPixelShaderResources(1);
-    }
-
-    private void DrawFullscreenMaterial(ID3D11PixelShader pixelShader)
-    {
-        _context.IASetInputLayout(_quadInputLayout);
-        _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        BindVertexBuffer(_quadVertexBuffer, sizeof(LikeAppleQuadVertex));
-        _context.IASetIndexBuffer(_quadIndexBuffer, Format.R16_UInt, 0);
-        _context.VSSetShader(_fullscreenVertexShader, null, 0);
-        _context.PSSetShader(pixelShader, null, 0);
-        _context.DrawIndexed(6, 0, 0);
-    }
-
-    private void DrawPinchMesh(ID3D11PixelShader pixelShader)
-    {
-        _context.IASetInputLayout(_pinchInputLayout);
-        _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        BindVertexBuffer(_pinchVertexBuffer, sizeof(LikeApplePinchVertex));
-        _context.IASetIndexBuffer(_pinchIndexBuffer, Format.R16_UInt, 0);
-        _context.VSSetShader(_pinchVertexShader, null, 0);
-        _context.PSSetShader(pixelShader, null, 0);
-        _context.DrawIndexed((uint)_pinchIndexCount, 0, 0);
-    }
-
-    private ID3D11VertexShader CreateVertexShader(byte[] bytecode) =>
-        _device.CreateVertexShader(bytecode.AsSpan());
-
-    private ID3D11PixelShader CreatePixelShader(byte[] bytecode) =>
-        _device.CreatePixelShader(bytecode.AsSpan());
-
-    private void SetRenderTarget(ID3D11RenderTargetView? renderTarget)
-    {
-        if (renderTarget is null)
-        {
-            _context.OMSetRenderTargets(
-                0,
-                Array.Empty<ID3D11RenderTargetView>(),
-                null);
-            return;
-        }
-        _context.OMSetRenderTargets(renderTarget, null);
-    }
-
-    private void SetViewport(int width, int height)
-    {
-        _context.RSSetViewport(new Viewport(width, height));
-    }
-
-    private void BindVertexBuffer(ID3D11Buffer buffer, int stride)
-    {
-        _context.IASetVertexBuffer(0, buffer, (uint)stride);
-    }
-
-    private void BindPixelShaderResources(ID3D11ShaderResourceView resource)
-    {
-        _context.PSSetShaderResource(0, resource);
-    }
-
-    private void BindPixelShaderResources(ID3D11ShaderResourceView first, ID3D11ShaderResourceView second)
-    {
-        _context.PSSetShaderResource(0, first);
-        _context.PSSetShaderResource(1, second);
-    }
-
-    private void UnbindPixelShaderResources(int count)
-    {
-        for (uint index = 0; index < (uint)count; index++)
-        {
-            _context.PSSetShaderResource(index, null!);
-        }
-    }
-
-    private static ID3D11ShaderResourceView RequireShaderResource(
-        LikeAppleRenderSurface surface) =>
-        surface.ShaderResourceView ??
-        throw new InvalidOperationException("The render surface has no shader resource view.");
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-        _disposed = true;
-
-        _rasterizerState?.Dispose();
-        _linearZeroBorderSampler?.Dispose();
-        _linearClampSampler?.Dispose();
-        _frameConstantBuffer?.Dispose();
-        _pinchIndexBuffer?.Dispose();
-        _pinchVertexBuffer?.Dispose();
-        _quadIndexBuffer?.Dispose();
-        _quadVertexBuffer?.Dispose();
-        _pinchInputLayout?.Dispose();
-        _quadInputLayout?.Dispose();
-        _pinchCompositePixelShader?.Dispose();
-        _pinchPixelShader?.Dispose();
-        _materialCompositePixelShader?.Dispose();
-        _materialTreatedPixelShader?.Dispose();
-        _ordinaryMaterialPixelShader?.Dispose();
-        _verticalBlurPixelShader?.Dispose();
-        _horizontalBlurPixelShader?.Dispose();
-        _rotationPixelShader?.Dispose();
-        _pinchVertexShader?.Dispose();
-        _fullscreenVertexShader?.Dispose();
-        _artworkFillVertexShader?.Dispose();
-        _rotationVertexShader?.Dispose();
-        _context.Dispose();
-        _device.Dispose();
     }
 }

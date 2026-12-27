@@ -1,14 +1,15 @@
 #nullable enable
+using System;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer;
 using HyPlayer.LyricRenderer.Abstraction;
 using HyPlayer.LyricRenderer.LyricLineRenderers;
 using HyPlayer.LyricRenderer.RollingCalculators;
+using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.LyricRenderer.Text;
-using Microsoft.Graphics.Canvas.UI.Xaml;
-using System;
-using Windows.UI;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
 
 namespace HyPlayer.UI.Dialogs;
 
@@ -30,14 +31,15 @@ internal static class LyricRenderSettingsEditor
 
     public static void Toggle(StackPanel panel, string label, bool value, Action<bool> changed)
     {
-        var toggle = new ToggleSwitch { Header = label, IsOn = value };
-        toggle.Toggled += (_, _) => changed(toggle.IsOn);
+        var toggle = new ToggleSwitch { Content = label, IsChecked = value };
+        toggle.IsCheckedChanged += (_, _) => changed(toggle.IsChecked == true);
         panel.Children.Add(toggle);
     }
 
     public static void Choice<T>(StackPanel panel, string label, T value, (string Name, T Value)[] choices, Action<T> changed) where T : struct
     {
-        var combo = new ComboBox { Header = label, HorizontalAlignment = HorizontalAlignment.Stretch };
+        panel.Children.Add(new TextBlock { Text = label });
+        var combo = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         foreach (var item in choices)
         {
             var option = new ComboBoxItem { Content = item.Name, Tag = item.Value };
@@ -85,12 +87,14 @@ internal sealed class LyricSettingsPreview : IDisposable
     }
 
     public void Settings(LyricRenderSettings settings) => _view.SetRenderSettings(settings);
-    public void Size(SizeChangedEventArgs args)
+
+    public void Size(Size newSize)
     {
-        if (args.NewSize.Width > 0 && args.NewSize.Height > 0)
-            _view.Redesign((float)args.NewSize.Width, (float)args.NewSize.Height, 96);
+        if (newSize.Width > 0 && newSize.Height > 0)
+            _view.Redesign((float)newSize.Width, (float)newSize.Height, 96);
     }
-    public void Draw(CanvasAnimatedDrawEventArgs args)
+
+    public void Draw(SkiaCanvasDrawEventArgs args)
     {
         if (_closed) return;
         var time = (long)(args.Timing.TotalTime.TotalMilliseconds % 9000);
@@ -98,6 +102,7 @@ internal sealed class LyricSettingsPreview : IDisposable
         _view.Context.CurrentLyricTime = time;
         _view.Draw(args.DrawingSession, args.Timing);
     }
+
     public void Dispose()
     {
         _closed = true;

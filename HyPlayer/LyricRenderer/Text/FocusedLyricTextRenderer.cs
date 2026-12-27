@@ -1,15 +1,11 @@
 #nullable enable
+using Avalonia;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer.Abstraction;
-using HyPlayer.UI.Effects;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Brushes;
-using Microsoft.Graphics.Canvas.Effects;
-using Microsoft.Graphics.Canvas.Text;
+using HyPlayer.LyricRenderer.Skia;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Windows.Foundation;
-using Windows.UI;
 
 namespace HyPlayer.LyricRenderer.Text;
 

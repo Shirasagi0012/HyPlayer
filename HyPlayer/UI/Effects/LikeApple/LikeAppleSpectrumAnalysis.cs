@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Numerics;
-using HyPlayer.UWP.Chopin.Utils;
+using HyPlayer.Platform.Playback;
 
 namespace HyPlayer.UI.Effects.LikeApple;
 

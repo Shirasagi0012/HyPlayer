@@ -1,7 +1,5 @@
-using Windows.UI;
-using Windows.UI.Text;
-using Microsoft.Graphics.Canvas.Text;
-using FontStyle = Windows.UI.Text.FontStyle;
+using Avalonia.Media;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.Domain.Lyrics;
 

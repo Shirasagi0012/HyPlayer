@@ -2,6 +2,7 @@ using Depository.Abstraction.Interfaces;
 using Depository.Extensions;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Navigation;
+using HyPlayer.Features.Lyrics.Effects;
 using HyPlayer.Platform.Xaml;
 using HyPlayer.Shell.Input;
 using HyPlayer.Shell.Login;
@@ -44,6 +45,7 @@ internal static partial class HyPlayerComposition
         depository.AddSingleton<AppearanceCustomizer>();
         depository.AddSingleton<NavigationShellViewModel>();
         depository.AddSingleton<IShellHostStateService, ShellHostStateService>();
+        depository.AddSingleton<ILyricRenderSettingsService, LyricRenderSettingsService>();
         depository.AddSingleton<ILoadEnvironment, ShellLoadEnvironment>();
         depository.AddSingleton<IKeyboardShortcutService, KeyboardShortcutService>();
         depository.AddTransient<ShellSearchViewModel>();

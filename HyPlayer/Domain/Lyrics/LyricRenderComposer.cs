@@ -3,16 +3,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using Windows.UI;
-using Windows.UI.Text;
-using Windows.UI.Xaml.Media.Animation;
+using Avalonia;
+using Avalonia.Media;
 using HyPlayer.Domain.Lyrics.LyricParser.Abstraction;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Effects;
-using Microsoft.Graphics.Canvas.Geometry;
-using Microsoft.Graphics.Canvas.Text;
-using FontStyle = Windows.UI.Text.FontStyle;
-using Size = Windows.Foundation.Size;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.Domain.Lyrics;
 

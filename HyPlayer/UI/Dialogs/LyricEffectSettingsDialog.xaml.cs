@@ -1,16 +1,17 @@
 #nullable enable
+using System;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Features.Lyrics.Effects;
 using HyPlayer.LyricRenderer.Abstraction;
-using Microsoft.Graphics.Canvas.UI.Xaml;
-using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.UI.Dialogs;
 
 /// <summary>Edits built-in 行切换特效 parameters with a local live preview.</summary>
-public sealed partial class LyricEffectSettingsDialog : ContentDialog
+public sealed partial class LyricEffectSettingsDialog : FAContentDialog
 {
     private readonly ILyricRenderSettingsService _settings = Ioc.Default.GetRequiredService<ILyricRenderSettingsService>();
     private readonly LyricSettingsPreview _preview = new();
@@ -43,17 +44,23 @@ public sealed partial class LyricEffectSettingsDialog : ContentDialog
 
     private LyricRenderSettings Draft() => _settings.Current with { Line = _draft.Normalize() };
     private void Preview() => _preview.Settings(Draft());
-    private void Preview_Draw(ICanvasAnimatedControl sender, CanvasAnimatedDrawEventArgs args) => _preview.Draw(args);
-    private void Preview_SizeChanged(object sender, SizeChangedEventArgs args) => _preview.Size(args);
-    private void Preview_Unloaded(object sender, RoutedEventArgs args) => _preview.Dispose();
-    private void Dialog_Save(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    private void Preview_Draw(object? sender, SkiaCanvasDrawEventArgs args) => _preview.Draw(args);
+    private void Preview_SizeChanged(object? sender, SizeChangedEventArgs args) => _preview.Size(args.NewSize);
+    private void Preview_Unloaded(object? sender, RoutedEventArgs args)
+    {
+        PreviewCanvas.Paused = true;
+        _preview.Dispose();
+    }
+
+    private void Dialog_Save(FAContentDialog sender, FAContentDialogButtonClickEventArgs args)
     {
         try { _settings.Commit(Draft()); }
         catch (Exception error) { args.Cancel = true; StatusText.Text = $"保存失败：{error.Message}"; }
     }
-    private void Dialog_Closed(ContentDialog sender, ContentDialogClosedEventArgs args)
+
+    private void Dialog_Closed(FAContentDialog sender, FAContentDialogClosedEventArgs args)
     {
+        PreviewCanvas.Paused = true;
         _preview.Dispose();
-        PreviewCanvas.RemoveFromVisualTree();
     }
 }

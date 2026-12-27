@@ -351,6 +351,7 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
         _surface = device.GrContext is { } gr
             ? SKSurface.Create(gr, true, info) ?? SKSurface.Create(info)
             : SKSurface.Create(info);
+        _surface?.Canvas.Clear(SKColors.Transparent);
     }
 
     public CanvasDevice Device { get; }
@@ -458,7 +459,7 @@ public sealed class CanvasCommandList : ICanvasImage, ICanvasResourceCreator
         {
             _picture = recorder.EndRecording();
             recorder.Dispose();
-        });
+        }, isCommandList: true);
     }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,

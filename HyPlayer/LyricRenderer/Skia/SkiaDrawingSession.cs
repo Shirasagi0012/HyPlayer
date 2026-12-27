@@ -12,15 +12,17 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
     private readonly SKCanvas _canvas;
     private readonly Action? _onDispose;
     private readonly SKMatrix _baseMatrix;
+    private readonly bool _isCommandList;
     private Matrix3x2 _transform = Matrix3x2.Identity;
     private bool _disposed;
 
-    public CanvasDrawingSession(SKCanvas canvas, CanvasDevice device, float dpi = 96f, Action? onDispose = null)
+    public CanvasDrawingSession(SKCanvas canvas, CanvasDevice device, float dpi = 96f, Action? onDispose = null, bool isCommandList = false)
     {
         _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
         Device = device ?? throw new ArgumentNullException(nameof(device));
         Dpi = dpi <= 0 ? 96f : dpi;
         _onDispose = onDispose;
+        _isCommandList = isCommandList;
         _baseMatrix = _canvas.TotalMatrix;
     }
 
@@ -46,7 +48,15 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
 
     public void Clear(Color color)
     {
-        _canvas.Clear(ToSKColor(color));
+        if (_isCommandList)
+        {
+            // A recorded SKPicture (CanvasCommandList) starts empty/transparent.
+            // Recording SKCanvas.Clear(Transparent) would replay SKBlendMode.Src onto
+            // the target surface during DrawImage and erase/whiten pixels behind it.
+            if (color.A == 0) return;
+        }
+
+        _canvas.Clear(color.A == 0 ? SKColors.Transparent : ToSKColor(color));
     }
 
     public void FillRectangle(float x, float y, float width, float height, Color color)

@@ -383,10 +383,21 @@
                             <fa:FASettingsExpanderItem Content="背景显示模式">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ComboBox SelectedIndex="{Binding UI.ExpandedPlayerBackgroundType, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
-                                        <ComboBoxItem Content="纯色" />
                                         <ComboBoxItem Content="封面模糊" />
-                                        <ComboBoxItem Content="类 Apple Music 动态背景" />
+                                        <ComboBoxItem Content="封面主题色" />
+                                        <ComboBoxItem Content="动态渐变" />
                                         <ComboBoxItem Content="Isolation 动态流体" />
+                                        <ComboBoxItem Content="类 Apple Music 动态背景" />
+                                    </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="主题取色算法" Description="PattleCNN 使用本地 ONNX 神经网络提取封面配色">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ComboBox SelectedIndex="{Binding UI.ColorGeneratorType, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
+                                        <ComboBoxItem Content="K-Means" />
+                                        <ComboBoxItem Content="OctTree" />
+                                        <ComboBoxItem Content="自动 (Impressionist)" />
+                                        <ComboBoxItem Content="PattleCNN (ONNX)" />
                                     </ComboBox>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>

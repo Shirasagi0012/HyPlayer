@@ -11,7 +11,7 @@ namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 public sealed class DebugOverlayLayer : IExpandedCanvasLayer, IDisposable
 {
     private const float OverlayWidth = 300;
-    private const float OverlayHeight = 375;
+    private const float OverlayHeight = 410;
     private const int WindowSeconds = 10;
     private const double TextRefreshMilliseconds = 250;
     private const double TrackChangeMilliseconds = 1500;

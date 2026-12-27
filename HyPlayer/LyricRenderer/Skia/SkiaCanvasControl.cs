@@ -25,14 +25,13 @@ public class SkiaCanvasControl : Control
 {
     private readonly CanvasDevice _device = new();
     private readonly Stopwatch _totalClock = new();
-    private long _lastFrameTicks;
+    private long _lastRenderTicks;
     private long _updateCount;
     private bool _frameScheduled;
     private bool _paused;
     private bool _attached;
     private bool _resourcesCreated;
     private TimeSpan _targetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
-    private TimeSpan _accumulatedElapsed;
 
     public CanvasDevice Device => _device;
 
@@ -55,7 +54,11 @@ public class SkiaCanvasControl : Control
             if (_paused == value) return;
             _paused = value;
             if (!_paused && _attached)
+            {
+                _lastRenderTicks = Stopwatch.GetTimestamp();
+                InvalidateVisual();
                 ScheduleNextFrame();
+            }
         }
     }
 
@@ -93,9 +96,12 @@ public class SkiaCanvasControl : Control
         base.OnAttachedToVisualTree(e);
         _attached = true;
         _totalClock.Start();
-        _lastFrameTicks = Stopwatch.GetTimestamp();
+        _lastRenderTicks = Stopwatch.GetTimestamp();
         if (!_paused)
+        {
+            InvalidateVisual();
             ScheduleNextFrame();
+        }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -120,21 +126,10 @@ public class SkiaCanvasControl : Control
         _frameScheduled = false;
         if (!_attached || _paused) return;
 
-        var now = Stopwatch.GetTimestamp();
-        var dt = _lastFrameTicks == 0 ? TargetElapsedTime : Stopwatch.GetElapsedTime(_lastFrameTicks, now);
-        _lastFrameTicks = now;
-        if (dt > TimeSpan.FromMilliseconds(250)) dt = TimeSpan.FromMilliseconds(250);
-
-        _accumulatedElapsed += dt;
-        // Allow slight jitter (15%) so 60Hz VSync never skips every other frame
-        if (_accumulatedElapsed + TimeSpan.FromMilliseconds(2) >= TargetElapsedTime)
-        {
-            _accumulatedElapsed = TimeSpan.Zero;
-            InvalidateVisual();
-        }
-
-        if (!_paused && _attached)
-            ScheduleNextFrame();
+        // Always invalidate on animation frame so Wayland wl_surface_frame
+        // continues receiving commits and never stalls the render loop.
+        InvalidateVisual();
+        ScheduleNextFrame();
     }
 
     public override void Render(DrawingContext context)
@@ -144,14 +139,18 @@ public class SkiaCanvasControl : Control
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
 
         var now = Stopwatch.GetTimestamp();
-        var elapsed = _lastFrameTicks == 0
-            ? TimeSpan.FromSeconds(1.0 / 60.0)
-            : Stopwatch.GetElapsedTime(_lastFrameTicks, now);
+        var elapsed = _lastRenderTicks == 0
+            ? TargetElapsedTime
+            : Stopwatch.GetElapsedTime(_lastRenderTicks, now);
+        _lastRenderTicks = now;
         if (elapsed <= TimeSpan.Zero || elapsed > TimeSpan.FromMilliseconds(250))
-            elapsed = TimeSpan.FromSeconds(1.0 / 60.0);
+            elapsed = TargetElapsedTime;
 
         var timing = new CanvasTimingInformation(elapsed, _totalClock.Elapsed, ++_updateCount, false);
         context.Custom(new SkiaDrawOp(this, bounds, timing));
+
+        if (!_paused && _attached && !_frameScheduled)
+            ScheduleNextFrame();
     }
 
     private void RenderOnSkia(SKCanvas canvas, GRContext? grContext, Rect bounds, CanvasTimingInformation timing)

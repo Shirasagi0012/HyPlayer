@@ -8,6 +8,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Threading.Tasks;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -28,8 +29,10 @@ using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.Platform.SystemServices;
 using HyPlayer.Platform.Xaml;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
+using HyPlayer.Shell;
 using HyPlayer.Shell.Input;
 using HyPlayer.Shell.Navigation;
+using HyPlayer.Shell.Navigation.Services;
 using HyPlayer.UI.Dialogs;
 using Kawazu;
 
@@ -48,7 +51,9 @@ public sealed partial class Settings : UserControl
     private readonly SidebarLayout _sidebarLayout = Ioc.Default.GetRequiredService<SidebarLayout>();
     private readonly AppearanceCustomizer _appearance = Ioc.Default.GetRequiredService<AppearanceCustomizer>();
     private readonly HttpClient _httpClient = Ioc.Default.GetRequiredService<HttpClient>();
+    private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
 
+    private int _elapse = 10;
     private bool _isUpdatingControls;
 
     public PlaybackSettings Playback { get; } = Ioc.Default.GetRequiredService<PlaybackSettings>();
@@ -95,11 +100,13 @@ public sealed partial class Settings : UserControl
 
         TextBoxXREALIP.Text = Api.RealIp ?? string.Empty;
 
+        _elapse = 10;
         var version = Assembly.GetExecutingAssembly().GetName().Version;
         VersionCode.Text = $"Version {version?.Major ?? 2}.{version?.Minor ?? 0}.{version?.Build ?? 0} (.NET 10 / Avalonia 12)";
 #if DEBUG
         VersionCode.Text += " Debug";
 #endif
+        DeviceInfo.Text = AppData.Current.InstallationId.ToString();
         _isUpdatingControls = false;
 
         _ = RefreshCacheUsageAsync();
@@ -427,9 +434,31 @@ public sealed partial class Settings : UserControl
         await UpdateManager.PopupVersionCheck();
     }
 
-    private async void OpenRepo_Click(object? sender, RoutedEventArgs e)
+    private void CheckCanaryChannelButton_Click(object? sender, RoutedEventArgs e)
     {
-        await AvaloniaPlatformBridge.TryLaunchUriAsync(new Uri("https://github.com/HyPlayer/HyPlayer"));
+        _ = UpdateManager.GetUserCanaryChannelAvailability(CanaryEmail.Text ?? string.Empty);
+    }
+
+    private async void CopyDeviceCode_Click(object? sender, RoutedEventArgs e)
+    {
+        await AvaloniaPlatformBridge.TryCopyTextAsync(AppData.Current.InstallationId.ToString());
+        _notification.ShowMessage("已复制设备识别码");
+    }
+
+    private void UIElement_OnTapped(object? sender, TappedEventArgs e)
+    {
+        if (_elapse-- <= 0)
+        {
+            _elapse = 10;
+            _navigation.Navigate(typeof(TestPage));
+        }
+    }
+
+    private void StackPanel_DoubleTapped(object? sender, TappedEventArgs e)
+    {
+        _elapse -= 2;
+        if (_elapse <= 0)
+            AppData.Current.LocalSettings.Set("CanDownload", true);
     }
 
     public sealed class FontInfo

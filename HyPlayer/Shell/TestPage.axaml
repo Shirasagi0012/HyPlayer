@@ -1,0 +1,61 @@
+﻿<UserControl
+    x:Class="HyPlayer.Shell.TestPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:HyPlayer.Shell"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:DataType="local:TestPage"
+    mc:Ignorable="d">
+    <ScrollViewer Margin="24,16,24,0" VerticalScrollBarVisibility="Auto">
+        <StackPanel
+            x:Name="MainStackPanel"
+            Margin="0,0,0,150"
+            Orientation="Vertical"
+            Spacing="10">
+            <TextBlock
+                FontWeight="SemiBold"
+                Text="此页面仅用于调试使用，如果你不知道此页面的用途，请返回上一页 | This page is for debugging use only, if you do not know the purpose of this page, please go back"
+                TextWrapping="Wrap" />
+
+            <WrapPanel Orientation="Horizontal">
+                <Button Margin="0,0,8,8" Click="TestTeachingTip_OnClick" Content="TestTeachingTips" />
+                <Button Margin="0,0,8,8" Click="DumpDebugInfo_Click" Content="Dump Debug Info" />
+                <Button
+                    x:Name="DisablePopUp"
+                    Margin="0,0,8,8"
+                    Click="DisablePopUpButton_Click"
+                    Content="停用警告弹窗" />
+                <Button
+                    x:Name="ForceGC"
+                    Margin="0,0,8,8"
+                    Click="ForceGC_Click"
+                    Content="强制执行GC" />
+                <Button
+                    x:Name="TestGCLeak"
+                    Margin="0,0,8,8"
+                    Click="TestGCLeak_Click"
+                    Content="测试内存泄漏" />
+            </WrapPanel>
+
+            <StackPanel Orientation="Vertical" Spacing="8">
+                <TextBlock FontWeight="SemiBold" Text="ResourceId" />
+                <TextBox
+                    PlaceholderText="例如 sg211277 / al97767168 / pl897784673"
+                    Text="{Binding ResourceId, Mode=TwoWay}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Click="NavigateResourceId" Content="Navigate" />
+                    <Button Click="PlayResourceId" Content="Play" />
+                </StackPanel>
+
+                <TextBlock Margin="0,12,0,0" FontWeight="SemiBold" Text="AdditionalApiParameters" />
+                <TextBox
+                    x:Name="TbAdditionalApiParameters"
+                    Height="420"
+                    AcceptsReturn="True"
+                    TextWrapping="Wrap" />
+                <Button Click="SaveApiAdditionalParameters_OnClick" Content="Save AdditionalApiParameters" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

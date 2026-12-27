@@ -135,7 +135,6 @@
         <Compile Remove="Platform\Playback\MediaSources\DeferredStreamCleanup.cs" />
         <Compile Remove="Shell\Playback\ConnectedAnimationBatch.cs" />
         <Compile Remove="Shell\CompactPlayerPage.xaml.cs" />
-        <Compile Remove="Shell\TestPage.xaml.cs" />
     </ItemGroup>
     <!-- End M4 deferred exclusions. -->
 </Project>

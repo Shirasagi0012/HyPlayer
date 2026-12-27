@@ -65,6 +65,25 @@ public static class AvaloniaPlatformBridge
         }
     }
 
+    public static async Task<bool> TryLaunchFilePathAsync(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !System.IO.File.Exists(filePath))
+            return false;
+
+        try
+        {
+            var topLevel = TryGetMainTopLevel();
+            if (topLevel is null)
+                return false;
+
+            return await topLevel.Launcher.LaunchFileInfoAsync(new System.IO.FileInfo(filePath));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static async Task<IReadOnlyList<string>> PickLocalAudioFilesAsync()
     {
         var storageProvider = TryGetMainTopLevel()?.StorageProvider;

@@ -285,6 +285,7 @@ public sealed class ShellLoginService
         {
             _ = AvaloniaPlatformBridge.TryLaunchUriAsync(
                 new Uri("https://github.com/HyPlayer/HyPlayer/wiki/%E5%85%B3%E4%BA%8E-%60ApiAdditionalParameter%60"));
+            _navigation.Navigate(typeof(TestPage));
         };
         dialog.RegisterDeviceRequested += async () => { await RegisterDeviceAndLoginAsync(dialog); };
         dialog.PrimaryButtonClick += (_, _) =>

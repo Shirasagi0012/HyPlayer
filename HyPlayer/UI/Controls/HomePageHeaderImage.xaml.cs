@@ -118,10 +118,19 @@ public sealed partial class HomePageHeaderImage : UserControl
         if (string.IsNullOrWhiteSpace(value))
             return null;
 
-        if (Uri.TryCreate(value, UriKind.Absolute, out var absoluteUri))
+        // On Linux/macOS, Uri.TryCreate("/th?id=...", UriKind.Absolute) parses leading '/' as a file:// URI.
+        // Only treat the input as already-absolute when it uses http:// or https://.
+        if (Uri.TryCreate(value, UriKind.Absolute, out var absoluteUri) &&
+            (absoluteUri.Scheme == Uri.UriSchemeHttp || absoluteUri.Scheme == Uri.UriSchemeHttps))
             return absoluteUri;
 
-        return Uri.TryCreate(new Uri(BingBaseUrl), value, out var resolvedUri) ? resolvedUri : null;
+        if (value.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return Uri.TryCreate(new Uri(BingBaseUrl), value, out var resolvedUri) &&
+               (resolvedUri.Scheme == Uri.UriSchemeHttp || resolvedUri.Scheme == Uri.UriSchemeHttps)
+            ? resolvedUri
+            : null;
     }
 
     private static void CacheDailyImage(BingDailyImage dailyImage)

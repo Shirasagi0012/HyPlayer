@@ -13,6 +13,8 @@ namespace HyPlayer.UI.Dialogs;
 /// <summary>Edits built-in 行切换特效 parameters with a local live preview.</summary>
 public sealed partial class LyricEffectSettingsDialog : FAContentDialog
 {
+    protected override Type StyleKeyOverride => typeof(FAContentDialog);
+
     private readonly ILyricRenderSettingsService _settings = Ioc.Default.GetRequiredService<ILyricRenderSettingsService>();
     private readonly LyricSettingsPreview _preview = new();
     private LyricLineEffectSettings _draft;

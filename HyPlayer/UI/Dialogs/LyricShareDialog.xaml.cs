@@ -14,6 +14,8 @@ namespace HyPlayer.UI.Dialogs;
 
 public sealed partial class LyricShareDialog : FAContentDialog
 {
+    protected override Type StyleKeyOverride => typeof(FAContentDialog);
+
     private readonly Dictionary<SongLyric, string> _outputLines = new();
     private List<SongLyric> _lyrics = [];
 

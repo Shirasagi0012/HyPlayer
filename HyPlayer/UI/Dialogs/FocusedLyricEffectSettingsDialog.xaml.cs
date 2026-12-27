@@ -13,6 +13,8 @@ namespace HyPlayer.UI.Dialogs;
 /// <summary>Edits built-in 高亮歌词特效 parameters with a local live preview.</summary>
 public sealed partial class FocusedLyricEffectSettingsDialog : FAContentDialog
 {
+    protected override Type StyleKeyOverride => typeof(FAContentDialog);
+
     private readonly ILyricRenderSettingsService _settings = Ioc.Default.GetRequiredService<ILyricRenderSettingsService>();
     private readonly LyricSettingsPreview _preview = new();
     private FocusedTextSettings _draft;

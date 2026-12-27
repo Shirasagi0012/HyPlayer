@@ -2,6 +2,7 @@
     x:Class="HyPlayer.UI.Playback.PlayBar.PlayBar"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HyPlayer.UI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:fa="using:FluentAvalonia.UI.Controls"
     xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
@@ -158,13 +159,18 @@
         <frieren:ImageEx
             x:Name="PlayBarBackground"
             IsCacheEnabled="False"
-            IsVisible="{Binding #Root.UISettings.PlaybarBackgroundAcrylic}"
+            IsVisible="False"
             Source="{Binding #AlbumImage.Source}"
-            Stretch="UniformToFill" />
-        <Rectangle
+            Stretch="UniformToFill">
+            <frieren:ImageEx.Effect>
+                <BlurEffect Radius="64" />
+            </frieren:ImageEx.Effect>
+        </frieren:ImageEx>
+        <controls:WinUIAcrylicLayer
             x:Name="PlayBarAcrylic"
-            Fill="{DynamicResource GridPlayBarFallbackAcrylicBrush}"
-            IsVisible="{Binding #Root.UISettings.PlaybarBackgroundAcrylic}" />
+            IsVisible="False"
+            TintOpacity="0.6"
+            UseBackdropBlur="False" />
 
         <Grid x:Name="GridThis" Margin="10" ColumnDefinitions="*,*,*,Auto">
             <Grid

@@ -115,8 +115,31 @@ public sealed partial class PlayBar : UserControl
 
     private void OnActualThemeVariantChanged(object? sender, EventArgs e)
     {
+        UpdateCoverAcrylicTheme();
         if (!_surfaceStore.IsExpanded)
             ApplyCompactPlaybackTheme();
+    }
+
+    private void UpdateCoverAcrylicTheme()
+    {
+        // Match WinUI SystemControlAltMediumLowAcrylicElementMediumBrush
+        var showCoverAcrylic = !_surfaceStore.IsExpanded && UISettings.PlaybarBackgroundAcrylic;
+        var isLight = ActualThemeVariant == ThemeVariant.Light;
+        PlayBarBackground.IsVisible = showCoverAcrylic;
+        PlayBarAcrylic.IsVisible = showCoverAcrylic;
+        PlayBarAcrylic.TintColor = isLight
+            ? Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb(0xFF, 0x1C, 0x1C, 0x1C);
+        PlayBarAcrylic.FallbackColor = isLight
+            ? Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb(0x99, 0x00, 0x00, 0x00);
+        PlayBarAcrylic.IsAcrylicEnabled = showCoverAcrylic;
+    }
+
+    private void OnUISettingsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(UISettings.PlaybarBackgroundAcrylic))
+            RunOnUIThread(UpdateCoverAcrylicTheme);
     }
 
     private void OnPlaybackStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -263,6 +286,7 @@ public sealed partial class PlayBar : UserControl
             ButtonExpand.IsVisible = projection.ShowExpandButton;
             ButtonCollapse.IsVisible = projection.ShowCollapseButton;
             GridSongInfo.IsVisible = projection.ShowSongInfo;
+            UpdateCoverAcrylicTheme();
             ApplyResponsiveControls();
             UpdateAdvancedOperationsVisibility();
 
@@ -613,7 +637,10 @@ public sealed partial class PlayBar : UserControl
     {
         ActualThemeVariantChanged -= OnActualThemeVariantChanged;
         ActualThemeVariantChanged += OnActualThemeVariantChanged;
+        UISettings.PropertyChanged -= OnUISettingsPropertyChanged;
+        UISettings.PropertyChanged += OnUISettingsPropertyChanged;
         ApplyPlayBarStyle();
+        UpdateCoverAcrylicTheme();
         if (!_surfaceStore.IsExpanded)
             ApplyCompactPlaybackTheme();
 
@@ -732,6 +759,7 @@ public sealed partial class PlayBar : UserControl
     private void UserControl_Unloaded(object? sender, RoutedEventArgs e)
     {
         ActualThemeVariantChanged -= OnActualThemeVariantChanged;
+        UISettings.PropertyChanged -= OnUISettingsPropertyChanged;
         _lifecycle.EnteredForeground -= OnLifecycleEnteredForeground;
         _state.PropertyChanged -= OnPlaybackStatePropertyChanged;
         _surfaceStore.PropertyChanged -= OnSurfaceStorePropertyChanged;

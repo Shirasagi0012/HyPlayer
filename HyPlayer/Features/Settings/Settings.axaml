@@ -375,6 +375,16 @@
                                     <ToggleSwitch IsChecked="{Binding UI.PlayBarMargin, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="播放栏渐变模糊" Description="悬浮播放栏外围的渐进模糊特效，关闭可降低显卡占用">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.PlaybarProgressiveBlur, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="播放条使用封面模糊背景" Description="开启后使用专辑封面模糊替代背景亚克力">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.PlaybarBackgroundAcrylic, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
 
                         <fa:FASettingsExpander Header="展开播放页与背景" Description="ExpandedPlayer 布局、动态背景与封面效果">

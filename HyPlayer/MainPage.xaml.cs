@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Application.Notifications;
@@ -56,6 +57,7 @@ public sealed partial class MainPage : UserControl
         DataContext = this;
         MainFrame.Navigate(typeof(BasePage));
         ApplyCompactPlayBarBackground();
+        UpdateProgressiveBlurState();
 
         if (UISettings.DisplayMaintain)
             Ioc.Default.GetRequiredService<IDisplayKeepAwakeService>().RequestActive();
@@ -110,6 +112,7 @@ public sealed partial class MainPage : UserControl
         _surfaceStore.PropertyChanged += OnSurfaceStorePropertyChanged;
         _playbackState.PropertyChanged += OnPlaybackStatePropertyChanged;
         UISettings.PropertyChanged += OnUISettingsPropertyChanged;
+        ActualThemeVariantChanged += OnActualThemeVariantChanged;
 
         ApplyPlaybarVisibility(false);
         ApplySurfaceMode(_surfaceStore.SurfaceMode);
@@ -124,6 +127,13 @@ public sealed partial class MainPage : UserControl
         _surfaceStore.PropertyChanged -= OnSurfaceStorePropertyChanged;
         _playbackState.PropertyChanged -= OnPlaybackStatePropertyChanged;
         UISettings.PropertyChanged -= OnUISettingsPropertyChanged;
+        ActualThemeVariantChanged -= OnActualThemeVariantChanged;
+    }
+
+    private void OnActualThemeVariantChanged(object? sender, EventArgs e)
+    {
+        if (!_surfaceStore.IsExpanded)
+            ApplyCompactPlayBarBackground();
     }
 
     private void OnPlaybackStatePropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -140,6 +150,10 @@ public sealed partial class MainPage : UserControl
                 or nameof(UISettings.AcrylicBackgroundStatus) &&
             !_surfaceStore.IsExpanded)
             Dispatcher.UIThread.Post(ApplyCompactPlayBarBackground);
+        if (e.PropertyName is nameof(UISettings.PlaybarProgressiveBlur)
+                or nameof(UISettings.PlayBarMargin) &&
+            !_surfaceStore.IsExpanded)
+            Dispatcher.UIThread.Post(UpdateProgressiveBlurState);
     }
 
     private void OnPlaybackStateChanged()
@@ -232,6 +246,7 @@ public sealed partial class MainPage : UserControl
         ExpandedPlayer.IsHitTestVisible = true;
         MainFrame.IsVisible = false;
         GridPlayBarMarginBlur.IsVisible = false;
+        PlayBarAcrylicLayer.IsAcrylicEnabled = false;
         GridPlayBar.BorderThickness = new Thickness(0);
         GridPlayBar.Background = Brushes.Transparent;
         ApplyPlaybarVisibility(false);
@@ -248,7 +263,7 @@ public sealed partial class MainPage : UserControl
             expandedOffset.Y = 0;
         }
         MainFrame.IsVisible = true;
-        GridPlayBarMarginBlur.IsVisible = !_playbarHiddenWhenIdle;
+        UpdateProgressiveBlurState();
         GridPlayBar.BorderThickness = new Thickness(1);
         ApplyCompactPlayBarBackground();
         ApplyPlaybarVisibility(false);
@@ -267,18 +282,30 @@ public sealed partial class MainPage : UserControl
     {
         if (UISettings.PlaybarBackgroundAcrylic)
         {
-            GridPlayBar.Background = null;
+            PlayBarAcrylicLayer.IsAcrylicEnabled = false;
+            GridPlayBar.Background = Brushes.Transparent;
             return;
         }
 
-        var key = UISettings.AcrylicBackgroundStatus
-            ? "GridPlayBarBackgroundAcrylic"
-            : "SolidBackgroundFillColorSecondaryBrush";
-        if (Avalonia.Application.Current?.TryFindResource(key, ActualThemeVariant, out var res) == true &&
-            res is IBrush brush)
-        {
-            GridPlayBar.Background = brush;
-        }
+        // Match WinUI SystemControlAcrylicElementMediumHighBrush from AcrylicBrush_themeresources.xaml
+        var isLight = ActualThemeVariant == ThemeVariant.Light;
+        PlayBarAcrylicLayer.TintColor = isLight
+            ? Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)
+            : Color.FromArgb(0xFF, 0x1C, 0x1C, 0x1C);
+        PlayBarAcrylicLayer.FallbackColor = isLight
+            ? Color.FromArgb(0xFF, 0xE6, 0xE6, 0xE6)
+            : Color.FromArgb(0xFF, 0x1F, 0x1F, 0x1F);
+        PlayBarAcrylicLayer.TintOpacity = 0.7;
+        PlayBarAcrylicLayer.TintLuminosityOpacity = null;
+        PlayBarAcrylicLayer.IsAcrylicEnabled = true;
+        GridPlayBar.Background = Brushes.Transparent;
+    }
+
+    private void UpdateProgressiveBlurState()
+    {
+        var showMarginBlur = !_surfaceStore.IsExpanded && !_playbarHiddenWhenIdle && UISettings.PlayBarMargin;
+        GridPlayBarMarginBlur.IsVisible = showMarginBlur;
+        PlayBarMarginBackground.IsBlurEnabled = showMarginBlur && UISettings.PlaybarProgressiveBlur;
     }
 
     private void ApplyPlaybarVisibility(bool slide)
@@ -291,11 +318,11 @@ public sealed partial class MainPage : UserControl
         {
             PlayBarHost.IsHitTestVisible = true;
             PlayBarHost.IsVisible = true;
-            if (!_surfaceStore.IsExpanded) GridPlayBarMarginBlur.IsVisible = true;
+            UpdateProgressiveBlurState();
             _surfaceStore.IsPlayBarSpaceReserved = true;
             PlayBarHost.Opacity = 1;
             if (PlayBarHostOffset is { } showHostOffset) showHostOffset.Y = 0;
-            GridPlayBarMarginBlur.Opacity = 1;
+            PlayBarMarginBackground.EffectOpacity = 1;
             return;
         }
 
@@ -304,7 +331,7 @@ public sealed partial class MainPage : UserControl
         if (slide)
         {
             if (PlayBarHostOffset is { } hideHostOffset) hideHostOffset.Y = 80;
-            GridPlayBarMarginBlur.Opacity = 0;
+            PlayBarMarginBackground.EffectOpacity = 0;
         }
 
         PlayBarHost.IsVisible = false;
@@ -339,7 +366,7 @@ public sealed partial class MainPage : UserControl
         if (_isPlaybarOnShow) return;
         _isPlaybarOnShow = true;
         GridPlayBar.Opacity = 1;
-        GridPlayBarMarginBlur.Opacity = 1;
+        PlayBarMarginBackground.EffectOpacity = 1;
         if (PlayBarTrans is { } trans) trans.Y = 0;
     }
 
@@ -347,7 +374,7 @@ public sealed partial class MainPage : UserControl
     {
         _isPlaybarOnShow = false;
         GridPlayBar.Opacity = 0;
-        GridPlayBarMarginBlur.Opacity = 0;
+        PlayBarMarginBackground.EffectOpacity = 0;
         if (PlayBarTrans is { } trans) trans.Y = 20;
     }
 

@@ -2,6 +2,7 @@
     x:Class="HyPlayer.MainPage"
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:HyPlayer.UI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:fa="using:FluentAvalonia.UI.Controls"
     xmlns:local="using:HyPlayer"
@@ -12,16 +13,6 @@
     PointerMoved="Page_PointerMoved"
     SizeChanged="MainPage_SizeChanged"
     mc:Ignorable="d">
-    <UserControl.Resources>
-        <LinearGradientBrush x:Key="OpacityGradientBrush" StartPoint="0%,0%" EndPoint="0%,100%">
-            <GradientStop Offset="0" Color="{DynamicResource PlayBarGradientTransparentColor}" />
-            <GradientStop Offset="0.28" Color="{DynamicResource PlayBarGradientLowColor}" />
-            <GradientStop Offset="0.55" Color="{DynamicResource PlayBarGradientMediumColor}" />
-            <GradientStop Offset="0.78" Color="{DynamicResource PlayBarGradientStrongColor}" />
-            <GradientStop Offset="1" Color="{DynamicResource GradientColor}" />
-        </LinearGradientBrush>
-    </UserControl.Resources>
-
     <Grid>
         <fa:FAFrame
             x:Name="MainFrame"
@@ -45,19 +36,21 @@
             Margin="0,10,0,0"
             VerticalAlignment="Bottom"
             IsHitTestVisible="False">
-            <Grid.Transitions>
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.4">
-                        <DoubleTransition.Easing>
-                            <CircularEaseOut />
-                        </DoubleTransition.Easing>
-                    </DoubleTransition>
-                </Transitions>
-            </Grid.Transitions>
-            <Rectangle
+            <controls:ProgressiveBlurControl
                 x:Name="PlayBarMarginBackground"
-                Fill="{StaticResource OpacityGradientBrush}"
-                Opacity="1" />
+                EffectOpacity="1"
+                GradientColor="{DynamicResource GradientColor}"
+                IsBlurEnabled="{Binding UISettings.PlaybarProgressiveBlur}">
+                <controls:ProgressiveBlurControl.Transitions>
+                    <Transitions>
+                        <DoubleTransition Property="EffectOpacity" Duration="0:0:0.4">
+                            <DoubleTransition.Easing>
+                                <CircularEaseOut />
+                            </DoubleTransition.Easing>
+                        </DoubleTransition>
+                    </Transitions>
+                </controls:ProgressiveBlurControl.Transitions>
+            </controls:ProgressiveBlurControl>
         </Grid>
 
         <Grid x:Name="PlayBarHost">
@@ -90,9 +83,10 @@
                 Height="120"
                 Margin="{Binding UISettings.PlayBarMargin, Converter={StaticResource PlayBarMarginConverter}}"
                 VerticalAlignment="Bottom"
-                Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                Background="Transparent"
                 BorderBrush="{DynamicResource CardBorderBrush}"
                 BorderThickness="1"
+                ClipToBounds="True"
                 CornerRadius="{Binding UISettings.PlayBarMargin, Converter={StaticResource PlayBarCornerRadiusConverter}}"
                 Opacity="1">
                 <Border.Transitions>
@@ -117,7 +111,12 @@
                         </TranslateTransform.Transitions>
                     </TranslateTransform>
                 </Border.RenderTransform>
-                <playBar:PlayBar x:Name="PlaybackBar" />
+                <Grid>
+                    <controls:WinUIAcrylicLayer
+                        x:Name="PlayBarAcrylicLayer"
+                        CornerRadius="{Binding UISettings.PlayBarMargin, Converter={StaticResource PlayBarCornerRadiusConverter}}" />
+                    <playBar:PlayBar x:Name="PlaybackBar" />
+                </Grid>
             </Border>
         </Grid>
     </Grid>

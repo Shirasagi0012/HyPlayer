@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -6,13 +7,11 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using HyPlayer.Domain.Settings;
+using HyPlayer.Platform.AppData;
 using Microsoft.ML.OnnxRuntime;
-using Windows.ApplicationModel.Core;
-using Windows.Storage;
-using Windows.Storage.AccessCache;
-using Windows.UI.Core;
 
 namespace HyPlayer.Features.Playback.Models;
 
@@ -82,7 +81,6 @@ public sealed partial class ModelEntry : ObservableObject
 
 public sealed partial class ModelManager : ObservableObject
 {
-    public const string FolderToken = "modelFolder";
     private static readonly TimeSpan SessionIdleRelease = TimeSpan.FromSeconds(60);
 
     private readonly AutoMixSettings _settings;
@@ -97,10 +95,8 @@ public sealed partial class ModelManager : ObservableObject
         Entries = new System.Collections.ObjectModel.ObservableCollection<ModelEntry>(ModelCatalog.All.Select(d => new ModelEntry(d, settings)));
         FolderPath = settings.ModelFolder;
         Mirror = settings.ModelMirror;
-        UseGpu = settings.UseGpu;
-        var savedAdapter = settings.GpuAdapter;
-        var savedIndex = Adapters.ToList().FindIndex(a => a.Name == savedAdapter);
-        GpuChoiceIndex = savedIndex < 0 ? 0 : savedIndex + 1;
+        UseGpu = false;
+        GpuChoiceIndex = 0;
         foreach (var entry in Entries) entry.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is not (nameof(ModelEntry.State) or nameof(ModelEntry.IsEnabled))) return;
@@ -129,6 +125,8 @@ public sealed partial class ModelManager : ObservableObject
     [ObservableProperty]
     public partial bool UseGpu { get; set; }
 
+    public bool SupportsGpu => false;
+
     public IReadOnlyList<GpuAdapter> Adapters { get; } = GpuAdapters.Enumerate();
 
     public List<string> GpuChoices { get; } = ["自动", .. GpuAdapters.Enumerate().Select(a => a.Name)];
@@ -137,8 +135,8 @@ public sealed partial class ModelManager : ObservableObject
     public partial int GpuChoiceIndex { get; set; }
 
     public bool IsCustomFolder => !string.IsNullOrEmpty(FolderPath);
-    public bool IsCustomFolderAccessible => IsCustomFolder && StorageApplicationPermissions.FutureAccessList.ContainsItem(FolderToken);
-    public string FolderDisplayPath => IsCustomFolderAccessible ? FolderPath : Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "Models");
+    public bool IsCustomFolderAccessible => IsCustomFolder && Directory.Exists(FolderPath);
+    public string FolderDisplayPath => IsCustomFolderAccessible ? FolderPath : GetDefaultFolderPath();
 
     partial void OnFolderPathChanged(string value) => _settings.ModelFolder = value;
 
@@ -150,15 +148,6 @@ public sealed partial class ModelManager : ObservableObject
         if (_settings.GpuAdapter == name) return;
         _settings.GpuAdapter = name;
         DisposeAllSessions();
-    }
-
-    private (int Index, string Name) ResolveAdapter()
-    {
-        var saved = _settings.GpuAdapter;
-        if (string.IsNullOrEmpty(saved)) return (0, "自动");
-        foreach (var adapter in GpuAdapters.Enumerate())
-            if (adapter.Name == saved) return (adapter.Index, adapter.Name);
-        return (0, "自动");
     }
 
     partial void OnUseGpuChanged(bool value)
@@ -183,93 +172,95 @@ public sealed partial class ModelManager : ObservableObject
 
     public Task EnsureRefreshedAsync() => _refresh ??= RefreshAsync();
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync()
     {
-        StorageFolder folder;
+        string folder;
         try
         {
-            folder = await GetFolderAsync();
+            folder = GetFolderPath();
         }
         catch
         {
             foreach (var entry in Entries)
                 if (!entry.IsDownloading) Post(() => entry.State = ModelState.NotInstalled);
-            return;
+            return Task.CompletedTask;
         }
         foreach (var entry in Entries)
         {
             if (entry.IsDownloading) continue;
-            var installed = await IsInstalledAsync(folder, entry.Descriptor);
+            var installed = IsInstalled(folder, entry.Descriptor);
             Post(() =>
             {
                 entry.Error = null;
                 entry.State = installed ? ModelState.Installed : ModelState.NotInstalled;
             });
         }
+        return Task.CompletedTask;
     }
 
-    public async Task<StorageFolder> GetFolderAsync()
+    public string GetFolderPath()
     {
-        if (IsCustomFolder && StorageApplicationPermissions.FutureAccessList.ContainsItem(FolderToken))
-            return await StorageApplicationPermissions.FutureAccessList.GetFolderAsync(FolderToken);
-        return await ApplicationData.Current.LocalCacheFolder.CreateFolderAsync("Models", CreationCollisionOption.OpenIfExists);
+        var path = IsCustomFolderAccessible ? FolderPath : GetDefaultFolderPath();
+        Directory.CreateDirectory(path);
+        return path;
     }
 
-    public static async Task<StorageFolder> GetDefaultFolderAsync() =>
-        await ApplicationData.Current.LocalCacheFolder.CreateFolderAsync("Models", CreationCollisionOption.OpenIfExists);
-
-    public static async Task<IReadOnlyList<StorageFile>> GetModelFilesAsync(StorageFolder folder)
+    public static string GetDefaultFolderPath()
     {
-        var files = new List<StorageFile>();
+        var path = AppData.Current.GetPath(AppDataArea.Cache, "Models");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    public static IReadOnlyList<string> GetModelFiles(string folderPath)
+    {
+        var files = new List<string>();
         foreach (var descriptor in ModelCatalog.All)
             foreach (var file in descriptor.Files)
-                if (await folder.TryGetItemAsync(file.Name) is StorageFile stored) files.Add(stored);
+            {
+                var candidate = Path.Combine(folderPath, file.Name);
+                if (File.Exists(candidate)) files.Add(candidate);
+            }
         return files;
     }
 
-    public async Task MigrateAsync(StorageFolder from, StorageFolder to, bool deleteOriginal)
+    public Task MigrateAsync(string fromFolder, string toFolder, bool deleteOriginal)
     {
-        DisposeAllSessions();
-        var files = await GetModelFilesAsync(from);
-        foreach (var file in files)
-            await file.CopyAsync(to, file.Name, NameCollisionOption.ReplaceExisting);
-        if (!deleteOriginal) return;
-        foreach (var file in files)
+        return Task.Run(() =>
         {
-            try
+            DisposeAllSessions();
+            Directory.CreateDirectory(toFolder);
+            var files = GetModelFiles(fromFolder);
+            foreach (var file in files)
             {
-                await file.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                var dest = Path.Combine(toFolder, Path.GetFileName(file));
+                File.Copy(file, dest, overwrite: true);
             }
-            catch
+            if (!deleteOriginal) return;
+            foreach (var file in files)
             {
+                try { File.Delete(file); }
+                catch { }
             }
-        }
+        });
     }
 
-    public async Task SetFolderAsync(StorageFolder? folder)
+    public async Task SetFolderAsync(string? folderPath)
     {
         DisposeAllSessions();
-        if (folder is null)
-        {
-            StorageApplicationPermissions.FutureAccessList.Remove(FolderToken);
-            FolderPath = string.Empty;
-        }
-        else
-        {
-            StorageApplicationPermissions.FutureAccessList.AddOrReplace(FolderToken, folder);
-            FolderPath = folder.Path;
-        }
+        FolderPath = string.IsNullOrWhiteSpace(folderPath) ? string.Empty : folderPath;
         await RefreshAsync();
     }
 
-    private async Task<bool> IsInstalledAsync(StorageFolder folder, ModelDescriptor descriptor)
+    private bool IsInstalled(string folderPath, ModelDescriptor descriptor)
     {
         foreach (var file in descriptor.Files)
         {
-            if (await folder.TryGetItemAsync(file.Name) is not StorageFile stored) return false;
-            var properties = await stored.GetBasicPropertiesAsync();
+            var path = Path.Combine(folderPath, file.Name);
+            if (!File.Exists(path)) return false;
+            var size = new FileInfo(path).Length;
             var importedSize = file.IsModel ? _settings.GetImportedModelSize(descriptor.Id) : 0L;
-            if ((long)properties.Size != file.Size && (long)properties.Size != importedSize) return false;
+            if (size != file.Size && size != importedSize) return false;
         }
         return true;
     }
@@ -284,7 +275,7 @@ public sealed partial class ModelManager : ObservableObject
         entry.State = ModelState.Downloading;
         try
         {
-            var folder = await GetFolderAsync();
+            var folder = GetFolderPath();
             await DownloadFilesAsync(folder, entry, entry.Descriptor.Files, cts.Token);
             _settings.SetImportedModelSize(entry.Descriptor.Id, 0L);
             Post(() =>
@@ -320,13 +311,13 @@ public sealed partial class ModelManager : ObservableObject
 
     public void CancelDownload(ModelEntry entry) => entry.DownloadCts?.Cancel();
 
-    private async Task DownloadFilesAsync(StorageFolder folder, ModelEntry entry, IEnumerable<ModelFile> files, CancellationToken ct)
+    private async Task DownloadFilesAsync(string folderPath, ModelEntry entry, IEnumerable<ModelFile> files, CancellationToken ct)
     {
         var pending = new List<ModelFile>();
         foreach (var file in files)
         {
-            if (await folder.TryGetItemAsync(file.Name) is StorageFile existing &&
-                (long)(await existing.GetBasicPropertiesAsync()).Size == file.Size)
+            var existingPath = Path.Combine(folderPath, file.Name);
+            if (File.Exists(existingPath) && new FileInfo(existingPath).Length == file.Size)
                 continue;
             pending.Add(file);
         }
@@ -338,15 +329,15 @@ public sealed partial class ModelManager : ObservableObject
             var url = $"{Mirror.Trim().TrimEnd('/')}/{file.Repository}/resolve/main/{file.RemotePath}";
             using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
-            var part = await folder.CreateFileAsync(file.Name + ".part", CreationCollisionOption.ReplaceExisting);
+            var finalPath = Path.Combine(folderPath, file.Name);
+            var partPath = finalPath + ".part";
             try
             {
                 using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 long written = 0;
                 await using (var input = await response.Content.ReadAsStreamAsync(ct))
-                await using (var output = await part.OpenStreamForWriteAsync())
+                await using (var output = File.Create(partPath))
                 {
-                    output.SetLength(0);
                     var buffer = new byte[1 << 20];
                     var lastReport = 0d;
                     var speedWatch = System.Diagnostics.Stopwatch.StartNew();
@@ -380,15 +371,15 @@ public sealed partial class ModelManager : ObservableObject
                 var digest = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
                 if (written != file.Size) throw new InvalidDataException($"{file.Name} 大小不符");
                 if (digest != file.Sha256) throw new InvalidDataException($"{file.Name} 校验失败");
-                await part.RenameAsync(file.Name, NameCollisionOption.ReplaceExisting);
+                File.Move(partPath, finalPath, overwrite: true);
                 done += file.Size;
             }
             catch
             {
                 try
                 {
-                    if (part.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase))
-                        await part.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                    if (File.Exists(partPath))
+                        File.Delete(partPath);
                 }
                 catch
                 {
@@ -398,23 +389,24 @@ public sealed partial class ModelManager : ObservableObject
         }
     }
 
-    public async Task<string?> ImportAsync(ModelEntry entry, StorageFile picked)
+    public async Task<string?> ImportAsync(ModelEntry entry, string pickedPath)
     {
         var descriptor = entry.Descriptor;
         var modelFile = descriptor.ModelFile;
         try
         {
             DisposeSession(descriptor.Id);
-            var folder = await GetFolderAsync();
-            var copied = await picked.CopyAsync(folder, modelFile.Name + ".import", NameCollisionOption.ReplaceExisting);
-            var size = (long)(await copied.GetBasicPropertiesAsync()).Size;
-            var error = await Task.Run(async () =>
+            var folder = GetFolderPath();
+            var importPath = Path.Combine(folder, modelFile.Name + ".import");
+            var finalPath = Path.Combine(folder, modelFile.Name);
+            File.Copy(pickedPath, importPath, overwrite: true);
+            var size = new FileInfo(importPath).Length;
+            var error = await Task.Run(() =>
             {
                 try
                 {
-                    using var imported = await CreateSessionAsync(copied, descriptor);
-                    var session = imported.Session;
-                    return ValidateShape(session, descriptor);
+                    using var imported = CreateSession(importPath, descriptor);
+                    return ValidateShape(imported.Session, descriptor);
                 }
                 catch (Exception ex)
                 {
@@ -423,10 +415,10 @@ public sealed partial class ModelManager : ObservableObject
             });
             if (error is not null)
             {
-                await copied.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                try { File.Delete(importPath); } catch { }
                 return error;
             }
-            await copied.RenameAsync(modelFile.Name, NameCollisionOption.ReplaceExisting);
+            File.Move(importPath, finalPath, overwrite: true);
             _settings.SetImportedModelSize(descriptor.Id, size == modelFile.Size ? 0L : size);
             var auxiliary = descriptor.Files.Where(f => !f.IsModel).ToArray();
             if (auxiliary.Length > 0)
@@ -448,16 +440,16 @@ public sealed partial class ModelManager : ObservableObject
         }
     }
 
-    public async Task DeleteAsync(ModelEntry entry)
+    public Task DeleteAsync(ModelEntry entry)
     {
         DisposeSession(entry.Descriptor.Id);
-        var folder = await GetFolderAsync();
+        var folder = GetFolderPath();
         foreach (var file in entry.Descriptor.Files)
         {
             try
             {
-                if (await folder.TryGetItemAsync(file.Name) is StorageFile stored)
-                    await stored.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                var path = Path.Combine(folder, file.Name);
+                if (File.Exists(path)) File.Delete(path);
             }
             catch
             {
@@ -465,13 +457,13 @@ public sealed partial class ModelManager : ObservableObject
         }
         _settings.SetImportedModelSize(entry.Descriptor.Id, 0L);
         Post(() => entry.State = ModelState.NotInstalled);
+        return Task.CompletedTask;
     }
 
-    public async Task<byte[]> ReadFileAsync(string id, string name)
+    public Task<byte[]> ReadFileAsync(string id, string name)
     {
-        var folder = await GetFolderAsync();
-        var file = await folder.GetFileAsync(name);
-        return await ReadAllBytesAsync(file);
+        var path = Path.Combine(GetFolderPath(), name);
+        return File.ReadAllBytesAsync(path);
     }
 
     public async Task<ModelLease> AcquireSessionAsync(string id)
@@ -497,9 +489,8 @@ public sealed partial class ModelManager : ObservableObject
             {
                 if (slot.Session is null)
                 {
-                    var folder = await GetFolderAsync();
-                    var file = await folder.GetFileAsync(descriptor.ModelFile.Name);
-                    slot.Owned = await Task.Run(() => CreateSessionAsync(file, descriptor));
+                    var path = Path.Combine(GetFolderPath(), descriptor.ModelFile.Name);
+                    slot.Owned = await Task.Run(() => CreateSession(path, descriptor));
                     var error = ValidateShape(slot.Session!, descriptor);
                     if (error is not null)
                     {
@@ -566,43 +557,21 @@ public sealed partial class ModelManager : ObservableObject
         foreach (var id in ids) DisposeSession(id);
     }
 
-    internal static bool ShouldUseDirectML(string modelId, bool useGpu) =>
-        useGpu && modelId == ModelCatalog.BeatThisId;
-
-    private async Task<ModelLease> CreateSessionAsync(StorageFile file, ModelDescriptor descriptor)
+    private ModelLease CreateSession(string filePath, ModelDescriptor descriptor)
     {
         var label = descriptor.Id;
-        var bytes = file.Path.StartsWith(ApplicationData.Current.LocalCacheFolder.Path, StringComparison.OrdinalIgnoreCase)
-            ? null
-            : await ReadAllBytesAsync(file);
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        if (ShouldUseDirectML(label, _settings.UseGpu))
-        {
-            try
-            {
-                var adapter = ResolveAdapter();
-                using var gpuOptions = CreateOptions(true, descriptor, adapter.Index, _settings.VocalThreads);
-                var gpuSession = bytes is null ? new InferenceSession(file.Path, gpuOptions) : new InferenceSession(bytes, gpuOptions);
-                HyPlayer.Features.Playback.AutoMix.AutoMixLog.Write($"model {label}: DirectML session on {adapter.Name} (#{adapter.Index}) in {watch.ElapsedMilliseconds} ms");
-                return new ModelLease(gpuSession, 120, gpuSession.Dispose);
-            }
-            catch (Exception ex)
-            {
-                HyPlayer.Features.Playback.AutoMix.AutoMixLog.Write($"model {label}: DirectML unavailable, using CPU ({ex.Message})");
-                watch.Restart();
-            }
-        }
-        using var cpuOptions = CreateOptions(false, descriptor, 0, _settings.VocalThreads);
-        var cpuSession = bytes is null ? new InferenceSession(file.Path, cpuOptions) : new InferenceSession(bytes, cpuOptions);
+        using var cpuOptions = CreateOptions(descriptor, _settings.VocalThreads);
+        var cpuSession = new InferenceSession(filePath, cpuOptions);
         HyPlayer.Features.Playback.AutoMix.AutoMixLog.Write($"model {label}: CPU session in {watch.ElapsedMilliseconds} ms");
         return new ModelLease(cpuSession, 0, cpuSession.Dispose);
     }
 
-    internal static SessionOptions CreateOptions(bool gpu, ModelDescriptor descriptor, int adapterIndex, int vocalThreads)
+    internal static SessionOptions CreateOptions(ModelDescriptor descriptor, int vocalThreads)
     {
         var options = new SessionOptions
         {
-            IntraOpNumThreads = descriptor.Id == ModelCatalog.VocalId ? vocalThreads : Math.Clamp(Environment.ProcessorCount / 8, 1, 2),
+            IntraOpNumThreads = descriptor.Id == ModelCatalog.VocalId ? vocalThreads : Math.Clamp(Environment.ProcessorCount / 4, 1, 4),
             InterOpNumThreads = 1,
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
@@ -611,12 +580,6 @@ public sealed partial class ModelManager : ObservableObject
             EnableMemoryPattern = false
         };
         options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
-        if (gpu)
-        {
-            foreach (var (name, value) in descriptor.FixedDimensions) options.AddFreeDimensionOverrideByName(name, value);
-            if (descriptor.DisableGpuGraphOptimization) options.GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL;
-            options.AppendExecutionProvider_DML(adapterIndex);
-        }
         return options;
     }
 
@@ -634,28 +597,12 @@ public sealed partial class ModelManager : ObservableObject
         return null;
     }
 
-    private static async Task<byte[]> ReadAllBytesAsync(StorageFile file)
-    {
-        var size = (long)(await file.GetBasicPropertiesAsync()).Size;
-        var bytes = new byte[size];
-        await using var stream = await file.OpenStreamForReadAsync();
-        var offset = 0;
-        while (offset < bytes.Length)
-        {
-            var read = await stream.ReadAsync(bytes.AsMemory(offset));
-            if (read == 0) break;
-            offset += read;
-        }
-        return bytes;
-    }
-
     private static void Post(Action action)
     {
         try
         {
-            var dispatcher = CoreApplication.MainView.Dispatcher;
-            if (dispatcher.HasThreadAccess) action();
-            else _ = dispatcher.RunAsync(CoreDispatcherPriority.Normal, () => action());
+            if (Dispatcher.UIThread.CheckAccess()) action();
+            else Dispatcher.UIThread.Post(action);
         }
         catch
         {

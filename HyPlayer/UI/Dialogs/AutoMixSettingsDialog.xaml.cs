@@ -1,34 +1,44 @@
 #nullable enable
 using System;
+using System.IO;
 using System.Threading.Tasks;
-using Windows.Storage;
-using Windows.Storage.Pickers;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Playback.Models;
 using HyPlayer.Platform.Storage.Cache;
-using HyPlayer.UWP.Chopin.Dsp;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.UI.Dialogs;
 
-public sealed partial class AutoMixSettingsDialog : ContentDialog
+public sealed partial class AutoMixSettingsDialog : FAContentDialog
 {
-    private StorageFolder? _migrationTarget;
-    private StorageFolder? _migrationSource;
-    private StorageFolder? _migrationDestination;
+    protected override Type StyleKeyOverride => typeof(FAContentDialog);
+
+    private string? _migrationTarget;
+    private string? _migrationSource;
+    private string? _migrationDestination;
 
     public AutoMixSettingsDialog()
     {
         InitializeComponent();
+        DataContext = this;
+
         VocalThreadSlider.Maximum = AutoMixSettings.MaxVocalThreads;
         VocalThreadSlider.Value = Settings.VocalThreads;
-        VocalThreadSlider.ValueChanged += (_, args) => Settings.VocalThreads = (int)args.NewValue;
-        if (!CanTimeStretch)
-            TimeStretchCard.Description = "时间拉伸组件不可用，过渡时不会调整速度";
+        VocalThreadText.Text = Settings.VocalThreads.ToString();
+        VocalThreadSlider.ValueChanged += (_, args) =>
+        {
+            var threads = (int)Math.Round(args.NewValue);
+            Settings.VocalThreads = threads;
+            VocalThreadText.Text = threads.ToString();
+        };
+
         if (Models.IsCustomFolder && !Models.IsCustomFolderAccessible)
-            ShowStatus("自定义的分析模型路径已失去访问权限，暂时改用默认位置，重新选择一次即可恢复");
+            ShowStatus("自定义的分析模型路径不可访问，暂时改用默认位置，重新选择一次即可恢复");
+
         _ = Models.RefreshAsync();
     }
 
@@ -36,34 +46,30 @@ public sealed partial class AutoMixSettingsDialog : ContentDialog
 
     public ModelManager Models { get; } = Ioc.Default.GetRequiredService<ModelManager>();
 
-    public bool CanTimeStretch => TimeStretcher.IsAvailable;
+    public bool CanTimeStretch => false;
 
-    public bool CanGlide(bool timeStretch) => timeStretch && CanTimeStretch;
-
-    private static ModelEntry? ModelOf(object sender)
-    {
-        return sender is FrameworkElement element ? element.Tag as ModelEntry ?? element.DataContext as ModelEntry : null;
-    }
+    private static ModelEntry? ModelOf(object? sender) =>
+        sender is Control element ? element.Tag as ModelEntry ?? element.DataContext as ModelEntry : null;
 
     private void ShowStatus(string? message)
     {
         StatusText.Text = message ?? string.Empty;
-        StatusText.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+        StatusText.IsVisible = !string.IsNullOrEmpty(message);
     }
 
-    private async void ModelDownload_Click(object sender, RoutedEventArgs e)
+    private async void ModelDownload_Click(object? sender, RoutedEventArgs e)
     {
         if (ModelOf(sender) is not { } entry) return;
         ShowStatus(null);
         await Models.DownloadAsync(entry);
     }
 
-    private void ModelCancel_Click(object sender, RoutedEventArgs e)
+    private void ModelCancel_Click(object? sender, RoutedEventArgs e)
     {
         if (ModelOf(sender) is { } entry) Models.CancelDownload(entry);
     }
 
-    private async void ModelDelete_Click(object sender, RoutedEventArgs e)
+    private async void ModelDelete_Click(object? sender, RoutedEventArgs e)
     {
         if (ModelOf(sender) is not { } entry) return;
         try
@@ -76,44 +82,41 @@ public sealed partial class AutoMixSettingsDialog : ContentDialog
         }
     }
 
-    private async void ModelImport_Click(object sender, RoutedEventArgs e)
+    private async void ModelImport_Click(object? sender, RoutedEventArgs e)
     {
         if (ModelOf(sender) is not { } entry) return;
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.Downloads };
-        picker.FileTypeFilter.Add(".onnx");
-        var file = await picker.PickSingleFileAsync();
-        if (file is null) return;
+        var file = await AvaloniaPlatformBridge.PickFileAsync("选择 ONNX 模型文件", "ONNX 模型", ["*.onnx"]);
+        if (string.IsNullOrWhiteSpace(file)) return;
         var error = await Models.ImportAsync(entry, file);
         ShowStatus(error is null ? null : $"导入模型失败：{error}");
     }
 
-    private async void ModelFolderSelect_Click(object sender, RoutedEventArgs e)
+    private async void ModelFolderSelect_Click(object? sender, RoutedEventArgs e)
     {
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.Downloads };
-        picker.FileTypeFilter.Add("*");
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder is not null) await ChangeModelFolderAsync(folder);
+        var folder = await AvaloniaPlatformBridge.PickFolderAsync("选择分析模型路径");
+        if (!string.IsNullOrWhiteSpace(folder))
+            await ChangeModelFolderAsync(folder);
     }
 
-    private async void ModelFolderReset_Click(object sender, RoutedEventArgs e)
+    private async void ModelFolderReset_Click(object? sender, RoutedEventArgs e)
     {
         await ChangeModelFolderAsync(null);
     }
 
-    private async Task ChangeModelFolderAsync(StorageFolder? target)
+    private async Task ChangeModelFolderAsync(string? target)
     {
         ShowStatus(null);
         try
         {
-            var current = await Models.GetFolderAsync();
-            var destination = target ?? await ModelManager.GetDefaultFolderAsync();
-            if (string.Equals(current.Path, destination.Path, StringComparison.OrdinalIgnoreCase))
+            var current = Models.GetFolderPath();
+            var destination = target ?? ModelManager.GetDefaultFolderPath();
+            if (string.Equals(Path.GetFullPath(current), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
             {
                 await Models.SetFolderAsync(target);
                 return;
             }
 
-            var files = await ModelManager.GetModelFilesAsync(current);
+            var files = ModelManager.GetModelFiles(current);
             if (files.Count == 0)
             {
                 await Models.SetFolderAsync(target);
@@ -121,12 +124,14 @@ public sealed partial class AutoMixSettingsDialog : ContentDialog
             }
 
             ulong totalBytes = 0;
-            foreach (var file in files) totalBytes += (await file.GetBasicPropertiesAsync()).Size;
+            foreach (var file in files)
+                totalBytes += (ulong)new FileInfo(file).Length;
+
             _migrationTarget = target;
             _migrationSource = current;
             _migrationDestination = destination;
             MigrationText.Text =
-                $"原位置有 {files.Count} 个分析模型文件（共 {StorageMaintenance.FormatSize(totalBytes)}），是否迁移到新位置？\n{current.Path}\n→ {destination.Path}";
+                $"原位置有 {files.Count} 个分析模型文件（共 {StorageMaintenance.FormatSize(totalBytes)}），是否迁移到新位置？\n{current}\n→ {destination}";
             SetMigrationPending(true);
         }
         catch (Exception ex)
@@ -137,8 +142,8 @@ public sealed partial class AutoMixSettingsDialog : ContentDialog
 
     private void SetMigrationPending(bool pending)
     {
-        MigrationPanel.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
-        MigrationButtons.Visibility = Visibility.Visible;
+        MigrationPanel.IsVisible = pending;
+        MigrationButtons.IsVisible = true;
         ModelFolderSelectButton.IsEnabled = !pending;
         ModelFolderResetButton.IsEnabled = !pending;
         if (pending) return;
@@ -162,7 +167,7 @@ public sealed partial class AutoMixSettingsDialog : ContentDialog
         {
             if (migrate)
             {
-                MigrationButtons.Visibility = Visibility.Collapsed;
+                MigrationButtons.IsVisible = false;
                 MigrationText.Text = "正在迁移分析模型，迁移完成前请不要关闭应用";
                 await Models.MigrateAsync(source, destination, deleteOriginal);
             }
@@ -180,22 +185,22 @@ public sealed partial class AutoMixSettingsDialog : ContentDialog
         }
     }
 
-    private async void MigrationMove_Click(object sender, RoutedEventArgs e)
+    private async void MigrationMove_Click(object? sender, RoutedEventArgs e)
     {
         await CompleteMigrationAsync(true, true);
     }
 
-    private async void MigrationCopy_Click(object sender, RoutedEventArgs e)
+    private async void MigrationCopy_Click(object? sender, RoutedEventArgs e)
     {
         await CompleteMigrationAsync(true, false);
     }
 
-    private async void MigrationSkip_Click(object sender, RoutedEventArgs e)
+    private async void MigrationSkip_Click(object? sender, RoutedEventArgs e)
     {
         await CompleteMigrationAsync(false, false);
     }
 
-    private void MigrationCancel_Click(object sender, RoutedEventArgs e)
+    private void MigrationCancel_Click(object? sender, RoutedEventArgs e)
     {
         SetMigrationPending(false);
     }

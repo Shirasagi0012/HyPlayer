@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
@@ -10,10 +11,9 @@ using System.Text;
 using HyPlayer.Classes;
 using HyPlayer.Features.Playback.Analysis.Dsp;
 using HyPlayer.Features.Playback.Models;
+using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.Playback.MediaSources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using Windows.Storage;
-using Windows.Storage.Streams;
 
 namespace HyPlayer.Features.Playback.Analysis;
 
@@ -56,7 +56,7 @@ public interface IAudioAnalysisService
     string CurrentVocalAnalyzerId { get; }
     TrackAnalysis? TryGetCached(SingleSongBase item);
     Task<TrackAnalysis?> AnalyzeAsync(SingleSongBase item, CancellationToken ct);
-    Task<IRandomAccessStream?> OpenLocalAudioAsync(SingleSongBase item);
+    Task<Stream?> OpenLocalAudioAsync(SingleSongBase item);
     string CurrentBeatAnalyzerId { get; }
     string CurrentKeyAnalyzerId { get; }
 }
@@ -144,7 +144,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         }
     }
 
-    private static async Task<VocalActivity?> MeasureVocalsAsync(IRandomAccessStream stream, IVocalAnalyzer? analyzer, double from, double length, double loudness, CancellationToken ct)
+    private static async Task<VocalActivity?> MeasureVocalsAsync(Stream stream, IVocalAnalyzer? analyzer, double from, double length, double loudness, CancellationToken ct)
     {
         if (analyzer is null)
         {
@@ -245,7 +245,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         }
     }
 
-    private async Task<TrackAnalysis?> AnalyzeStreamAsync(IRandomAccessStream stream, string key, TrackAnalysis? previous, CancellationToken ct)
+    private async Task<TrackAnalysis?> AnalyzeStreamAsync(Stream stream, string key, TrackAnalysis? previous, CancellationToken ct)
     {
         if (previous is { Version: < TrackAnalysis.ModelBeatVersion }) previous = null;
         var pcm = await AudioDecoder.DecodeAsync(stream, AnalysisSampleRate, 1, TimeSpan.Zero, TimeSpan.Zero, ct);
@@ -384,7 +384,7 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         return (runs, sections);
     }
 
-    public async Task<IRandomAccessStream?> OpenLocalAudioAsync(SingleSongBase item)
+    public async Task<Stream?> OpenLocalAudioAsync(SingleSongBase item)
     {
         try
         {
@@ -396,8 +396,12 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
         }
     }
 
-    private static async Task<StorageFolder> AnalysisFolderAsync() =>
-        await ApplicationData.Current.LocalCacheFolder.CreateFolderAsync("Analysis", CreationCollisionOption.OpenIfExists);
+    private static string EnsureAnalysisFolder()
+    {
+        var folder = AppData.Current.GetPath(AppDataArea.Cache, "Analysis");
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
 
     private static string FileNameOf(string key)
     {
@@ -411,9 +415,9 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
     {
         try
         {
-            var folder = await AnalysisFolderAsync();
-            if (await folder.TryGetItemAsync(FileNameOf(key)) is not StorageFile file) return null;
-            var json = await FileIO.ReadTextAsync(file);
+            var path = Path.Combine(EnsureAnalysisFolder(), FileNameOf(key));
+            if (!File.Exists(path)) return null;
+            var json = await File.ReadAllTextAsync(path);
             return JsonSerializer.Deserialize(json, JsonDefaultContext.Default.TrackAnalysis);
         }
         catch
@@ -426,9 +430,8 @@ public sealed class AudioAnalysisService : IAudioAnalysisService
     {
         try
         {
-            var folder = await AnalysisFolderAsync();
-            var file = await folder.CreateFileAsync(FileNameOf(key), CreationCollisionOption.ReplaceExisting);
-            await FileIO.WriteTextAsync(file, JsonSerializer.Serialize(analysis, JsonDefaultContext.Default.TrackAnalysis));
+            var path = Path.Combine(EnsureAnalysisFolder(), FileNameOf(key));
+            await File.WriteAllTextAsync(path, JsonSerializer.Serialize(analysis, JsonDefaultContext.Default.TrackAnalysis));
         }
         catch
         {

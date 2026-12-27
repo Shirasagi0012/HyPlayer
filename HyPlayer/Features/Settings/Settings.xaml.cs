@@ -314,6 +314,21 @@ public sealed partial class Settings : UserControl
         await new ThirdPartyLyricSourcesDialog().ShowAsync();
     }
 
+    private async void OpenLyricEffectSettings_Click(object? sender, RoutedEventArgs e)
+    {
+        await new LyricEffectSettingsDialog().ShowAsync();
+    }
+
+    private async void OpenFocusedLyricEffectSettings_Click(object? sender, RoutedEventArgs e)
+    {
+        await new FocusedLyricEffectSettingsDialog().ShowAsync();
+    }
+
+    private async void OpenAutoMixSettings_Click(object? sender, RoutedEventArgs e)
+    {
+        await new AutoMixSettingsDialog().ShowAsync();
+    }
+
     private async void ButtonDownloadSelect_OnClick(object? sender, RoutedEventArgs e)
     {
         var folder = await AvaloniaPlatformBridge.PickFolderAsync("选择下载目录");

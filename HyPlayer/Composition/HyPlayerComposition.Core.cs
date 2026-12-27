@@ -15,7 +15,10 @@ using HyPlayer.Features.History.Services;
 using HyPlayer.Features.ListenTogether;
 using HyPlayer.Features.Lyrics.Services;
 using HyPlayer.Features.Lyrics.Services.ThirdParty;
+using HyPlayer.Features.Playback.Analysis;
+using HyPlayer.Features.Playback.Analysis.Models;
 using HyPlayer.Features.Playback.DynamicCover;
+using HyPlayer.Features.Playback.Models;
 using HyPlayer.Features.Playback.QueueProviders;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Features.Playback.Transitions;
@@ -57,6 +60,7 @@ internal static partial class HyPlayerComposition
         var lyricSettings = new LyricSettings();
         var downloadSettings = new DownloadSettings();
         var localLibrarySettings = new LocalLibrarySettings(downloadSettings);
+        var autoMixSettings = new AutoMixSettings();
         // Keep the split settings facade registered while settings UI finishes migrating.
         var legacySettings = new Setting();
 
@@ -66,6 +70,7 @@ internal static partial class HyPlayerComposition
         depository.AddSingleton<LyricSettings>(lyricSettings);
         depository.AddSingleton<DownloadSettings>(downloadSettings);
         depository.AddSingleton<LocalLibrarySettings>(localLibrarySettings);
+        depository.AddSingleton<AutoMixSettings>(autoMixSettings);
         depository.AddSingleton<Setting>(legacySettings);
 
         var neteaseProvider = new NeteaseProvider.NeteaseProvider();
@@ -251,10 +256,17 @@ internal static partial class HyPlayerComposition
         depository.AddSingleton<IQueueSourceProvider, ArtistSongsQueueSourceProvider>();
         depository.AddSingleton<IQueueSourceProvider, SingleSongQueueSourceProvider>();
         depository.AddSingleton<ILocalFileImportService, LocalFileImportService>();
+        depository.AddSingleton<ModelManager>();
+        depository.AddSingleton<IBeatAnalyzer, BeatThisAnalyzer>();
+        depository.AddSingleton<IKeyAnalyzer, SKeyAnalyzer>();
+        depository.AddSingleton<IVocalAnalyzer, MdxVocalAnalyzer>();
+        depository.AddSingleton<IAudioAnalysisService, AudioAnalysisService>();
         depository.AddSingleton<ITrackTransition, DirectTransition>();
+        depository.AddSingleton<ITrackTransition, GaplessTransition>();
+        depository.AddSingleton<ITrackTransition, CrossFadeTransition>();
+        depository.AddSingleton<ITrackTransition, FadeTransition>();
+        depository.AddSingleton<ITrackTransition, AutoMixTransition>();
         depository.AddSingleton<IDynamicCoverService, DynamicCoverService>();
-        // PORT-TODO(M4-C): Re-register GaplessTransition, CrossFadeTransition, FadeTransition, AutoMixTransition,
-        // audio analyzers, and ModelManager in M4-C.
         depository.AddSingleton<IListenTogetherPrompt, ListenTogetherPrompt>();
         depository.AddSingleton<IListenTogetherService, ListenTogetherService>();
         depository.AddSingleton<IPlaybackControlService, PlaybackControlService>();

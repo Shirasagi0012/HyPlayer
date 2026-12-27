@@ -125,6 +125,16 @@
                                     <NumericUpDown Minimum="0" Maximum="100" Increment="1" Value="{Binding Lyric.LyricLineSpacing, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="歌词行切换特效" Description="配置歌词滚动缓动、缩放、旋转与模糊效果">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Button Click="OpenLyricEffectSettings_Click" Content="打开设置" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="高亮歌词特效" Description="配置当前高亮行的逐字渐变、发光与缩放效果">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Button Click="OpenFocusedLyricEffectSettings_Click" Content="打开设置" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="显示作词作曲信息">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Lyric.ShowComposerInLyric, Mode=TwoWay}" />
@@ -203,6 +213,11 @@
                             <fa:FASettingsExpanderItem Content="过渡时长 (秒)" IsVisible="{Binding Playback.TransitionUsesDuration}">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <NumericUpDown Minimum="2" Maximum="10" Increment="0.5" Value="{Binding Playback.CrossFadeTime, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="自动混音设置" Description="配置节拍/调性/人声分析模型与混音过渡参数">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Button Click="OpenAutoMixSettings_Click" Content="打开设置" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="播放控制淡入淡出" Description="播放、暂停与手动切歌时音量平滑变化">

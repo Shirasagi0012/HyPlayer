@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -8,13 +9,10 @@ using HyPlayer.Features.Lyrics.Services;
 using HyPlayer.Features.Playback.Analysis;
 using HyPlayer.Features.Playback.Analysis.Dsp;
 using HyPlayer.Features.Playback.AutoMix;
-using HyPlayer.Platform.Playback.MediaSources;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.PlayCore.Abstraction.Models.AudioServiceComponents;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
-using HyPlayer.UWP.Chopin.Dsp;
 
 namespace HyPlayer.Features.Playback.Transitions;
 
@@ -24,8 +22,6 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
     private static readonly TimeSpan _seekMargin = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _catchUpTime = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan _restoreTime = TimeSpan.FromMilliseconds(200);
-    private static readonly TimeSpan _forcedHandBackTime = TimeSpan.FromMilliseconds(60);
-    private static readonly TimeSpan _abortSettleTime = TimeSpan.FromMilliseconds(300);
     private const double RetryLeadSeconds = 6;
     private const double AnalysisStartSeconds = 12;
     private const double AnalysisUrgentRemainingSeconds = 150;
@@ -37,7 +33,6 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
     private readonly IBackgroundTaskRunner _taskRunner;
     private readonly NextTrackPreloader _preloader = new();
     private readonly CrossFadeTransition _fallback;
-    private readonly MixRetryBudget _retries = new();
     private readonly MixHistory _history = new();
 
     private IPlaybackSource? _analyzedFor;
@@ -57,17 +52,11 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
     private MixPlan? _plan;
     private MixPair _planPair;
     private FallbackFade? _fading;
+    private ActiveMix? _activeMix;
+    private PreparedPlaybackPromotion? _settling;
     private bool _planHadVocals;
     private volatile bool _planBlocked;
-    private volatile bool _reloadIncoming;
-    private volatile bool _replan;
     private volatile IPlaybackSource? _blockedFor;
-    private SingleSongBase? _reloadedIncoming;
-    private long _decodeRetryAfter;
-    private int _decoding;
-    private int _epoch;
-    private PendingMix? _pending;
-    private MixSession? _session;
     private bool _disposed;
 
     public AutoMixTransition(
@@ -87,17 +76,21 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
 
     public string Id => "mix";
 
-    private AudioGraphPlayer Graph => (AudioGraphPlayer)_player;
-
     internal MixPlan? Plan => _plan;
 
     internal MixHistory History => _history;
 
     public async Task OnPositionChangedAsync(TrackTransitionContext context, CancellationToken ct)
     {
-        if (Volatile.Read(ref _session) is { } session)
+        if (_activeMix is { } mix)
         {
-            await SuperviseAsync(session, context, ct).ConfigureAwait(false);
+            await SuperviseActiveMixAsync(mix, context, ct).ConfigureAwait(false);
+            return;
+        }
+
+        if (_settling is not null)
+        {
+            await SettleAsync().ConfigureAwait(false);
             return;
         }
 
@@ -125,18 +118,6 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
             _analyzedFor = context.Source;
         }
 
-        if (_reloadIncoming)
-        {
-            _reloadIncoming = false;
-            await _preloader.DiscardAsync().ConfigureAwait(false);
-        }
-
-        if (_replan)
-        {
-            _replan = false;
-            _plan = null;
-        }
-
         await _preloader.PrepareAsync(context, _preloadLead, ct).ConfigureAwait(false);
         var prepared = _preloader.Prepared;
         if (!ReferenceEquals(prepared, _plannedFor))
@@ -146,22 +127,17 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
             _vocalsB = null;
             _plan = null;
             _planBlocked = ReferenceEquals(_blockedFor, context.Source);
-            Volatile.Write(ref _pending, null);
         }
 
         var remaining = context.Duration - context.Position;
         await RequestAnalysesAsync(context, current, prepared, remaining, ct).ConfigureAwait(false);
 
-        if (Interlocked.Exchange(ref _pending, null) is { } pending && TryInstall(context, pending))
-            return;
-
-        var decoding = Volatile.Read(ref _decoding) != 0;
         if (_planBlocked)
             _plan = null;
-        else if (!decoding)
-            UpdatePlan(context, current, prepared, remaining);
+        else
+            await UpdatePlanAndExecuteAsync(context, current, prepared, remaining, ct).ConfigureAwait(false);
 
-        if (_plan is null && !decoding)
+        if (_activeMix is null && _plan is null)
         {
             await _fallback.OnPositionChangedAsync(context, ct).ConfigureAwait(false);
             TrackFallback(prepared);
@@ -195,58 +171,64 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
 
     public async Task OnTrackCompletedAsync(TrackTransitionContext context, CancellationToken ct)
     {
-        if (Volatile.Read(ref _session) is { } session)
+        if (_activeMix is { } mix)
         {
-            if (session.Promotion is not null)
+            if (mix.Promotion is not null)
             {
-                await AbortAsync(session).ConfigureAwait(false);
+                await CompleteMixAsync(mix).ConfigureAwait(false);
                 await context.Host.AdvanceDirectAsync(context, ct).ConfigureAwait(false);
                 return;
             }
 
-            if (session.Engine.Stage == AutoMixStage.Waiting)
+            if (await CommitMixAsync(mix, ct).ConfigureAwait(false))
             {
-                AutoMixLog.Write("track ended before hand-over, starting next track directly");
-                session.KeepPrepared = true;
-                await AbortAsync(session).ConfigureAwait(false);
-                try
-                {
-                    Graph.SeekPlaybackSource(TimeSpan.Zero, session.Incoming);
-                }
-                catch
-                {
-                }
-
-                await StartPreparedAsync(context, session.Prepared, ct).ConfigureAwait(false);
+                _activeMix = null;
+                mix.Host.SetTransitioning(false);
+                _settling = mix.Promotion;
+                _ = mix.Host.RampVolumeAsync(mix.IncomingSource, mix.Incoming.Ticket.TargetVolume, _catchUpTime);
+                await SettleAsync().ConfigureAwait(false);
                 return;
             }
 
-            await CommitAsync(session, ct).ConfigureAwait(false);
-            if (session.Promotion is not null)
-                return;
-
-            await AbortAsync(session).ConfigureAwait(false);
             await context.Host.AdvanceDirectAsync(context, ct).ConfigureAwait(false);
             return;
         }
 
-        Interlocked.Increment(ref _epoch);
-        Volatile.Write(ref _pending, null);
+        if (_settling is not null)
+        {
+            await SettleAsync().ConfigureAwait(false);
+            return;
+        }
+
+        // If a gapless/cut AutoMix plan was ready when outgoing ended, start B at planned BEntry.
+        if (_plan is { } plan && _preloader.Take() is { } prepared)
+        {
+            _preloader.CancelLoading();
+            if (prepared.IncomingSource is { } incoming && plan.BEntry > 0.05)
+            {
+                try { _player.SeekPlaybackSource(TimeSpan.FromSeconds(plan.BEntry), incoming); }
+                catch { }
+            }
+
+            await StartPreparedAsync(context, prepared, _planPair, plan.Technique, ct).ConfigureAwait(false);
+            return;
+        }
+
         await _fallback.OnTrackCompletedAsync(context, ct).ConfigureAwait(false);
     }
 
     public async Task OnSeekAsync(TrackTransitionContext context, TimeSpan target, CancellationToken ct)
     {
-        if (Volatile.Read(ref _session) is { } session)
+        if (_activeMix is { } mix)
         {
-            Interlocked.Increment(ref _epoch);
-            Volatile.Write(ref _pending, null);
-            await AbortAsync(session).ConfigureAwait(false);
+            await StopActiveMixAsync(mix).ConfigureAwait(false);
             _plan = null;
             _planBlocked = false;
             _blockedFor = null;
             return;
         }
+
+        await SettleAsync().ConfigureAwait(false);
 
         if (_fallback.IsActive)
         {
@@ -259,8 +241,6 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
         if (target >= context.Duration - _preloadLead - _seekMargin)
             return;
 
-        Interlocked.Increment(ref _epoch);
-        Volatile.Write(ref _pending, null);
         await _preloader.DiscardAsync().ConfigureAwait(false);
         _plan = null;
         _plannedFor = null;
@@ -270,10 +250,10 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
 
     public async Task OnQueueChangedAsync(CancellationToken ct)
     {
-        if (Volatile.Read(ref _session) is { Promotion: not null })
+        if (_activeMix is { Promotion: not null })
             return;
 
-        if (Volatile.Read(ref _session) is null && _fallback.IsActive)
+        if (_activeMix is null && _fallback.IsActive)
         {
             await _fallback.OnQueueChangedAsync(ct).ConfigureAwait(false);
             return;
@@ -284,29 +264,25 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
 
     public async Task OnPlaybackRateChangedAsync(CancellationToken ct)
     {
-        Interlocked.Increment(ref _epoch);
-        Volatile.Write(ref _pending, null);
         _plan = null;
-        if (Volatile.Read(ref _session) is not { } session)
+        if (_activeMix is not { } mix)
             return;
 
         AutoMixLog.Write("playback speed changed, leaving the mix");
-        await AbortAsync(session).ConfigureAwait(false);
+        await StopActiveMixAsync(mix).ConfigureAwait(false);
     }
 
     public async Task CancelAsync(CancellationToken ct)
     {
-        Interlocked.Increment(ref _epoch);
-        Volatile.Write(ref _pending, null);
-        if (Volatile.Read(ref _session) is { } session)
-            await AbortAsync(session).ConfigureAwait(false);
+        if (_activeMix is { } mix)
+            await StopActiveMixAsync(mix).ConfigureAwait(false);
 
+        await SettleAsync().ConfigureAwait(false);
         await _fallback.CancelAsync(ct).ConfigureAwait(false);
         _fading = null;
         _plan = null;
         _planBlocked = false;
         _blockedFor = null;
-        _reloadIncoming = false;
         _plannedFor = null;
         _analysisB = null;
         _vocalsB = null;
@@ -422,42 +398,29 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
         return regions;
     }
 
-    private static string Describe(IEnumerable<(double Start, double End)> regions)
-    {
-        return string.Join(" ", regions.Select(r => $"[{r.Start:0.0}-{r.End:0.0}]"));
-    }
+    private static string Describe(IEnumerable<(double Start, double End)> regions) =>
+        string.Join(" ", regions.Select(r => $"[{r.Start:0.0}-{r.End:0.0}]"));
 
-    private void UpdatePlan(
+    private async Task UpdatePlanAndExecuteAsync(
         TrackTransitionContext context,
         SingleSongBase current,
         TransitionPreparedTrack? prepared,
-        TimeSpan remaining)
+        TimeSpan remaining,
+        CancellationToken ct)
     {
         if (_plan is not null && !_planHadVocals && _vocalsA is { IsCompleted: true } && _vocalsB is { IsCompleted: true })
             _plan = null;
         if (_plan is null && prepared is not null)
             TryPlan(context, current, prepared, remaining);
-        if (_plan is not { } plan || prepared is null)
+        if (_plan is not { } plan || prepared?.IncomingSource is null)
             return;
 
-        if (remaining <= context.CrossFadeDuration + TimeSpan.FromMilliseconds(500)
-            || _retries.HasFailed(context.Source) && !CanPrepareRetry(context.Position.TotalSeconds, plan.AExit))
-        {
-            AutoMixLog.Write("mix could not be prepared in time, using crossfade");
-            _planBlocked = true;
-            _plan = null;
-            return;
-        }
-
-        var exitRemaining = context.Duration.TotalSeconds - plan.AExit;
-        if (remaining.TotalSeconds > exitRemaining + 20
-            || Environment.TickCount64 < Interlocked.Read(ref _decodeRetryAfter))
+        var posSeconds = context.Position.TotalSeconds;
+        if (posSeconds < plan.AExit - 0.08)
             return;
 
-        Volatile.Write(ref _decoding, 1);
-        _taskRunner.Forget(
-            DecodeAsync(context, plan, _planPair, current, prepared, Volatile.Read(ref _epoch), _cts.Token),
-            "prepare automix transition");
+        // Reached planned exit point on outgoing track A!
+        await BeginMixAsync(context, plan, _planPair, ct).ConfigureAwait(false);
     }
 
     private void TryPlan(
@@ -489,395 +452,99 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
         {
             MaxOverlapSeconds = Math.Clamp(_settings.MaxOverlap, 8, 60),
             CrossfadeSeconds = Math.Clamp(context.CrossFadeDuration.TotalSeconds, 2, 12),
-            AllowTimeStretch = _settings.TimeStretch && TimeStretcher.IsAvailable,
-            AllowGlide = _settings.TempoGlide,
+            AllowTimeStretch = false,
+            AllowGlide = false,
             AlbumContinuation = album && _settings.KeepAlbumGapless,
-            TailEffects = _settings.TailEffects,
-            PlaybackOffsetDb = PlaybackOffsetDb(context.Source, prepared.IncomingSource),
+            TailEffects = false,
+            PlaybackOffsetDb = 0,
             EarliestExit = EarliestPreparableExit(context.Position.TotalSeconds),
             History = _history,
             RecordPlanned = false
         }, regionsA.Leads, regionsB.Leads);
-        AutoMixLog.Write($"plan {_plan.Technique}: exit A {_plan.AExit:0.00}s overlap {_plan.Overlap:0.00}s entry B {_plan.BEntry:0.00}s rate {_plan.Rate:0.0000} ramp {_plan.RampBack:0.0}s gainB {_plan.GainB:0.00} ({_plan.Reason}) stretch {TimeStretcher.IsAvailable} glide {MixGlide.Describe(_plan)}");
+        AutoMixLog.Write($"plan {_plan.Technique}: exit A {_plan.AExit:0.00}s overlap {_plan.Overlap:0.00}s entry B {_plan.BEntry:0.00}s gainB {_plan.GainB:0.00} ({_plan.Reason})");
         if (_plan.Loudness is { } loudness)
             AutoMixLog.Write($"plan loudness: {loudness.Describe()}");
-        if (_plan.Tail != MixTail.None)
-            AutoMixLog.Write($"plan tail {_plan.Tail}: delay {_plan.TailDelay:0.000}s send opens at A {_plan.TailOpen:0.00}s full at {_plan.TailFull:0.00}s wet released at {_plan.TailBloom:0.00}s dry ends at {_plan.AFadeEnd:0.00}s tail up to {_plan.TailLength:0.0}s");
     }
 
-    private double PlaybackOffsetDb(IPlaybackSource outgoing, IPlaybackSource? incoming)
-    {
-        try
-        {
-            if (incoming is null)
-                return 0;
-
-            var gainA = Graph.GetPlaybackSourceAudioGain(outgoing);
-            var gainB = Graph.GetPlaybackSourceAudioGain(incoming);
-            return gainA > 0 && gainB > 0 ? 20 * Math.Log10(gainA / gainB) : 0;
-        }
-        catch
-        {
-            return 0;
-        }
-    }
-
-    private async Task DecodeAsync(
+    private async Task BeginMixAsync(
         TrackTransitionContext context,
         MixPlan plan,
         MixPair pair,
-        SingleSongBase current,
-        TransitionPreparedTrack prepared,
-        int epoch,
         CancellationToken ct)
     {
+        var prepared = _preloader.Take();
+        if (prepared?.IncomingSource is not { } incoming)
+            return;
+
+        var rate = Math.Max(context.PlaybackRate, 0.1);
+        var maxRemaining = Math.Max(0.25, (context.Duration - context.Position).TotalSeconds);
+        var overlapSeconds = plan.Overlap <= 0.1
+            ? Math.Min(0.15, maxRemaining)
+            : Math.Clamp(plan.Overlap, 0.25, maxRemaining);
+        var overlapDuration = TimeSpan.FromSeconds(overlapSeconds / rate);
+
         try
         {
-            if (context.Source is not AudioGraphPlaybackSource
-                || prepared.IncomingSource is not AudioGraphPlaybackSource incoming)
-            {
-                Block(epoch);
-                return;
-            }
-
-            var rate = (int)Graph.SampleRate;
-            if (rate <= 0)
-            {
-                Block(epoch);
-                return;
-            }
-
-            var handoverStart = Math.Max(0, plan.AExit - 10);
-            using var streamA = await _analysis.OpenLocalAudioAsync(current).ConfigureAwait(false);
-            using var streamB = await _analysis.OpenLocalAudioAsync(prepared.Song).ConfigureAwait(false);
-            if (streamA is null || streamB is null)
-            {
-                Interlocked.Exchange(ref _decodeRetryAfter, Environment.TickCount64 + 2000);
-                return;
-            }
-
-            if (MediaSourceTraits.IsProgressive(incoming.PlaybackSource))
-            {
-                if (ReferenceEquals(_reloadedIncoming, prepared.Song))
-                {
-                    Block(epoch);
-                    return;
-                }
-
-                _reloadedIncoming = prepared.Song;
-                _reloadIncoming = true;
-                return;
-            }
-
-            var pcmA = await AudioDecoder
-                .DecodeAsync(streamA, (uint)rate, 2, TimeSpan.FromSeconds(handoverStart), TimeSpan.Zero, ct)
-                .ConfigureAwait(false);
-            var bLength = plan.BEntry + plan.Overlap * plan.Rate + plan.Settle * Math.Max(1, plan.Rate) + 20;
-            var bStart = Math.Max(0, plan.BEntry - 1);
-            var pcmB = await AudioDecoder
-                .DecodeAsync(streamB, (uint)rate, 2, TimeSpan.FromSeconds(bStart), TimeSpan.FromSeconds(bLength - bStart), ct)
-                .ConfigureAwait(false);
-            var regionA = new MixRegion { Samples = pcmA.Samples, SampleRate = pcmA.SampleRate, StartSeconds = handoverStart };
-            var regionB = new MixRegion { Samples = pcmB.Samples, SampleRate = pcmB.SampleRate, StartSeconds = bStart };
-            if (regionA.Frames < rate * 3 || regionB.Frames < rate * 3)
-            {
-                Block(epoch);
-                return;
-            }
-
-            if (epoch == Volatile.Read(ref _epoch))
-                Volatile.Write(ref _pending, new PendingMix(plan, pair, regionA, regionB, prepared, epoch));
-        }
-        catch (OperationCanceledException)
-        {
+            if (plan.BEntry > 0.05)
+                _player.SeekPlaybackSource(TimeSpan.FromSeconds(plan.BEntry), incoming);
+            _player.SetPlaybackSourceOutputVolume(0, incoming);
+            await prepared.Ticket.PlayAsync(ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
-            AutoMixLog.Write("prepare failed: " + ex.Message);
-            Block(epoch);
-        }
-        finally
-        {
-            Volatile.Write(ref _decoding, 0);
-        }
-    }
-
-    private void Block(int epoch)
-    {
-        if (epoch == Volatile.Read(ref _epoch))
+            AutoMixLog.Write($"start incoming failed: {ex.Message}");
+            try { await prepared.Ticket.DisposeAsync().ConfigureAwait(false); } catch { }
             _planBlocked = true;
-    }
-
-    private bool TryInstall(TrackTransitionContext context, PendingMix pending)
-    {
-        if (pending.Epoch != Volatile.Read(ref _epoch)
-            || !ReferenceEquals(_preloader.Prepared, pending.Prepared)
-            || context.Source is not AudioGraphPlaybackSource outgoing
-            || pending.Prepared.IncomingSource is not AudioGraphPlaybackSource incoming)
-            return false;
-
-        var graph = Graph;
-        var plan = pending.Plan;
-        AutoMixEngine? engine = null;
-        MixRenderer? renderer = null;
-        Timer? timer = null;
-        try
-        {
-            var nodeVolumeA = graph.GetPlaybackSourceOutputVolume(outgoing);
-            var nodeVolumeB = pending.Prepared.Ticket.TargetVolume;
-            var gainA = nodeVolumeA * graph.GetPlaybackSourceAudioGain(outgoing);
-            var gainB = nodeVolumeB * graph.GetPlaybackSourceAudioGain(incoming);
-            engine = new AutoMixEngine(
-                new GraphMixHost(graph),
-                plan,
-                pending.RegionA,
-                pending.RegionB,
-                outgoing,
-                incoming,
-                gainA,
-                gainB,
-                nodeVolumeA,
-                nodeVolumeB);
-            engine.TapA = graph.AttachTap(outgoing);
-            graph.SetPlaybackSourceOutputVolume(0, incoming);
-            graph.SeekPlaybackSource(TimeSpan.FromSeconds(plan.BEntry), incoming);
-            renderer = graph.CreateMixRenderer(engine);
-            var session = new MixSession
-            {
-                Host = context.Host,
-                Engine = engine,
-                Outgoing = outgoing,
-                Incoming = incoming,
-                Prepared = pending.Prepared,
-                Pair = pending.Pair,
-                RegionA = pending.RegionA,
-                RegionB = pending.RegionB,
-                Renderer = renderer
-            };
-            session.GraphRebuilt = engine.RequestAbort;
-            timer = new Timer(
-                _ => _taskRunner.Forget(
-                    session.Host.TryRunExclusiveAsync(() => SuperviseAsync(session, null, CancellationToken.None)),
-                    "supervise automix"),
-                null,
-                200,
-                200);
-            session.Timer = timer;
-            _preloader.Take();
-            graph.OnGraphRebuilt += session.GraphRebuilt;
-            Volatile.Write(ref _session, session);
-            var rate = (double)pending.RegionA.SampleRate;
-            AutoMixLog.Write($"prepared: region A {pending.RegionA.StartSeconds:0.00}+{pending.RegionA.Frames / rate:0.0}s region B {pending.RegionB.StartSeconds:0.00}+{pending.RegionB.Frames / rate:0.0}s graph {rate:0}Hz");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            AutoMixLog.Write("prepare failed: " + ex.Message);
-            timer?.Dispose();
-            if (engine?.TapA is { } tapA)
-                graph.DetachTap(outgoing, tapA);
-            if (renderer is not null)
-                graph.ReleaseMixRenderer(renderer);
-            engine?.Dispose();
-            try
-            {
-                graph.SeekPlaybackSource(TimeSpan.Zero, incoming);
-            }
-            catch
-            {
-            }
-
-            _planBlocked = true;
-            return false;
-        }
-    }
-
-    private async Task SuperviseAsync(MixSession session, TrackTransitionContext? context, CancellationToken ct)
-    {
-        if (Interlocked.CompareExchange(ref session.Supervising, 1, 0) != 0)
-            return;
-
-        try
-        {
-            if (!ReferenceEquals(Volatile.Read(ref _session), session))
-                return;
-
-            var engine = session.Engine;
-            if (engine.Stage == AutoMixStage.Waiting
-                && double.IsNaN(engine.MapA)
-                && !session.MapBusy
-                && engine.TapA is { } tapA)
-            {
-                var position = OutgoingSeconds(session, context);
-                if (position >= session.RegionA.StartSeconds + 0.4)
-                {
-                    session.MapBusy = true;
-                    _taskRunner.Forget(MapOutgoingAsync(session, tapA, position), "align automix outgoing");
-                }
-            }
-
-            if (engine.BStarted && !session.Transitioning && !engine.OutgoingFinished)
-            {
-                session.Transitioning = true;
-                session.Host.SetTransitioning(true);
-            }
-
-            if (context is not null && engine.MidpointReached && session.Promotion is null && !session.CommitFailed)
-                await CommitAsync(session, ct).ConfigureAwait(false);
-
-            if (engine.OutgoingFinished && session.Promotion is not null && !session.OutgoingSettled)
-            {
-                await SettleOutgoingAsync(session).ConfigureAwait(false);
-                if (session.Transitioning)
-                {
-                    session.Transitioning = false;
-                    session.Host.SetTransitioning(false);
-                }
-            }
-
-            if (engine.NeedsMapB && double.IsNaN(engine.MapB) && !session.MapBusy)
-            {
-                engine.TapB ??= Graph.AttachTap(session.Incoming);
-                session.MapBusy = true;
-                _taskRunner.Forget(MapIncomingAsync(session, engine.TapB), "align automix incoming");
-            }
-
-            TryForceHandBack(session);
-
-            if (engine.Stage != session.LastStage)
-            {
-                AutoMixLog.Write($"stage {session.LastStage} -> {engine.Stage} progress {engine.Progress:0.00}");
-                session.LastStage = engine.Stage;
-            }
-
-            if (engine.Stage is AutoMixStage.Done or AutoMixStage.Aborted)
-                await FinishAsync(session).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            AutoMixLog.Write("supervise failed: " + ex.Message);
-        }
-        finally
-        {
-            Volatile.Write(ref session.Supervising, 0);
-        }
-    }
-
-    private double OutgoingSeconds(MixSession session, TrackTransitionContext? context)
-    {
-        try
-        {
-            return Graph.GetPlaybackSourcePosition(session.Outgoing).TotalSeconds;
-        }
-        catch
-        {
-            return context is not null && ReferenceEquals(context.Source, session.Outgoing)
-                ? context.Position.TotalSeconds
-                : double.NaN;
-        }
-    }
-
-    private async Task MapOutgoingAsync(MixSession session, PlaybackTap tapA, double position)
-    {
-        try
-        {
-            var engine = session.Engine;
-            var regionA = session.RegionA;
-            var sampleRate = Graph.SampleRate;
-            var expected = (long)Math.Round((position - regionA.StartSeconds) * sampleRate);
-            await Task.Delay(400).ConfigureAwait(false);
-            var map = await Task
-                .Run(() => TapAligner.FindMap(tapA, regionA, expected + (long)(sampleRate * 0.4)))
-                .ConfigureAwait(false);
-            if (map is not null)
-            {
-                engine.MapA = map.Value;
-                var actual = regionA.StartSeconds + (tapA.TotalFrames + map.Value) / sampleRate;
-                AutoMixLog.Write($"map A: {map.Value:0} after {session.MapAFailures} misses, position {position:0.00}s plays content {actual:0.00}s");
-            }
-            else if (session.MapAFailures++ == 0)
-            {
-                AutoMixLog.Write("map A: not found, retrying");
-            }
-        }
-        finally
-        {
-            session.MapBusy = false;
-        }
-    }
-
-    private async Task MapIncomingAsync(MixSession session, PlaybackTap tapB)
-    {
-        try
-        {
-            var engine = session.Engine;
-            await Task.Delay(600).ConfigureAwait(false);
-            var expected = (long)Math.Round(engine.BContentIndex);
-            var regionB = session.RegionB;
-            var map = await Task.Run(() => TapAligner.FindMap(tapB, regionB, expected)).ConfigureAwait(false);
-            if (map is not null)
-                engine.MapB = map.Value;
-            else
-                session.MapBFailures++;
-            AutoMixLog.Write($"map B: {(map is null ? "not found" : map.Value.ToString("0"))}");
-        }
-        finally
-        {
-            session.MapBusy = false;
-        }
-    }
-
-    private void TryForceHandBack(MixSession session)
-    {
-        var engine = session.Engine;
-        if (engine.Stage is AutoMixStage.Done or AutoMixStage.Aborted)
-            return;
-
-        var limit = engine.Plan.Overlap + engine.Plan.Settle + 16;
-        var elapsed = engine.SecondsSinceBStarted;
-        if (elapsed > limit + 8)
-        {
-            if (!session.WatchdogFired)
-                AutoMixLog.Write($"watchdog abort at stage {engine.Stage} after {elapsed:0.0}s");
-            session.WatchdogFired = true;
-            engine.RequestAbort();
+            _plan = null;
             return;
         }
 
-        if (session.ForcedHandBack || engine.Stage is not (AutoMixStage.RampBack or AutoMixStage.Aligning))
-            return;
+        var outgoingVolume = context.Host.GetVolume(context.Source);
+        var targetVolumeB = Math.Clamp(prepared.Ticket.TargetVolume * plan.GainB, 0.05, 1.0);
+        _ = context.Host.RampVolumeAsync(incoming, targetVolumeB, overlapDuration);
+        var fadeOut = context.Host.RampVolumeAsync(context.Source, 0, overlapDuration);
 
-        var reason = engine.NeedsForcedHandBack ? "region exhausted"
-            : engine.NeedsMapB && session.MapBFailures >= 3 ? "map B failed"
-            : elapsed > limit ? "watchdog" : null;
-        if (reason is null)
-            return;
-
-        var position = engine.BContentSeconds;
-        if (double.IsNaN(position))
-            return;
-
-        session.ForcedHandBack = true;
-        AutoMixLog.Write($"forced hand-back ({reason}) at B {position:0.00}s");
-        try
+        _activeMix = new ActiveMix
         {
-            _player.SetPlaybackSourceSpeed(1, session.Incoming);
-            _player.SeekPlaybackSource(TimeSpan.FromSeconds(position + 0.03), session.Incoming);
-            _ = session.Host.RampVolumeAsync(session.Incoming, engine.NodeVolumeB, _forcedHandBackTime);
-        }
-        catch
-        {
-        }
-
-        engine.BeginForcedHandBack(_forcedHandBackTime.TotalSeconds);
+            Host = context.Host,
+            Plan = plan,
+            Pair = pair,
+            Incoming = prepared,
+            IncomingSource = incoming,
+            Outgoing = context.Source,
+            OutgoingVolume = outgoingVolume,
+            StartPosition = context.Position,
+            HalfSpan = TimeSpan.FromSeconds(overlapSeconds / 2.0),
+            FadeOut = fadeOut
+        };
+        context.Host.SetTransitioning(true);
+        AutoMixLog.Write($"mix started ({plan.Technique}): A@{context.Position.TotalSeconds:0.00}s -> B@{plan.BEntry:0.00}s overlap {overlapSeconds:0.00}s gainB {plan.GainB:0.00}");
     }
 
-    private async Task CommitAsync(MixSession session, CancellationToken ct)
+    private async Task SuperviseActiveMixAsync(ActiveMix mix, TrackTransitionContext context, CancellationToken ct)
+    {
+        if (mix.Promotion is null)
+        {
+            if (context.Position - mix.StartPosition >= mix.HalfSpan)
+                await CommitMixAsync(mix, ct).ConfigureAwait(false);
+        }
+        else if (mix.FadeOut.IsCompleted)
+        {
+            await CompleteMixAsync(mix).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> CommitMixAsync(ActiveMix mix, CancellationToken ct)
     {
         PreparedPlaybackPromotion? promotion;
         try
         {
-            promotion = await session.Host.PromoteAsync(session.Prepared, ct).ConfigureAwait(false);
+            promotion = await mix.Host.PromoteAsync(mix.Incoming, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            await AbortMixAsync(mix).ConfigureAwait(false);
+            throw;
         }
         catch
         {
@@ -886,32 +553,61 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
 
         if (promotion is null)
         {
-            session.CommitFailed = true;
-            AutoMixLog.Write("commit rejected, aborting transition");
-            session.Engine.RequestAbort();
-            return;
+            await AbortMixAsync(mix).ConfigureAwait(false);
+            return false;
         }
 
-        session.Promotion = promotion;
-        RecordPerformed(session.Pair, session.Engine.Plan.Technique);
+        mix.Promotion = promotion;
+        RecordPerformed(mix.Pair, mix.Plan.Technique);
+        return true;
     }
 
-    private async Task SettleOutgoingAsync(MixSession session)
+    private async Task StopActiveMixAsync(ActiveMix mix)
     {
-        if (session.Engine.TapA is { } tapA)
+        if (mix.Promotion is null)
+            await AbortMixAsync(mix).ConfigureAwait(false);
+        else
+            await CompleteMixAsync(mix).ConfigureAwait(false);
+    }
+
+    private async Task AbortMixAsync(ActiveMix mix)
+    {
+        if (ReferenceEquals(_activeMix, mix))
+            _activeMix = null;
+
+        mix.Host.SetTransitioning(false);
+        _ = mix.Host.RampVolumeAsync(mix.Outgoing, mix.OutgoingVolume, _restoreTime);
+        try { await mix.Incoming.Ticket.DisposeAsync().ConfigureAwait(false); } catch { }
+    }
+
+    private async Task CompleteMixAsync(ActiveMix mix)
+    {
+        if (ReferenceEquals(_activeMix, mix))
+            _activeMix = null;
+
+        mix.Host.SetTransitioning(false);
+        if (mix.Promotion is not { } promotion)
+            return;
+
+        _settling = promotion;
+        try
         {
-            Graph.DetachTap(session.Outgoing, tapA);
-            session.Engine.TapA = null;
+            // Gently normalize loudness-matched volume back to TargetVolume.
+            _ = mix.Host.RampVolumeAsync(mix.IncomingSource, promotion.Incoming.TargetVolume, _catchUpTime);
+        }
+        catch
+        {
         }
 
-        session.OutgoingSettled = true;
-        if (session.Promotion is { } promotion)
-            await promotion.SettleOutgoingAsync().ConfigureAwait(false);
+        await SettleAsync().ConfigureAwait(false);
+        AutoMixLog.Write($"mix completed ({mix.Plan.Technique})");
     }
 
     private async Task StartPreparedAsync(
         TrackTransitionContext context,
         TransitionPreparedTrack prepared,
+        MixPair pair,
+        MixTechnique technique,
         CancellationToken ct)
     {
         PreparedPlaybackPromotion? promotion;
@@ -937,6 +633,7 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
             return;
         }
 
+        RecordPerformed(pair, technique);
         if (prepared.IncomingSource is { } incoming)
             _ = context.Host.RampVolumeAsync(incoming, prepared.Ticket.TargetVolume, _catchUpTime);
         else
@@ -944,157 +641,20 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
         await promotion.SettleOutgoingAsync().ConfigureAwait(false);
     }
 
-    private async Task AbortAsync(MixSession session)
+    private async Task SettleAsync()
     {
-        var engine = session.Engine;
-        session.Cancelled = true;
-        engine.RequestAbort();
-        await engine.Settled.WaitAsync(_abortSettleTime).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        await FinishAsync(session).ConfigureAwait(false);
-    }
-
-    private async Task FinishAsync(MixSession session)
-    {
-        if (Interlocked.CompareExchange(ref _session, null, session) != session)
-        {
-            await session.Finished.Task.ConfigureAwait(false);
+        var promotion = _settling;
+        if (promotion is null)
             return;
-        }
 
         try
         {
-            await FinishCoreAsync(session).ConfigureAwait(false);
+            await promotion.SettleOutgoingAsync().ConfigureAwait(false);
         }
         finally
         {
-            session.Finished.TrySetResult();
-        }
-    }
-
-    private async Task FinishCoreAsync(MixSession session)
-    {
-        var graph = Graph;
-        var engine = session.Engine;
-        AutoMixLog.WriteSummary(engine, session.Renderer.Stats);
-        session.Timer?.Dispose();
-        if (session.GraphRebuilt is { } rebuilt)
-            graph.OnGraphRebuilt -= rebuilt;
-        if (engine.TapA is { } tapA)
-        {
-            graph.DetachTap(session.Outgoing, tapA);
-            engine.TapA = null;
-        }
-
-        if (engine.TapB is { } tapB)
-        {
-            graph.DetachTap(session.Incoming, tapB);
-            engine.TapB = null;
-        }
-
-        var renderer = session.Renderer;
-        _taskRunner.Forget(async () =>
-        {
-            // Leave the renderer alive until graph callbacks already in flight have drained.
-            await Task.Delay(100).ConfigureAwait(false);
-            try { graph.ReleaseMixRenderer(renderer); }
-            finally { engine.Dispose(); }
-        }, "release completed automix renderer");
-
-        if (session.Transitioning)
-        {
-            session.Transitioning = false;
-            session.Host.SetTransitioning(false);
-        }
-
-        if (session.Promotion is { } promotion)
-        {
-            try
-            {
-                graph.SetPlaybackSourceSpeed(1, session.Incoming);
-            }
-            catch
-            {
-            }
-
-            try
-            {
-                await promotion.Incoming
-                    .SetVolumeAsync(promotion.Incoming.TargetVolume, CancellationToken.None)
-                    .ConfigureAwait(false);
-            }
-            catch
-            {
-            }
-
-            if (!session.OutgoingSettled)
-            {
-                session.OutgoingSettled = true;
-                try
-                {
-                    await promotion.SettleOutgoingAsync().ConfigureAwait(false);
-                }
-                catch
-                {
-                }
-            }
-
-            return;
-        }
-
-        if (session.Cancelled)
-        {
-            _blockedFor = session.Outgoing;
-            _planBlocked = true;
-        }
-        else
-        {
-            var failures = _retries.RegisterFailure(session.Outgoing);
-            if (failures <= MixRetryBudget.MaxRetries)
-            {
-                AutoMixLog.Write($"transition aborted, retrying mix ({failures}/{MixRetryBudget.MaxRetries})");
-                Interlocked.Increment(ref _epoch);
-                Volatile.Write(ref _pending, null);
-                _replan = true;
-            }
-            else
-            {
-                AutoMixLog.Write($"transition aborted after {MixRetryBudget.MaxRetries} retries, using crossfade for this track");
-                _blockedFor = session.Outgoing;
-                _planBlocked = true;
-            }
-        }
-
-        if (engine.Glides)
-        {
-            try
-            {
-                graph.SetPlaybackSourceSpeed(1, session.Outgoing);
-            }
-            catch
-            {
-            }
-        }
-
-        _ = session.Host.RampVolumeAsync(session.Outgoing, engine.NodeVolumeA, _restoreTime);
-        if (session.KeepPrepared)
-        {
-            try
-            {
-                graph.SetPlaybackSourceSpeed(1, session.Incoming);
-            }
-            catch
-            {
-            }
-
-            return;
-        }
-
-        try
-        {
-            await session.Prepared.Ticket.DisposeAsync().ConfigureAwait(false);
-        }
-        catch
-        {
+            if (promotion.Outgoing is null && ReferenceEquals(_settling, promotion))
+                _settling = null;
         }
     }
 
@@ -1103,8 +663,6 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
         _cts.Cancel();
         _cts.Dispose();
         _cts = new CancellationTokenSource();
-        Interlocked.Increment(ref _epoch);
-        Volatile.Write(ref _pending, null);
         _analysisA = null;
         _analysisB = null;
         _vocalsA = null;
@@ -1112,14 +670,10 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
         _plan = null;
         _planBlocked = false;
         _blockedFor = null;
-        _reloadIncoming = false;
-        _replan = false;
-        _retries.Reset();
         _plannedFor = null;
         _analyzedFor = null;
         _aheadFor = null;
         _aheadTask = null;
-        Interlocked.Exchange(ref _decodeRetryAfter, 0);
     }
 
     public void Dispose()
@@ -1128,97 +682,28 @@ public sealed class AutoMixTransition : ITrackTransition, IDisposable
             return;
 
         _disposed = true;
-        Volatile.Read(ref _session)?.Timer?.Dispose();
         _cts.Cancel();
     }
 
-    internal static bool CanPrepareRetry(double positionSeconds, double exitSeconds)
-    {
-        return positionSeconds <= exitSeconds - RetryLeadSeconds;
-    }
-
-    internal static double EarliestPreparableExit(double positionSeconds)
-    {
-        return positionSeconds + RetryLeadSeconds;
-    }
-
-    internal sealed class MixRetryBudget
-    {
-        internal const int MaxRetries = 2;
-        private readonly object _sync = new();
-        private object? _track;
-        private int _failures;
-
-        public int RegisterFailure(object track)
-        {
-            lock (_sync)
-            {
-                if (!ReferenceEquals(_track, track))
-                {
-                    _track = track;
-                    _failures = 0;
-                }
-
-                return ++_failures;
-            }
-        }
-
-        public bool HasFailed(object track)
-        {
-            lock (_sync)
-            {
-                return _failures > 0 && ReferenceEquals(_track, track);
-            }
-        }
-
-        public void Reset()
-        {
-            lock (_sync)
-            {
-                _track = null;
-                _failures = 0;
-            }
-        }
-    }
+    internal static double EarliestPreparableExit(double positionSeconds) =>
+        positionSeconds + RetryLeadSeconds;
 
     internal readonly record struct MixPair(string Outgoing, string Incoming);
 
     private sealed record FallbackFade(IPlaybackSource Incoming, MixPair Pair);
 
-    private sealed record PendingMix(
-        MixPlan Plan,
-        MixPair Pair,
-        MixRegion RegionA,
-        MixRegion RegionB,
-        TransitionPreparedTrack Prepared,
-        int Epoch);
-
-    private sealed class MixSession
+    private sealed class ActiveMix
     {
         public required ITrackTransitionHost Host { get; init; }
-        public required AutoMixEngine Engine { get; init; }
-        public required AudioGraphPlaybackSource Outgoing { get; init; }
-        public required AudioGraphPlaybackSource Incoming { get; init; }
-        public required TransitionPreparedTrack Prepared { get; init; }
+        public required MixPlan Plan { get; init; }
         public required MixPair Pair { get; init; }
-        public required MixRegion RegionA { get; init; }
-        public required MixRegion RegionB { get; init; }
-        public required MixRenderer Renderer { get; init; }
-        public readonly TaskCompletionSource Finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Action? GraphRebuilt;
-        public Timer? Timer;
-        public PreparedPlaybackPromotion? Promotion;
-        public int Supervising;
-        public volatile bool MapBusy;
-        public volatile bool KeepPrepared;
-        public volatile bool Cancelled;
-        public bool Transitioning;
-        public bool CommitFailed;
-        public bool OutgoingSettled;
-        public bool ForcedHandBack;
-        public bool WatchdogFired;
-        public int MapAFailures;
-        public int MapBFailures;
-        public AutoMixStage LastStage = AutoMixStage.Waiting;
+        public required TransitionPreparedTrack Incoming { get; init; }
+        public required IPlaybackSource IncomingSource { get; init; }
+        public required IPlaybackSource Outgoing { get; init; }
+        public required double OutgoingVolume { get; init; }
+        public required TimeSpan StartPosition { get; init; }
+        public required TimeSpan HalfSpan { get; init; }
+        public required Task<bool> FadeOut { get; init; }
+        public PreparedPlaybackPromotion? Promotion { get; set; }
     }
 }

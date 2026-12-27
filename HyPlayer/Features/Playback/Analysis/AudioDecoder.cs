@@ -1,11 +1,12 @@
+#nullable enable
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.Media.MediaProperties;
-using Windows.Media.Transcoding;
-using Windows.Storage.Streams;
 
 namespace HyPlayer.Features.Playback.Analysis;
 
@@ -21,100 +22,189 @@ public sealed class PcmBuffer
 
 public static class AudioDecoder
 {
-    private static readonly TimeSpan StopMargin = TimeSpan.FromSeconds(0.5);
+    private const uint DefaultSampleRate = 44100;
 
-    public static async Task<uint> GetNativeSampleRateAsync(IRandomAccessStream source)
+    public static async Task<uint> GetNativeSampleRateAsync(Stream source, CancellationToken ct = default)
     {
-        var profile = await MediaEncodingProfile.CreateFromStreamAsync(source.CloneStream());
-        return profile.Audio?.SampleRate ?? 44100;
-    }
-
-    public static async Task<PcmBuffer> DecodeAsync(IRandomAccessStream source, uint sampleRate, uint channels, TimeSpan start, TimeSpan length, CancellationToken ct)
-    {
-        var nativeRate = await GetNativeSampleRateAsync(source);
-        if (sampleRate == 0) sampleRate = nativeRate;
-        using var output = new InMemoryRandomAccessStream();
-        if (sampleRate == nativeRate)
+        if (source is FileStream fs && !string.IsNullOrEmpty(fs.Name) && File.Exists(fs.Name))
         {
-            await TranscodeAsync(source, output, nativeRate, channels, start, length, ct);
+            var rate = await ProbeSampleRateFromFileAsync(fs.Name, ct).ConfigureAwait(false);
+            if (rate > 0) return rate;
         }
-        else
-        {
-            // Direct MP3 -> PCM conversion at a different rate can negotiate a mono
-            // decoder output, then duplicate it into the requested stereo channels.
-            // Decode at the source rate first; resample the resulting PCM separately.
-            // Dispose the intermediate stream before allocating the final sample array.
-            using var nativePcm = new InMemoryRandomAccessStream();
-            await TranscodeAsync(source, nativePcm, nativeRate, channels, start, length, ct);
-            nativePcm.Seek(0);
-            await TranscodeAsync(nativePcm, output, sampleRate, channels, TimeSpan.Zero, TimeSpan.Zero, ct);
-        }
-        output.Seek(0);
-        var header = new byte[(int)Math.Min(output.Size, 65536)];
-        await ReadExactAsync(output, header, header.Length, ct);
-        var (decodedChannels, rate, dataOffset, dataSize) = ParseWavHeader(header, output.Size);
-        var count = dataSize / 4;
-        if (length > TimeSpan.Zero) count = Math.Min(count, (long)(length.TotalSeconds * rate) * decodedChannels);
-        var samples = new float[count];
-        output.Seek((ulong)dataOffset);
-        var totalBytes = samples.Length * sizeof(float);
-        var chunk = new byte[1 << 20];
-        var filled = 0;
-        while (filled < totalBytes)
-        {
-            var read = await ReadExactAsync(output, chunk, Math.Min(chunk.Length, totalBytes - filled), ct);
-            if (read == 0) break;
-            chunk.AsSpan(0, read).CopyTo(MemoryMarshal.AsBytes(samples.AsSpan())[filled..]);
-            filled += read;
-        }
-        return new PcmBuffer { Samples = samples, Channels = decodedChannels, SampleRate = rate, Start = start };
+
+        return DefaultSampleRate;
     }
 
-    private static async Task TranscodeAsync(IRandomAccessStream source, IRandomAccessStream output,
-        uint sampleRate, uint channels, TimeSpan start, TimeSpan length, CancellationToken ct)
+    public static async Task<PcmBuffer> DecodeAsync(
+        Stream source,
+        uint sampleRate,
+        uint channels,
+        TimeSpan start,
+        TimeSpan length,
+        CancellationToken ct)
     {
-        var transcoder = new MediaTranscoder { TrimStartTime = start, HardwareAccelerationEnabled = false };
-        if (length > TimeSpan.Zero) transcoder.TrimStopTime = start + length + StopMargin;
-        var profile = MediaEncodingProfile.CreateWav(AudioEncodingQuality.High);
-        profile.Audio = AudioEncodingProperties.CreatePcm(sampleRate, channels, 32);
-        profile.Audio.Subtype = MediaEncodingSubtypes.Float;
-        profile.Video = null;
-        using var input = source.CloneStream();
-        var prepared = await transcoder.PrepareStreamTranscodeAsync(input, output, profile).AsTask(ct);
-        if (!prepared.CanTranscode) throw new InvalidOperationException("Cannot decode audio: " + prepared.FailureReason);
-        await prepared.TranscodeAsync().AsTask(ct);
-    }
+        if (channels == 0) channels = 1;
+        if (sampleRate == 0)
+            sampleRate = await GetNativeSampleRateAsync(source, ct).ConfigureAwait(false);
 
-    private static async Task<int> ReadExactAsync(IRandomAccessStream stream, byte[] destination, int count, CancellationToken ct)
-    {
-        var result = await stream.ReadAsync(destination.AsBuffer(0, count), (uint)count, InputStreamOptions.None).AsTask(ct);
-        var read = (int)result.Length;
-        if (read > 0) result.CopyTo(0, destination, 0, read);
-        return read;
-    }
-
-    private static (int Channels, int Rate, long DataOffset, long DataSize) ParseWavHeader(byte[] bytes, ulong totalSize)
-    {
-        int pos = 12, channels = 0, rate = 0, bits = 0;
-        while (pos + 8 <= bytes.Length)
+        string? inputFile = null;
+        string? tempFile = null;
+        try
         {
-            var id = System.Text.Encoding.ASCII.GetString(bytes, pos, 4);
-            var size = BitConverter.ToInt32(bytes, pos + 4);
-            if (id == "fmt ")
+            if (source is FileStream fs && !string.IsNullOrEmpty(fs.Name) && File.Exists(fs.Name))
             {
-                channels = BitConverter.ToUInt16(bytes, pos + 10);
-                rate = BitConverter.ToInt32(bytes, pos + 12);
-                bits = BitConverter.ToUInt16(bytes, pos + 22);
+                inputFile = fs.Name;
             }
-            else if (id == "data")
+            else
             {
-                if (bits != 32) throw new InvalidOperationException("Unexpected decoded sample format");
-                var remaining = (long)totalSize - pos - 8;
-                var available = size <= 0 || size > remaining ? remaining : size;
-                return (channels, rate, pos + 8, available);
+                // Materialize non-file streams (e.g., decrypted NCM MemoryStream) to a temporary file
+                // so ffmpeg can seek accurately with -ss without pipe stalls.
+                tempFile = Path.Combine(Path.GetTempPath(), $"hyplayer_decode_{Guid.NewGuid():N}.bin");
+                if (source.CanSeek) source.Position = 0;
+                await using (var tmp = File.Create(tempFile))
+                    await source.CopyToAsync(tmp, ct).ConfigureAwait(false);
+                inputFile = tempFile;
             }
-            pos += 8 + Math.Max(0, size) + (size & 1);
+
+            var samples = await DecodeFileWithFfmpegAsync(inputFile, sampleRate, channels, start, length, ct)
+                .ConfigureAwait(false);
+
+            if (length > TimeSpan.Zero)
+            {
+                var maxSamples = (int)Math.Min(samples.Length, (long)(length.TotalSeconds * sampleRate) * channels);
+                if (maxSamples < samples.Length)
+                    Array.Resize(ref samples, maxSamples);
+            }
+
+            return new PcmBuffer
+            {
+                Samples = samples,
+                Channels = (int)channels,
+                SampleRate = (int)sampleRate,
+                Start = start
+            };
         }
-        throw new InvalidOperationException("Decoded audio has no data chunk");
+        finally
+        {
+            if (tempFile is not null)
+            {
+                try { File.Delete(tempFile); }
+                catch { }
+            }
+        }
+    }
+
+    private static async Task<uint> ProbeSampleRateFromFileAsync(string path, CancellationToken ct)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "ffprobe",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            psi.ArgumentList.Add("-v");
+            psi.ArgumentList.Add("error");
+            psi.ArgumentList.Add("-select_streams");
+            psi.ArgumentList.Add("a:0");
+            psi.ArgumentList.Add("-show_entries");
+            psi.ArgumentList.Add("stream=sample_rate");
+            psi.ArgumentList.Add("-of");
+            psi.ArgumentList.Add("default=noprint_wrappers=1:nokey=1");
+            psi.ArgumentList.Add(path);
+
+            using var process = Process.Start(psi);
+            if (process is null) return 0;
+
+            var output = await process.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
+            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+            if (process.ExitCode == 0 && uint.TryParse(output.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var rate) && rate > 0)
+                return rate;
+        }
+        catch
+        {
+        }
+
+        return 0;
+    }
+
+    private static async Task<float[]> DecodeFileWithFfmpegAsync(
+        string inputFile,
+        uint sampleRate,
+        uint channels,
+        TimeSpan start,
+        TimeSpan length,
+        CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "ffmpeg",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        psi.ArgumentList.Add("-v");
+        psi.ArgumentList.Add("error");
+        psi.ArgumentList.Add("-nostdin");
+        if (start > TimeSpan.Zero)
+        {
+            psi.ArgumentList.Add("-ss");
+            psi.ArgumentList.Add(start.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture));
+        }
+
+        psi.ArgumentList.Add("-i");
+        psi.ArgumentList.Add(inputFile);
+
+        if (length > TimeSpan.Zero)
+        {
+            psi.ArgumentList.Add("-t");
+            psi.ArgumentList.Add((length.TotalSeconds + 0.5).ToString("0.###", CultureInfo.InvariantCulture));
+        }
+
+        psi.ArgumentList.Add("-vn");
+        psi.ArgumentList.Add("-ac");
+        psi.ArgumentList.Add(channels.ToString(CultureInfo.InvariantCulture));
+        psi.ArgumentList.Add("-ar");
+        psi.ArgumentList.Add(sampleRate.ToString(CultureInfo.InvariantCulture));
+        psi.ArgumentList.Add("-f");
+        psi.ArgumentList.Add("f32le");
+        psi.ArgumentList.Add("pipe:1");
+
+        using var process = Process.Start(psi)
+            ?? throw new InvalidOperationException("Failed to start ffmpeg for audio decoding.");
+
+        using var cancelReg = ct.Register(() =>
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+            }
+        });
+
+        var stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
+        using var ms = new MemoryStream();
+        await process.StandardOutput.BaseStream.CopyToAsync(ms, 65536, ct).ConfigureAwait(false);
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        var stderr = await stderrTask.ConfigureAwait(false);
+
+        if (process.ExitCode != 0 && ms.Length == 0)
+            throw new InvalidOperationException($"ffmpeg decode failed (exit {process.ExitCode}): {stderr.Trim()}");
+
+        var byteCount = (int)(ms.Length - (ms.Length % sizeof(float)));
+        if (byteCount <= 0)
+            return [];
+
+        var floatCount = byteCount / sizeof(float);
+        var samples = new float[floatCount];
+        ms.GetBuffer().AsSpan(0, byteCount).CopyTo(MemoryMarshal.AsBytes(samples.AsSpan()));
+        return samples;
     }
 }

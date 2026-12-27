@@ -37,7 +37,7 @@ namespace HyPlayer.Classes
     [JsonSerializable(typeof(LatestApplicationUpdate))]
     [JsonSerializable(typeof(GitHubReleaseResponse))]
     [JsonSerializable(typeof(HyPlayer.LyricRenderer.Abstraction.LyricRenderSettings))]
-    // PORT-TODO(M4-C): Restore TrackAnalysis entry when AutoMix is restored.
+    [JsonSerializable(typeof(HyPlayer.Features.Playback.Analysis.TrackAnalysis))]
     [JsonSerializable(typeof(HyPlayer.Platform.Playback.MediaSources.CachedSongUrl))]
     [JsonSerializable(typeof(HyPlayer.Features.Lyrics.Services.ThirdParty.AmllSearchResponse))]
     [JsonSerializable(typeof(HyPlayer.Features.Lyrics.Services.ThirdParty.AmllGetResponse))]

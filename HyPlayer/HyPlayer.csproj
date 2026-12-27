@@ -31,11 +31,16 @@
 
     <ItemGroup>
         <AvaloniaResource Include="Assets\**" Exclude="Assets\PattleCNN.onnx" />
+        <None Include="Assets\PattleCNN.onnx">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        </None>
     </ItemGroup>
 
     <!-- Linux-only Avalonia backend and native BASS runtime. -->
     <ItemGroup Condition="'$(IsLinuxTarget)' == 'true'">
         <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />
+        <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
         <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
         <PackageReference Include="Tmds.DBus.Generator" Version="0.95.2" PrivateAssets="all" />
 
@@ -113,15 +118,11 @@
         <Compile Remove="UI\Controls\Primitives\PlayBarTransitionEffect.cs" />
         <Compile Remove="UI\Controls\Primitives\PressSpring.cs" />
         <Compile Remove="UI\Controls\Primitives\TextGlowEffect.cs" />
-        <Compile Remove="UI\Dialogs\AutoMixSettingsDialog.xaml.cs" />
         <Compile Remove="Features\Netease\Legacy\CloudUpload.cs" />
-        <Compile Remove="Features\Playback\Analysis\**\*.cs" />
-        <Compile Remove="Features\Playback\AutoMix\**\*.cs" />
-        <Compile Remove="Features\Playback\Models\**\*.cs" />
-        <Compile Remove="Features\Playback\Transitions\AutoMixTransition.cs" />
-        <Compile Remove="Features\Playback\Transitions\CrossFadeTransition.cs" />
-        <Compile Remove="Features\Playback\Transitions\FadeTransition.cs" />
-        <Compile Remove="Features\Playback\Transitions\GaplessTransition.cs" />
+        <!-- Windows AudioGraph DSP mix renderer files (not used on BASS Linux path). -->
+        <Compile Remove="Features\Playback\AutoMix\AutoMixEngine.cs" />
+        <Compile Remove="Features\Playback\AutoMix\MixVoice.cs" />
+        <Compile Remove="Features\Playback\AutoMix\TapAligner.cs" />
         <Compile Remove="Features\Playback\Services\ToastLyricService.cs" />
         <Compile Remove="Features\Playback\Services\ToastLyricContent.cs" />
         <Compile Remove="Features\Settings\Services\DolbyDecodeTest.cs" />

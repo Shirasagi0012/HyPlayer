@@ -105,4 +105,26 @@ public static class AvaloniaPlatformBridge
 
         return folders.FirstOrDefault()?.TryGetLocalPath();
     }
+
+    public static async Task<string?> PickFileAsync(string title, string filterName, IReadOnlyList<string> patterns)
+    {
+        var storageProvider = TryGetMainTopLevel()?.StorageProvider;
+        if (storageProvider is null || !storageProvider.CanOpen)
+            return null;
+
+        var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType(filterName)
+                {
+                    Patterns = patterns
+                }
+            ]
+        });
+
+        return files.FirstOrDefault()?.TryGetLocalPath();
+    }
 }

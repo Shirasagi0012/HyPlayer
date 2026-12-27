@@ -1,0 +1,228 @@
+<fa:FAContentDialog
+    x:Class="HyPlayer.UI.Dialogs.AutoMixSettingsDialog"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:local="using:HyPlayer.UI.Dialogs"
+    xmlns:models="using:HyPlayer.Features.Playback.Models"
+    Title="自动混音"
+    x:DataType="local:AutoMixSettingsDialog"
+    CloseButtonText="关闭"
+    DefaultButton="Close">
+    <ScrollViewer
+        Width="660"
+        MaxHeight="580"
+        HorizontalScrollBarVisibility="Disabled"
+        VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,12,0" Spacing="8">
+            <TextBlock
+                Opacity="0.75"
+                Text="按节拍、乐句与人声自动选择过渡方式，不满足条件时使用交叉淡化。混音需要歌曲已缓存、已下载或为本地文件。"
+                TextWrapping="Wrap" />
+
+            <fa:FASettingsExpander Header="过渡参数" IsExpanded="True">
+                <fa:FASettingsExpanderItem Content="最长过渡 (秒)">
+                    <fa:FASettingsExpanderItem.Footer>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Slider
+                                x:Name="MaxOverlapSlider"
+                                Width="200"
+                                VerticalAlignment="Center"
+                                Maximum="60"
+                                Minimum="8"
+                                TickFrequency="4"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding Settings.MaxOverlap, Mode=TwoWay}" />
+                            <TextBlock
+                                MinWidth="28"
+                                VerticalAlignment="Center"
+                                Text="{Binding Settings.MaxOverlap, StringFormat={}{0:0}s}" />
+                        </StackPanel>
+                    </fa:FASettingsExpanderItem.Footer>
+                </fa:FASettingsExpanderItem>
+                <fa:FASettingsExpanderItem
+                    x:Name="TimeStretchCard"
+                    Content="变速对齐"
+                    Description="当前音频后端未启用时间拉伸组件，过渡时保持原速">
+                    <fa:FASettingsExpanderItem.Footer>
+                        <ToggleSwitch
+                            IsEnabled="{Binding CanTimeStretch}"
+                            IsChecked="{Binding Settings.TimeStretch, Mode=TwoWay}" />
+                    </fa:FASettingsExpanderItem.Footer>
+                </fa:FASettingsExpanderItem>
+                <fa:FASettingsExpanderItem
+                    Content="同步速度滑变"
+                    Description="拍对齐过渡时平滑过渡速度（需要时间拉伸组件）">
+                    <fa:FASettingsExpanderItem.Footer>
+                        <ToggleSwitch
+                            IsEnabled="{Binding CanTimeStretch}"
+                            IsChecked="{Binding Settings.TempoGlide, Mode=TwoWay}" />
+                    </fa:FASettingsExpanderItem.Footer>
+                </fa:FASettingsExpanderItem>
+                <fa:FASettingsExpanderItem
+                    Content="尾音效果"
+                    Description="歌曲硬收尾或人声唱到最后时启用尾音过渡">
+                    <fa:FASettingsExpanderItem.Footer>
+                        <ToggleSwitch IsChecked="{Binding Settings.TailEffects, Mode=TwoWay}" />
+                    </fa:FASettingsExpanderItem.Footer>
+                </fa:FASettingsExpanderItem>
+                <fa:FASettingsExpanderItem Content="同一专辑连续播放时保持无缝">
+                    <fa:FASettingsExpanderItem.Footer>
+                        <ToggleSwitch IsChecked="{Binding Settings.KeepAlbumGapless, Mode=TwoWay}" />
+                    </fa:FASettingsExpanderItem.Footer>
+                </fa:FASettingsExpanderItem>
+            </fa:FASettingsExpander>
+
+            <fa:FASettingsExpander Header="分析引擎" IsExpanded="True">
+                <fa:FASettingsExpanderItem Content="当前分析方式" Description="{Binding Models.AnalyzerSummary}" />
+                <fa:FASettingsExpanderItem
+                    Content="人声分析 CPU 线程数"
+                    Description="线程越多，分析通常越快，CPU 占用也越高。下次人声分析时生效。">
+                    <fa:FASettingsExpanderItem.Footer>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Slider
+                                x:Name="VocalThreadSlider"
+                                Width="180"
+                                VerticalAlignment="Center"
+                                Maximum="8"
+                                Minimum="1"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True" />
+                            <TextBlock
+                                x:Name="VocalThreadText"
+                                MinWidth="20"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                    </fa:FASettingsExpanderItem.Footer>
+                </fa:FASettingsExpanderItem>
+            </fa:FASettingsExpander>
+
+            <TextBlock
+                Margin="0,8,0,0"
+                FontWeight="SemiBold"
+                Text="分析模型 (ONNX Runtime CPU)" />
+            <TextBlock
+                Opacity="0.75"
+                Text="可选下载，用于提升自动混音的节拍、调性与人声分析精度；如果启用分析模型，分析时可能会有短时间的高 CPU 占用。"
+                TextWrapping="Wrap" />
+
+            <ItemsControl ItemsSource="{Binding Models.Entries}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="models:ModelEntry">
+                        <Border
+                            Margin="0,0,0,6"
+                            Padding="14,10"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" FontWeight="SemiBold" Text="{Binding Name}" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Opacity="0.75"
+                                        Text="{Binding StatusText}" />
+                                </Grid>
+                                <TextBlock
+                                    FontSize="12"
+                                    Opacity="0.75"
+                                    Text="{Binding Details}"
+                                    TextWrapping="Wrap" />
+                                <ProgressBar
+                                    IsVisible="{Binding IsDownloading}"
+                                    Maximum="100"
+                                    Value="{Binding Progress}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button
+                                        Click="ModelDownload_Click"
+                                        Content="下载"
+                                        IsVisible="{Binding CanDownload}"
+                                        Tag="{Binding}" />
+                                    <Button
+                                        Click="ModelImport_Click"
+                                        Content="选择本地文件"
+                                        IsVisible="{Binding CanDownload}"
+                                        Tag="{Binding}" />
+                                    <Button
+                                        Click="ModelCancel_Click"
+                                        Content="取消"
+                                        IsVisible="{Binding IsDownloading}"
+                                        Tag="{Binding}" />
+                                    <Button
+                                        Click="ModelDelete_Click"
+                                        Content="删除"
+                                        IsVisible="{Binding IsInstalled}"
+                                        Tag="{Binding}" />
+                                    <ToggleSwitch
+                                        IsChecked="{Binding IsEnabled, Mode=TwoWay}"
+                                        IsVisible="{Binding IsInstalled}"
+                                        OffContent="停用"
+                                        OnContent="启用" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <fa:FASettingsExpander Header="模型存储与镜像" IsExpanded="True">
+                <fa:FASettingsExpanderItem Content="分析模型路径" Description="{Binding Models.FolderDisplayPath}">
+                    <fa:FASettingsExpanderItem.Footer>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button
+                                x:Name="ModelFolderResetButton"
+                                Click="ModelFolderReset_Click"
+                                Content="恢复默认"
+                                IsVisible="{Binding Models.IsCustomFolder}" />
+                            <Button
+                                x:Name="ModelFolderSelectButton"
+                                Click="ModelFolderSelect_Click"
+                                Content="选择" />
+                        </StackPanel>
+                    </fa:FASettingsExpanderItem.Footer>
+                </fa:FASettingsExpanderItem>
+                <fa:FASettingsExpanderItem
+                    Content="分析模型下载源"
+                    Description="默认为 huggingface 国内镜像源，也可填写其他镜像地址">
+                    <fa:FASettingsExpanderItem.Footer>
+                        <TextBox
+                            Width="240"
+                            Text="{Binding Models.Mirror, Mode=TwoWay}" />
+                    </fa:FASettingsExpanderItem.Footer>
+                </fa:FASettingsExpanderItem>
+            </fa:FASettingsExpander>
+
+            <Border
+                x:Name="MigrationPanel"
+                Padding="14,10"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="6"
+                IsVisible="False">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="MigrationText" TextWrapping="Wrap" />
+                    <StackPanel
+                        x:Name="MigrationButtons"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <Button
+                            Classes="accent"
+                            Click="MigrationMove_Click"
+                            Content="迁移并删除原文件" />
+                        <Button Click="MigrationCopy_Click" Content="迁移并保留原文件" />
+                        <Button Click="MigrationSkip_Click" Content="不迁移" />
+                        <Button Click="MigrationCancel_Click" Content="取消" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock
+                x:Name="StatusText"
+                Margin="0,4,0,0"
+                IsVisible="False"
+                TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</fa:FAContentDialog>

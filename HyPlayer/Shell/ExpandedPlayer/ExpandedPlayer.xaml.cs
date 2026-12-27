@@ -1429,8 +1429,7 @@ public sealed partial class ExpandedPlayer : UserControl
 
         try
         {
-            using var ms = new MemoryStream(coverBytes, writable: false);
-            var bitmap = new Bitmap(ms);
+            var bitmap = DecodeBoundedCoverBitmap(coverBytes, 1024);
             ViewModel.Cover = bitmap;
             CoverBlurImage.Source = bitmap;
             _dynamicCover.OnCoverDisplayed(ticket.Cover, bitmap);
@@ -1574,9 +1573,21 @@ public sealed partial class ExpandedPlayer : UserControl
         pacer.EndFrame(drawnAt);
     }
 
+    private static Bitmap DecodeBoundedCoverBitmap(byte[] bytes, int maxWidth)
+    {
+        using var headerStream = new MemoryStream(bytes, writable: false);
+        using var codec = SkiaSharp.SKCodec.Create(headerStream);
+        var naturalWidth = codec?.Info.Width ?? 0;
+
+        using var ms = new MemoryStream(bytes, writable: false);
+        return naturalWidth > maxWidth
+            ? Bitmap.DecodeToWidth(ms, maxWidth, BitmapInterpolationMode.MediumQuality)
+            : new Bitmap(ms);
+    }
+
     private void ConfigureFramePacing()
     {
-        var fps = _lyricSettings.IsolationFullThrottle ? 120.0 : Math.Clamp(_lyricSettings.IsolationFPS, 15, 120);
+        var fps = _lyricSettings.IsolationFullThrottle ? 240.0 : Math.Clamp(_lyricSettings.IsolationFPS, 15, 240);
         LuminousBackground.TargetElapsedTime = TimeSpan.FromSeconds(1.0 / fps);
         _canvasState.FramePacer.Configure(!_lyricSettings.IsolationFullThrottle, _lyricSettings.IsolationFPS);
     }

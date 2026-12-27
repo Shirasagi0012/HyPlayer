@@ -196,13 +196,7 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
     {
         var saveCount = _canvas.Save();
         if (opacity < 0.9999f)
-        {
-            using var paint = new SKPaint
-            {
-                Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-            };
-            _canvas.SaveLayer(paint);
-        }
+            _canvas.SaveLayer(CanvasBitmap.GetSharedImagePaint(opacity));
         return new LayerScope(_canvas, saveCount);
     }
 
@@ -213,13 +207,7 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
             (float)clipRectangle.Right, (float)clipRectangle.Bottom);
         _canvas.ClipRect(skRect);
         if (opacity < 0.9999f)
-        {
-            using var paint = new SKPaint
-            {
-                Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-            };
-            _canvas.SaveLayer(skRect, paint);
-        }
+            _canvas.SaveLayer(skRect, CanvasBitmap.GetSharedImagePaint(opacity));
         return new LayerScope(_canvas, saveCount);
     }
 

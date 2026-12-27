@@ -174,9 +174,30 @@ public abstract class RenderingLyricLine : IDisposable
                 session.FillRoundedRectangle(0, 0, RenderingWidth, RenderingHeight, 6, 6, Color.FromArgb(10, 255, 255, 255));
 
             var hasStatic = TryGetStaticSourceImage(session, context, out var cached);
-            var cachedBlur = perLine && hasStatic && !(glow > 0.001f && settings.GlowRadius > 0) &&
-                             Math.Abs(angle) <= 0.001f &&
-                             DrawBlurLevels(session, context, cached, blurTarget, opacity);
+            var canUseBlurCache = perLine && hasStatic && !(glow > 0.001f && settings.GlowRadius > 0);
+            var cachedBlur = false;
+            if (canUseBlurCache)
+            {
+                if (Math.Abs(angle) > 0.001f)
+                {
+                    var canvas = session.SkCanvas;
+                    var save = canvas.Save();
+                    try
+                    {
+                        var sk = CreatePerspectiveSkMatrix(anchor, angle);
+                        canvas.Concat(in sk);
+                        cachedBlur = DrawBlurLevels(session, context, cached, blurTarget, opacity);
+                    }
+                    finally
+                    {
+                        canvas.RestoreToCount(save);
+                    }
+                }
+                else
+                {
+                    cachedBlur = DrawBlurLevels(session, context, cached, blurTarget, opacity);
+                }
+            }
             if (perLine && !cachedBlur)
             {
                 ReleaseBlurLevels();
@@ -239,12 +260,8 @@ public abstract class RenderingLyricLine : IDisposable
                 if (Math.Abs(angle) > 0.001f)
                 {
                     _perspective ??= new Transform3DEffect();
-                    var projection = Matrix4x4.Identity;
-                    projection.M34 = 1f / 3000;
-                    var center = new Vector3(anchor, 0);
                     _perspective.Source = image;
-                    _perspective.TransformMatrix = Matrix4x4.CreateTranslation(-center) *
-                        Matrix4x4.CreateRotationY(angle * MathF.PI / 180) * projection * Matrix4x4.CreateTranslation(center);
+                    _perspective.TransformMatrix = CreatePerspectiveMatrix(anchor, angle);
                     image = _perspective;
                 }
                 // SourceRectangle must include filter outsets; a tight text rectangle clips glow/blur.
@@ -422,6 +439,24 @@ public abstract class RenderingLyricLine : IDisposable
         var outset = cache is null ? 0 : BlurOutset(amount);
         effect.Source = cache is null ? content : cache;
         effect.TransformMatrix = Matrix3x2.CreateTranslation(-outset, -outset);
+    }
+
+    private static Matrix4x4 CreatePerspectiveMatrix(Vector2 anchor, float angle)
+    {
+        var projection = Matrix4x4.Identity;
+        projection.M34 = 1f / 3000;
+        var center = new Vector3(anchor, 0);
+        return Matrix4x4.CreateTranslation(-center) *
+               Matrix4x4.CreateRotationY(angle * MathF.PI / 180) * projection * Matrix4x4.CreateTranslation(center);
+    }
+
+    private static SkiaSharp.SKMatrix CreatePerspectiveSkMatrix(Vector2 anchor, float angle)
+    {
+        var m = CreatePerspectiveMatrix(anchor, angle);
+        return new SkiaSharp.SKMatrix(
+            m.M11, m.M21, m.M41,
+            m.M12, m.M22, m.M42,
+            m.M14, m.M24, m.M44);
     }
 
     private static float BlurOutset(float amount) => MathF.Ceiling(amount * 3);

@@ -271,6 +271,7 @@
                                 <frieren:ImageEx
                                     x:Name="AlbumImage"
                                     IsCacheEnabled="False"
+                                    RenderOptions.BitmapInterpolationMode="MediumQuality"
                                     Stretch="UniformToFill" />
                             </Grid>
                         </Border>

@@ -183,6 +183,7 @@
                     <Grid>
                         <Image
                             x:Name="ImageAlbum"
+                            RenderOptions.BitmapInterpolationMode="MediumQuality"
                             Source="{Binding Cover}"
                             Stretch="Uniform" />
                         <Border

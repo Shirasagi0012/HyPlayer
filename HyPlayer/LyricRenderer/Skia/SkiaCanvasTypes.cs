@@ -507,6 +507,11 @@ public sealed class CanvasCommandList : ICanvasImage, ICanvasResourceCreator
 
 public sealed class GaussianBlurEffect : ICanvasImage
 {
+    private SKImageFilter? _cachedFilter;
+    private float _cachedBlurAmount = float.NaN;
+    private EffectBorderMode _cachedBorderMode;
+    private readonly SKPaint _paint = new();
+
     public ICanvasImage? Source { get; set; }
     public float BlurAmount { get; set; } = 3f;
     public EffectBorderMode BorderMode { get; set; } = EffectBorderMode.Soft;
@@ -521,27 +526,41 @@ public sealed class GaussianBlurEffect : ICanvasImage
             return;
         }
 
+        if (_cachedFilter is null ||
+            MathF.Abs(BlurAmount - _cachedBlurAmount) > 0.001f ||
+            BorderMode != _cachedBorderMode)
+        {
+            _cachedFilter?.Dispose();
+            var tileMode = BorderMode == EffectBorderMode.Hard ? SKShaderTileMode.Clamp : SKShaderTileMode.Decal;
+            _cachedFilter = SKImageFilter.CreateBlur(BlurAmount, BlurAmount, tileMode);
+            _cachedBlurAmount = BlurAmount;
+            _cachedBorderMode = BorderMode;
+        }
+
+        _paint.ImageFilter = _cachedFilter;
+        _paint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
+
         var save = canvas.Save();
         try
         {
-            var tileMode = BorderMode == EffectBorderMode.Hard ? SKShaderTileMode.Clamp : SKShaderTileMode.Decal;
-            using var filter = SKImageFilter.CreateBlur(BlurAmount, BlurAmount, tileMode);
-            using var paint = new SKPaint
-            {
-                ImageFilter = filter,
-                Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-            };
             if (destRect is { } dr && sourceRect is { } sr)
             {
                 var dstSk = new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom);
-                canvas.SaveLayer(dstSk, paint);
+                canvas.SaveLayer(dstSk, _paint);
                 canvas.Translate((float)(dr.X - sr.X), (float)(dr.Y - sr.Y));
                 Source.RenderTo(canvas, grContext, 1f, null, null, interpolation);
                 canvas.Restore();
             }
+            else if (destRect is { } drOnly)
+            {
+                var dstSk = new SKRect((float)drOnly.X, (float)drOnly.Y, (float)drOnly.Right, (float)drOnly.Bottom);
+                canvas.SaveLayer(dstSk, _paint);
+                Source.RenderTo(canvas, grContext, 1f, sourceRect, destRect, interpolation);
+                canvas.Restore();
+            }
             else
             {
-                canvas.SaveLayer(paint);
+                canvas.SaveLayer(_paint);
                 Source.RenderTo(canvas, grContext, 1f, sourceRect, destRect, interpolation);
                 canvas.Restore();
             }
@@ -555,11 +574,20 @@ public sealed class GaussianBlurEffect : ICanvasImage
     public void Dispose()
     {
         Source = null;
+        _paint.ImageFilter = null;
+        _cachedFilter?.Dispose();
+        _cachedFilter = null;
+        _paint.Dispose();
     }
 }
 
 public sealed class ShadowEffect : ICanvasImage
 {
+    private SKImageFilter? _cachedFilter;
+    private float _cachedBlurAmount = float.NaN;
+    private SKColor _cachedSkColor;
+    private readonly SKPaint _paint = new();
+
     public ICanvasImage? Source { get; set; }
     public float BlurAmount { get; set; } = 3f;
     public Color ShadowColor { get; set; } = Colors.Black;
@@ -571,23 +599,40 @@ public sealed class ShadowEffect : ICanvasImage
         var alpha = (byte)Math.Clamp(MathF.Round(ShadowColor.A * opacity), 0, 255);
         if (alpha == 0) return;
 
+        var skColor = new SKColor(ShadowColor.R, ShadowColor.G, ShadowColor.B, alpha);
+        if (_cachedFilter is null ||
+            MathF.Abs(BlurAmount - _cachedBlurAmount) > 0.001f ||
+            skColor != _cachedSkColor)
+        {
+            _cachedFilter?.Dispose();
+            _cachedFilter = SKImageFilter.CreateDropShadowOnly(0, 0, BlurAmount, BlurAmount, skColor);
+            _cachedBlurAmount = BlurAmount;
+            _cachedSkColor = skColor;
+        }
+
+        _paint.ImageFilter = _cachedFilter;
+
         var save = canvas.Save();
         try
         {
-            var skColor = new SKColor(ShadowColor.R, ShadowColor.G, ShadowColor.B, alpha);
-            using var filter = SKImageFilter.CreateDropShadowOnly(0, 0, BlurAmount, BlurAmount, skColor);
-            using var paint = new SKPaint { ImageFilter = filter };
             if (destRect is { } dr && sourceRect is { } sr)
             {
                 var dstSk = new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom);
-                canvas.SaveLayer(dstSk, paint);
+                canvas.SaveLayer(dstSk, _paint);
                 canvas.Translate((float)(dr.X - sr.X), (float)(dr.Y - sr.Y));
                 Source.RenderTo(canvas, grContext, 1f, null, null, interpolation);
                 canvas.Restore();
             }
+            else if (destRect is { } drOnly)
+            {
+                var dstSk = new SKRect((float)drOnly.X, (float)drOnly.Y, (float)drOnly.Right, (float)drOnly.Bottom);
+                canvas.SaveLayer(dstSk, _paint);
+                Source.RenderTo(canvas, grContext, 1f, sourceRect, destRect, interpolation);
+                canvas.Restore();
+            }
             else
             {
-                canvas.SaveLayer(paint);
+                canvas.SaveLayer(_paint);
                 Source.RenderTo(canvas, grContext, 1f, sourceRect, destRect, interpolation);
                 canvas.Restore();
             }
@@ -601,6 +646,10 @@ public sealed class ShadowEffect : ICanvasImage
     public void Dispose()
     {
         Source = null;
+        _paint.ImageFilter = null;
+        _cachedFilter?.Dispose();
+        _cachedFilter = null;
+        _paint.Dispose();
     }
 }
 
@@ -661,7 +710,11 @@ public sealed class Transform3DEffect : ICanvasImage
                 m.M12, m.M22, m.M42,
                 m.M14, m.M24, m.M44);
             canvas.Concat(in sk);
-            Source.RenderTo(canvas, grContext, opacity, null, null, interpolation);
+            // Preserve local source bounds so nested effects (e.g. GaussianBlurEffect) allocate a tight SaveLayer.
+            if (sourceRect is { } localBounds)
+                Source.RenderTo(canvas, grContext, opacity, localBounds, localBounds, interpolation);
+            else
+                Source.RenderTo(canvas, grContext, opacity, null, null, interpolation);
         }
         finally
         {

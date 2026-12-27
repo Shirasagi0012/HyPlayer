@@ -12,6 +12,9 @@ namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 
 public sealed class SpectrumLayer : IExpandedCanvasLayer
 {
+    private const int SubStepsPerSpan = 4;
+    private const int SampleColumnCount = (FFTProcessor.DisplayBandCount - 1) * SubStepsPerSpan + 1;
+    private const int StripVertexCount = SampleColumnCount * 2;
     private static readonly Color _darkSpectrumColor = Color.FromArgb(32, 0, 0, 0);
     private static readonly Color _lightSpectrumColor = Color.FromArgb(32, 255, 255, 255);
     private readonly IPlayer _player;
@@ -19,8 +22,14 @@ public sealed class SpectrumLayer : IExpandedCanvasLayer
     private readonly ExpandedCanvasState _state;
     private readonly float[] _displayData = new float[FFTProcessor.DisplayBandCount];
     private readonly Vector2[] _points = new Vector2[FFTProcessor.DisplayBandCount];
-    private readonly SKPath _path = new();
-    private readonly SKPaint _paint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
+    private readonly float[] _tangents = new float[FFTProcessor.DisplayBandCount];
+    private readonly SKPoint[] _bodyVertices = new SKPoint[StripVertexCount];
+    private readonly SKColor[] _bodyColors = new SKColor[StripVertexCount];
+    private readonly SKPoint[] _aaVertices = new SKPoint[StripVertexCount];
+    private readonly SKColor[] _aaColors = new SKColor[StripVertexCount];
+    private readonly SKPaint _paint = new() { IsAntialias = false, Color = SKColors.White, BlendMode = SKBlendMode.SrcOver };
+    private SKColor _cachedColor;
+    private bool _colorsInitialized;
     private float _visibility;
 
     public SpectrumLayer(ExpandedCanvasState state, IPlayer player, FFTProcessor fft)
@@ -71,25 +80,65 @@ public sealed class SpectrumLayer : IExpandedCanvasLayer
             _points[i] = new Vector2(i * bandSpacing, remainHeight + height - barHeight);
         }
 
-        _path.Rewind();
+        for (var i = 0; i < _points.Length; i++)
+            _tangents[i] = Tangent(_points, i);
+
+        var skColor = new SKColor(color.R, color.G, color.B, color.A);
+        if (!_colorsInitialized || _cachedColor != skColor)
+        {
+            _cachedColor = skColor;
+            _colorsInitialized = true;
+            var edgeTransparent = new SKColor(color.R, color.G, color.B, 0);
+            for (var i = 0; i < StripVertexCount; i += 2)
+            {
+                _bodyColors[i] = skColor;
+                _bodyColors[i + 1] = skColor;
+                _aaColors[i] = edgeTransparent;
+                _aaColors[i + 1] = skColor;
+            }
+        }
+
+        // Direct triangle strip avoids Skia CPU concave-path triangulation of 63 cubic Beziers every frame.
         var bottom = (float)size.Height;
-        _path.MoveTo(_points[0].X, bottom);
-        _path.LineTo(_points[0].X, _points[0].Y);
+        var vIdx = 0;
         for (var i = 0; i < _points.Length - 1; i++)
         {
-            var start = _points[i];
-            var end = _points[i + 1];
-            var stepX = (end.X - start.X) / 3f;
-            _path.CubicTo(
-                start.X + stepX, start.Y + Tangent(_points, i) / 3f,
-                end.X - stepX, end.Y - Tangent(_points, i + 1) / 3f,
-                end.X, end.Y);
-        }
-        _path.LineTo(_points[^1].X, bottom);
-        _path.Close();
+            var x0 = _points[i].X;
+            var y0 = _points[i].Y;
+            var x1 = _points[i + 1].X;
+            var y1 = _points[i + 1].Y;
+            var t0 = _tangents[i];
+            var t1 = _tangents[i + 1];
+            var dx = x1 - x0;
 
-        _paint.Color = new SKColor(color.R, color.G, color.B, color.A);
-        session.SkCanvas.DrawPath(_path, _paint);
+            for (var s = 0; s < SubStepsPerSpan; s++)
+            {
+                var t = s * (1f / SubStepsPerSpan);
+                var t2 = t * t;
+                var t3 = t2 * t;
+                var px = x0 + dx * t;
+                var py = (2f * t3 - 3f * t2 + 1f) * y0
+                         + (t3 - 2f * t2 + t) * t0
+                         + (-2f * t3 + 3f * t2) * y1
+                         + (t3 - t2) * t1;
+
+                _bodyVertices[vIdx] = new SKPoint(px, py);
+                _bodyVertices[vIdx + 1] = new SKPoint(px, bottom);
+                _aaVertices[vIdx] = new SKPoint(px, py - 1.5f);
+                _aaVertices[vIdx + 1] = new SKPoint(px, py);
+                vIdx += 2;
+            }
+        }
+
+        var last = _points[^1];
+        _bodyVertices[vIdx] = new SKPoint(last.X, last.Y);
+        _bodyVertices[vIdx + 1] = new SKPoint(last.X, bottom);
+        _aaVertices[vIdx] = new SKPoint(last.X, last.Y - 1.5f);
+        _aaVertices[vIdx + 1] = new SKPoint(last.X, last.Y);
+
+        var skCanvas = session.SkCanvas;
+        skCanvas.DrawVertices(SKVertexMode.TriangleStrip, _bodyVertices, _bodyColors, _paint);
+        skCanvas.DrawVertices(SKVertexMode.TriangleStrip, _aaVertices, _aaColors, _paint);
     }
 
     internal static CanvasGeometry CreateGeometry(ICanvasResourceCreator creator, ReadOnlySpan<Vector2> points,

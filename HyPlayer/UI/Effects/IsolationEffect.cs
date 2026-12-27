@@ -16,6 +16,8 @@ namespace HyPlayer.UI.Effects;
 /// </summary>
 public sealed class IsolationEffect : ICanvasImage
 {
+    private const int MaxOffscreenDimension = 640;
+
     private const string SkslSource = """
         uniform float2 resolution;
         uniform float dpiScale;
@@ -74,27 +76,6 @@ public sealed class IsolationEffect : ICanvasImage
             h = mod(h, 360.0);
             if (h < 0.0) h += 360.0;
             return h;
-        }
-
-        float3 srgb2OkLab(float3 c) {
-            c = clamp(c, 0.0, 1.0);
-            float r = c.x <= 0.04045 ? c.x / 12.92 : pow((c.x + 0.055) / 1.055, 2.4);
-            float g = c.y <= 0.04045 ? c.y / 12.92 : pow((c.y + 0.055) / 1.055, 2.4);
-            float b = c.z <= 0.04045 ? c.z / 12.92 : pow((c.z + 0.055) / 1.055, 2.4);
-
-            float l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
-            float m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
-            float s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
-
-            float l_ = pow(max(l, 0.0), 1.0 / 3.0);
-            float m_ = pow(max(m, 0.0), 1.0 / 3.0);
-            float s_ = pow(max(s, 0.0), 1.0 / 3.0);
-
-            return float3(
-                0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_,
-                1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_,
-                0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_
-            );
         }
 
         float3 okLab2Srgb(float3 c) {
@@ -199,14 +180,9 @@ public sealed class IsolationEffect : ICanvasImage
             tuv.x += sin(tuv.y * frequency + speed) / amplitude;
             tuv.y += sin(tuv.x * frequency * 1.5 + speed) / (amplitude * 0.5);
 
-            float3 c1 = srgb2OkLab(color1);
-            float3 c2 = srgb2OkLab(color2);
-            float3 c3 = srgb2OkLab(color3);
-            float3 c4 = srgb2OkLab(color4);
-
             float rotatedX = rotate2d(tuv, radians(-5.0)).x;
-            float3 layer1 = mix(c1, c2, hlslSmoothStep(-0.3, 0.2, rotatedX));
-            float3 layer2 = mix(c3, c4, hlslSmoothStep(-0.3, 0.2, rotatedX));
+            float3 layer1 = mix(color1, color2, hlslSmoothStep(-0.3, 0.2, rotatedX));
+            float3 layer2 = mix(color3, color4, hlslSmoothStep(-0.3, 0.2, rotatedX));
             float3 finalComp = mix(layer1, layer2, hlslSmoothStep(0.5, -0.3, tuv.y));
 
             float3 rgb = enableLightWave > 0.5
@@ -239,12 +215,75 @@ public sealed class IsolationEffect : ICanvasImage
     public bool EnableDithering { get; set; } = true;
 
     private SKRuntimeEffectUniforms? _uniforms;
-    private readonly SKPaint _paint = new();
+    private readonly SKPaint _paint = new() { BlendMode = SKBlendMode.Src };
+    private readonly SKPaint _blitPaint = new() { IsAntialias = false };
     private readonly float[] _resBuf = new float[2];
     private readonly float[] _c1Buf = new float[3];
     private readonly float[] _c2Buf = new float[3];
     private readonly float[] _c3Buf = new float[3];
     private readonly float[] _c4Buf = new float[3];
+    private SKSurface? _offscreenSurface;
+    private GRContext? _offscreenGrContext;
+    private int _offscreenWidth;
+    private int _offscreenHeight;
+
+    private static Vector3 SrgbToOkLab(Vector3 c)
+    {
+        var r = Math.Clamp(c.X, 0f, 1f);
+        var g = Math.Clamp(c.Y, 0f, 1f);
+        var b = Math.Clamp(c.Z, 0f, 1f);
+        r = r <= 0.04045f ? r / 12.92f : MathF.Pow((r + 0.055f) / 1.055f, 2.4f);
+        g = g <= 0.04045f ? g / 12.92f : MathF.Pow((g + 0.055f) / 1.055f, 2.4f);
+        b = b <= 0.04045f ? b / 12.92f : MathF.Pow((b + 0.055f) / 1.055f, 2.4f);
+
+        var l = 0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b;
+        var m = 0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b;
+        var s = 0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b;
+
+        var l_ = MathF.Cbrt(MathF.Max(l, 0f));
+        var m_ = MathF.Cbrt(MathF.Max(m, 0f));
+        var s_ = MathF.Cbrt(MathF.Max(s, 0f));
+
+        return new Vector3(
+            0.2104542553f * l_ + 0.7936177850f * m_ - 0.0040720468f * s_,
+            1.9779984951f * l_ - 2.4285922050f * m_ + 0.4505937099f * s_,
+            0.0259040371f * l_ + 0.7827717662f * m_ - 0.8086757660f * s_);
+    }
+
+    private SKSurface? EnsureOffscreenSurface(GRContext grContext, float width, float height)
+    {
+        var scale = DpiScale > 0f ? DpiScale : 1f;
+        var physW = MathF.Max(1f, width * scale);
+        var physH = MathF.Max(1f, height * scale);
+        var longest = MathF.Max(physW, physH);
+        var ratio = longest > MaxOffscreenDimension ? MaxOffscreenDimension / longest : 1f;
+        var targetW = Math.Clamp((int)MathF.Round(physW * ratio), 64, MaxOffscreenDimension);
+        var targetH = Math.Clamp((int)MathF.Round(physH * ratio), 64, MaxOffscreenDimension);
+
+        if (_offscreenSurface is not null &&
+            ReferenceEquals(_offscreenGrContext, grContext) &&
+            _offscreenWidth == targetW &&
+            _offscreenHeight == targetH)
+        {
+            return _offscreenSurface;
+        }
+
+        _offscreenSurface?.Dispose();
+        _offscreenSurface = null;
+        _offscreenGrContext = grContext;
+        _offscreenWidth = targetW;
+        _offscreenHeight = targetH;
+
+        var f16Info = new SKImageInfo(targetW, targetH, SKColorType.RgbaF16, SKAlphaType.Premul);
+        _offscreenSurface = SKSurface.Create(grContext, true, f16Info);
+        if (_offscreenSurface is null)
+        {
+            var bgraInfo = new SKImageInfo(targetW, targetH, SKColorType.Bgra8888, SKAlphaType.Premul);
+            _offscreenSurface = SKSurface.Create(grContext, true, bgraInfo);
+        }
+
+        return _offscreenSurface;
+    }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
         CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
@@ -269,15 +308,17 @@ public sealed class IsolationEffect : ICanvasImage
             return;
         }
 
-        _resBuf[0] = width; _resBuf[1] = height;
-        _c1Buf[0] = Color1.X; _c1Buf[1] = Color1.Y; _c1Buf[2] = Color1.Z;
-        _c2Buf[0] = Color2.X; _c2Buf[1] = Color2.Y; _c2Buf[2] = Color2.Z;
-        _c3Buf[0] = Color3.X; _c3Buf[1] = Color3.Y; _c3Buf[2] = Color3.Z;
-        _c4Buf[0] = Color4.X; _c4Buf[1] = Color4.Y; _c4Buf[2] = Color4.Z;
+        var lab1 = SrgbToOkLab(Color1);
+        var lab2 = SrgbToOkLab(Color2);
+        var lab3 = SrgbToOkLab(Color3);
+        var lab4 = SrgbToOkLab(Color4);
+        _c1Buf[0] = lab1.X; _c1Buf[1] = lab1.Y; _c1Buf[2] = lab1.Z;
+        _c2Buf[0] = lab2.X; _c2Buf[1] = lab2.Y; _c2Buf[2] = lab2.Z;
+        _c3Buf[0] = lab3.X; _c3Buf[1] = lab3.Y; _c3Buf[2] = lab3.Z;
+        _c4Buf[0] = lab4.X; _c4Buf[1] = lab4.Y; _c4Buf[2] = lab4.Z;
 
+        var offscreen = grContext is not null ? EnsureOffscreenSurface(grContext, width, height) : null;
         var uniforms = _uniforms ??= new SKRuntimeEffectUniforms(effect);
-        uniforms["resolution"] = _resBuf;
-        uniforms["dpiScale"] = DpiScale > 0 ? DpiScale : 1f;
         uniforms["time"] = Time;
         uniforms["color1"] = _c1Buf;
         uniforms["color2"] = _c2Buf;
@@ -287,10 +328,40 @@ public sealed class IsolationEffect : ICanvasImage
         uniforms["randomValue2"] = RandomValue2;
         uniforms["randomValue3"] = RandomValue3;
         uniforms["enableLightWave"] = EnableLightWave ? 1f : 0f;
+
+        if (offscreen is not null)
+        {
+            _resBuf[0] = _offscreenWidth;
+            _resBuf[1] = _offscreenHeight;
+            uniforms["resolution"] = _resBuf;
+            uniforms["dpiScale"] = 1f;
+            uniforms["enableDithering"] = 0f;
+
+            using var shader = effect.ToShader(uniforms);
+            _paint.Shader = shader;
+            _paint.Color = SKColors.White;
+            offscreen.Canvas.DrawRect(0, 0, _offscreenWidth, _offscreenHeight, _paint);
+            _paint.Shader = null;
+
+            using var snapshot = offscreen.Snapshot();
+            _blitPaint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
+            _blitPaint.IsDither = EnableDithering;
+            canvas.DrawImage(
+                snapshot,
+                new SKRect(0, 0, _offscreenWidth, _offscreenHeight),
+                new SKRect(x, y, x + width, y + height),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None),
+                _blitPaint);
+            return;
+        }
+
+        _resBuf[0] = width; _resBuf[1] = height;
+        uniforms["resolution"] = _resBuf;
+        uniforms["dpiScale"] = DpiScale > 0 ? DpiScale : 1f;
         uniforms["enableDithering"] = EnableDithering ? 1f : 0f;
 
-        using var shader = effect.ToShader(uniforms);
-        _paint.Shader = shader;
+        using var directShader = effect.ToShader(uniforms);
+        _paint.Shader = directShader;
         _paint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
         var save = canvas.Save();
         try
@@ -307,6 +378,12 @@ public sealed class IsolationEffect : ICanvasImage
 
     public void Dispose()
     {
+        _offscreenSurface?.Dispose();
+        _offscreenSurface = null;
+        _offscreenGrContext = null;
+        _uniforms?.Dispose();
+        _uniforms = null;
         _paint.Dispose();
+        _blitPaint.Dispose();
     }
 }

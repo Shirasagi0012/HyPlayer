@@ -4,25 +4,24 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.UI;
 using AsyncAwaitBestPractices;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HyPlayer.Application.Loading;
+using HyPlayer.Application.Navigation;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.State;
 using HyPlayer.Domain.Comments;
+using HyPlayer.Domain.Navigation;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Netease.Legacy;
-using HyPlayer.Features.User;
-using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.NeteaseProvider.Models;
+using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
-using HyPlayer.Shell.Navigation.Services;
 using ColorHelper = HyPlayer.Platform.Imaging.ColorHelper;
-using HyPlayer.Features.Account.Services;
 
 namespace HyPlayer.Features.Playlist;
 
@@ -34,7 +33,7 @@ public partial class SongListViewModel : ObservableObject, IDisposable
     private readonly ApiSettings _apiSettings;
     private readonly UISettings _uiSettings;
     private readonly INotificationService _notification;
-    private readonly INavigationService _navigation;
+    private readonly IAppRouteNavigator _navigator;
     private readonly IUserLibraryStateService _userLibraryState;
     private readonly HttpClient _httpClient;
 
@@ -45,7 +44,7 @@ public partial class SongListViewModel : ObservableObject, IDisposable
         ApiSettings apiSettings,
         UISettings uiSettings,
         INotificationService notification,
-        INavigationService navigation,
+        IAppRouteNavigator navigator,
         IUserLibraryStateService userLibraryState,
         HttpClient httpClient,
         ILoadEnvironment loadEnvironment)
@@ -57,14 +56,14 @@ public partial class SongListViewModel : ObservableObject, IDisposable
         _apiSettings = apiSettings;
         _uiSettings = uiSettings;
         _notification = notification;
-        _navigation = navigation;
+        _navigator = navigator;
         _userLibraryState = userLibraryState;
         _httpClient = httpClient;
     }
 
     public LoadState PageLoad { get; }
 
-    [ObservableProperty] public partial ContainerBase PlayList { get; set; }
+    [ObservableProperty] public partial ContainerBase? PlayList { get; set; }
 
     [ObservableProperty] public partial bool IsDailyRecommend { get; set; }
 
@@ -74,30 +73,30 @@ public partial class SongListViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial bool GreedyLoad { get; set; }
 
-    [ObservableProperty] public partial string DescriptionBoxContent { get; set; }
+    [ObservableProperty] public partial string DescriptionBoxContent { get; set; } = string.Empty;
 
-    [ObservableProperty] public partial string CreatorName { get; set; }
+    [ObservableProperty] public partial string CreatorName { get; set; } = string.Empty;
 
     [ObservableProperty] public partial string? CreatorId { get; set; }
 
     [ObservableProperty] public partial bool Subscribed { get; set; }
-#nullable enable
+
     [ObservableProperty] public partial string? UpdateTime { get; set; }
 
     [ObservableProperty] public partial Uri? CoverUri { get; set; }
 
-    [ObservableProperty] public partial Color AlbumColor { get; set; }
-#nullable restore
+    [ObservableProperty] public partial Color AlbumColor { get; set; } = Colors.Transparent;
+
     private CancellationTokenSource? _albumImageCancellationTokenSource;
     private bool _disposed;
-    private Task _loadAlbumImageTask;
-    private string _loadedAlbumImageUrl;
+    private Task? _loadAlbumImageTask;
+    private string? _loadedAlbumImageUrl;
     private bool _loadedDailyRecommend;
     private bool _loadedPlaylistDetail;
-    private string _loadedPlaylistId;
+    private string? _loadedPlaylistId;
 
-    private ContainerBase _playlistContainer;
-    private ContainerBase _deferredContainer;
+    private ContainerBase? _playlistContainer;
+    private ContainerBase? _deferredContainer;
 
     public void Dispose()
     {
@@ -160,6 +159,8 @@ public partial class SongListViewModel : ObservableObject, IDisposable
 
         await LoadPlayListItems();
         cancellationToken.ThrowIfCancellationRequested();
+        if (PlayList is null) return;
+
         DescriptionBoxContent = PlayList is IHasDescription descriptionProvider
             ? descriptionProvider.Description ?? string.Empty
             : string.Empty;
@@ -176,27 +177,25 @@ public partial class SongListViewModel : ObservableObject, IDisposable
         _loadedDailyRecommend = IsDailyRecommend;
     }
 
-    public async Task LoadPlayListItems()
+    public Task LoadPlayListItems()
     {
         if (_loadedPlaylistDetail)
-            return;
+            return Task.CompletedTask;
 
         _playlistContainer ??= PlayList ?? _deferredContainer;
         if (_playlistContainer is null)
-            return;
+            return Task.CompletedTask;
 
         PlayList = _playlistContainer;
         if (IsLikedMusicPlaylist(_playlistContainer))
-        {
             IntelligenceModeVisible = true;
-        }
+
         _loadedPlaylistDetail = true;
+        return Task.CompletedTask;
     }
 
-    private bool IsLikedMusicPlaylist(ContainerBase playlist)
-    {
-        return _userLibraryState.IsLikedSongsPlaylist(playlist.ActualId);
-    }
+    private bool IsLikedMusicPlaylist(ContainerBase playlist) =>
+        _userLibraryState.IsLikedSongsPlaylist(playlist.ActualId);
 
     public async Task LoadAlbumImage(CancellationToken cancellationToken)
     {
@@ -207,10 +206,12 @@ public partial class SongListViewModel : ObservableObject, IDisposable
             using var result = await _httpClient.GetAsync(coverUri, cancellationToken);
             if (result.IsSuccessStatusCode)
             {
-                using var stream = await result.Content.ReadAsStreamAsync(cancellationToken);
-                using var inputStream = stream.AsRandomAccessStream();
+                await using var responseStream = await result.Content.ReadAsStreamAsync(cancellationToken);
+                using var ms = new MemoryStream();
+                await responseStream.CopyToAsync(ms, cancellationToken);
+                ms.Position = 0;
                 var imageMainColor =
-                    await ColorHelper.ExtractThemeColorFromStream(inputStream, _uiSettings.ColorGeneratorType);
+                    await ColorHelper.ExtractThemeColorFromStream(ms, _uiSettings.ColorGeneratorType);
                 cancellationToken.ThrowIfCancellationRequested();
                 AlbumColor = imageMainColor;
             }
@@ -252,7 +253,8 @@ public partial class SongListViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void NavigateToComments()
     {
-        _navigation.Navigate(typeof(Comments.Comments), CommentTarget.Playlist(PlayList.ActualId));
+        if (PlayList?.ActualId is { Length: > 0 } playlistId)
+            _ = _navigator.NavigateAsync(new AppRoute.Comments(CommentTarget.Playlist(playlistId)));
     }
 
     public async Task<bool> ReloadFromProviderAsync()
@@ -292,12 +294,14 @@ public partial class SongListViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void EnterIntelligencePlay()
     {
-        Api.EnterIntelligencePlay(PlayList.ActualId).SafeFireAndForget();
+        if (PlayList?.ActualId is { Length: > 0 } id)
+            Api.EnterIntelligencePlay(id).SafeFireAndForget();
     }
 
     [RelayCommand]
     private async Task LikePlaylist()
     {
+        if (PlayList is null) return;
         try
         {
             if (Subscribed)
@@ -320,7 +324,7 @@ public partial class SongListViewModel : ObservableObject, IDisposable
     private void NavigateToAuthor()
     {
         if (!string.IsNullOrWhiteSpace(CreatorId))
-            _navigation.Navigate(typeof(Me), CreatorId);
+            _ = _navigator.NavigateAsync(new AppRoute.Me(CreatorId));
     }
 
     private async Task<ContainerBase?> LoadProviderPlaylistAsync(string playlistId,

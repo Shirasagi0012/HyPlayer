@@ -1,0 +1,279 @@
+<UserControl
+    x:Class="HyPlayer.Features.ListenTogether.ListenTogetherPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:local="using:HyPlayer.Features.ListenTogether"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:HyPlayer.PlayCore.Abstraction.Models"
+    xmlns:uiControls="using:HyPlayer.UI.Controls"
+    x:DataType="local:ListenTogetherPage"
+    Loaded="Page_Loaded"
+    Unloaded="Page_Unloaded"
+    mc:Ignorable="d">
+    <UserControl.Styles>
+        <Style Selector="Border.lt-card">
+            <Setter Property="Padding" Value="20" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="TextBlock.lt-title">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.lt-hint">
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer>
+        <StackPanel
+            MaxWidth="1100"
+            Margin="30,30,30,140"
+            HorizontalAlignment="Left"
+            Spacing="16">
+            <StackPanel Spacing="4">
+                <TextBlock FontSize="36" FontWeight="Bold" Text="一起听" />
+                <TextBlock Classes="lt-hint" Text="{Binding Service.StatusMessage}" />
+            </StackPanel>
+
+            <Border Classes="lt-card" IsVisible="{Binding Service.HasExistingRoom}">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" RowDefinitions="Auto,Auto" RowSpacing="12">
+                    <fa:FAFontIcon
+                        Grid.Row="0"
+                        Grid.Column="0"
+                        VerticalAlignment="Top"
+                        FontSize="28"
+                        Glyph="&#xE716;" />
+                    <TextBlock
+                        Grid.Row="0"
+                        Grid.Column="1"
+                        Classes="lt-title"
+                        Text="{Binding Service.ExistingRoomText}"
+                        TextWrapping="Wrap" />
+                    <StackPanel
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Orientation="Horizontal"
+                        Spacing="8">
+                        <Button
+                            Classes="accent"
+                            Click="TakeOver_Click"
+                            Content="在本机接管" />
+                        <Button Click="EndExisting_Click" Content="结束这个一起听" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid
+                x:Name="StartGrid"
+                ColumnDefinitions="*,*"
+                ColumnSpacing="16"
+                IsVisible="{Binding Service.IsIdle}"
+                RowDefinitions="Auto,Auto,Auto"
+                RowSpacing="16">
+                <Border x:Name="DualCard" Grid.Row="0" Grid.Column="0" Classes="lt-card">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <fa:FAFontIcon FontSize="20" Glyph="&#xE716;" />
+                            <TextBlock Classes="lt-title" Text="双人一起听" />
+                        </StackPanel>
+                        <Button
+                            Classes="accent"
+                            Click="CreateRoom_Click"
+                            Content="创建双人房间"
+                            IsEnabled="{Binding Service.CanCreate}" />
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="MultiCard" Grid.Row="0" Grid.Column="1" Classes="lt-card">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <fa:FAFontIcon FontSize="20" Glyph="&#xE902;" />
+                            <TextBlock Classes="lt-title" Text="多人一起听" />
+                        </StackPanel>
+                        <Button
+                            Classes="accent"
+                            Click="CreateMultiRoom_Click"
+                            Content="创建多人房间"
+                            IsEnabled="{Binding Service.CanCreate}" />
+                    </StackPanel>
+                </Border>
+
+                <Border
+                    x:Name="JoinCard"
+                    Grid.Row="1"
+                    Grid.ColumnSpan="2"
+                    Classes="lt-card">
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="lt-title" Text="加入好友的一起听" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox
+                                x:Name="InviteBox"
+                                Grid.Column="0"
+                                PlaceholderText="粘贴邀请链接，或输入 房间号 邀请人ID" />
+                            <Button
+                                Grid.Column="1"
+                                Click="JoinRoom_Click"
+                                Content="加入"
+                                IsEnabled="{Binding Service.CanCreate}" />
+                        </Grid>
+                        <TextBlock
+                            x:Name="InviteError"
+                            Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                            IsVisible="False"
+                            Text="无法识别邀请链接或房间号" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Grid
+                x:Name="RoomGrid"
+                ColumnDefinitions="*,320"
+                ColumnSpacing="16"
+                IsVisible="{Binding Service.IsInRoom}"
+                RowDefinitions="Auto,Auto"
+                RowSpacing="16">
+                <Border x:Name="RoomCard" Grid.Row="0" Grid.Column="0" Classes="lt-card">
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="ModeTitleText" Classes="lt-title" Text="双人一起听" />
+                            <TextBlock x:Name="RoleTextBlock" Classes="lt-hint" Text="你的身份：成员" />
+                        </StackPanel>
+                        <TextBlock FontWeight="SemiBold" Text="房间成员" />
+                        <ItemsControl ItemsSource="{Binding Service.Users}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:ProviderListenTogetherUser">
+                                    <StackPanel Width="88" Margin="0,0,8,8" Spacing="6">
+                                        <uiControls:PersonPicture
+                                            Width="56"
+                                            Height="56"
+                                            DisplayName="{Binding Nickname}"
+                                            ProfilePicture="{Binding AvatarUrl}" />
+                                        <TextBlock
+                                            HorizontalAlignment="Center"
+                                            Text="{Binding Nickname}"
+                                            TextAlignment="Center"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel IsVisible="{Binding Service.IsMulti}" Spacing="8">
+                            <DockPanel LastChildFill="True">
+                                <Button
+                                    DockPanel.Dock="Right"
+                                    Click="RequestSkip_Click"
+                                    Content="想切歌"
+                                    IsEnabled="{Binding Service.CanRequestSkip}" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontWeight="SemiBold"
+                                    Text="待播列表" />
+                            </DockPanel>
+                            <ListBox
+                                MaxHeight="400"
+                                Background="Transparent"
+                                ItemsSource="{Binding Service.MultiQueue}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="models:ProviderMultiListenTogetherQueueItem">
+                                        <Grid
+                                            Margin="0,6"
+                                            Background="Transparent"
+                                            ColumnDefinitions="Auto,*,Auto"
+                                            ColumnSpacing="12"
+                                            PointerPressed="MultiQueueItem_PointerPressed">
+                                            <Border
+                                                Grid.Column="0"
+                                                Width="44"
+                                                Height="44"
+                                                ClipToBounds="True"
+                                                CornerRadius="6">
+                                                <frieren:ImageEx
+                                                    IsCacheEnabled="True"
+                                                    Source="{Binding CoverUrl}"
+                                                    Stretch="UniformToFill" />
+                                            </Border>
+                                            <StackPanel
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                Spacing="2">
+                                                <TextBlock
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding Title}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    FontSize="12"
+                                                    Opacity="0.7"
+                                                    Text="{Binding Artists}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                FontSize="12"
+                                                Opacity="0.7"
+                                                Text="{Binding RecommenderName}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button
+                                Classes="accent"
+                                Click="Reconnect_Click"
+                                Content="重新连接"
+                                IsVisible="{Binding Service.IsDisconnected}" />
+                            <Button
+                                x:Name="EndRoomButton"
+                                Click="EndRoom_Click"
+                                Content="结束一起听" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <Border x:Name="InviteCard" Grid.Row="0" Grid.Column="1" Classes="lt-card">
+                    <StackPanel Spacing="12">
+                        <TextBlock Classes="lt-title" Text="邀请好友" />
+                        <Border
+                            Width="200"
+                            Height="200"
+                            Padding="8"
+                            HorizontalAlignment="Center"
+                            Background="White"
+                            CornerRadius="8">
+                            <Image x:Name="QrImage" />
+                        </Border>
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            Classes="lt-hint"
+                            Text="用网易云音乐 App 扫码，或把链接发给好友" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBox
+                                Grid.Column="0"
+                                IsReadOnly="True"
+                                Text="{Binding Service.ShareLink}" />
+                            <Button
+                                Grid.Column="1"
+                                Click="CopyLink_Click"
+                                Content="复制" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

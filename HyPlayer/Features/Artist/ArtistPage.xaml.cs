@@ -1,38 +1,36 @@
-#region
-
-using System;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
 using AsyncAwaitBestPractices;
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Application.Notifications;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Features.Artist;
 
-/// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
-/// </summary>
-public sealed partial class ArtistPage : Page
+public sealed partial class ArtistPage : UserControl
 {
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
 
     public ArtistPage()
     {
+        ViewModel = Ioc.Default.GetRequiredService<ArtistPageViewModel>();
         InitializeComponent();
-        DataContext = Ioc.Default.GetRequiredService<ArtistPageViewModel>();
+        DataContext = this;
+        SizeChanged += OnArtistPageSizeChanged;
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
 
-    private ArtistPageViewModel ViewModel => (ArtistPageViewModel)DataContext;
+    public ArtistPageViewModel ViewModel { get; }
 
-    protected override async void OnNavigatedTo(NavigationEventArgs e)
+    private void OnArtistPageSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        base.OnNavigatedTo(e);
-        var artistId = e.Parameter as string;
-        if (artistId is null)
+        RectangleImage.IsVisible = e.NewSize.Width >= 720;
+    }
+
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
+    {
+        if (e.Parameter is not string artistId || string.IsNullOrWhiteSpace(artistId))
         {
             _notification.ShowMessage("艺人ID为空", "请检查传入的参数是否正确");
             return;
@@ -41,26 +39,11 @@ public sealed partial class ArtistPage : Page
         ViewModel.InitializeArtistInfo(artistId).SafeFireAndForget();
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    private void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
         ViewModel.Cancel();
         HotSongContainer.ReleaseResources();
         AllSongContainer.ReleaseResources();
         AlbumContainer.ReleaseResources();
-        Bindings.StopTracking();
-    }
-
-    private void OnArtistHeaderScrollProgressChanged(object? sender, EventArgs e)
-    {
-        var progress = ArtistPivotView.HeaderScrollProgress;
-        GridPersonalInformation.Opacity = Math.Clamp(1 - progress * 1.4, 0, 1);
-        RectangleImageBack?.Opacity = Math.Clamp(1 - progress * 1.1, 0, 1);
-        RectangleImageBackAcrylic?.Opacity = Math.Clamp(1 - progress * 1.1, 0, 1);
-        TextBlockDesc.Opacity = Math.Clamp(1 - progress * 0.8, 0, 1);
-
-        UserScale.ScaleX = UserScale.ScaleY = Math.Clamp(1 - progress * 0.8, 0, 1);
-        UserInfoScale.ScaleX = UserInfoScale.ScaleY = Math.Clamp(1 - progress * 0.6, 0, 1);
-        DescScale.ScaleX = DescScale.ScaleY = Math.Clamp(1 - progress * 0.4, 0, 1);
     }
 }

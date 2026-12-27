@@ -1,15 +1,14 @@
-#region
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Imaging;
-using Windows.UI.Xaml.Navigation;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Domain.Music;
@@ -27,81 +26,78 @@ using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 using HyPlayer.Shell.Navigation.Services;
 using HyPlayer.UI.Lists;
 
-#endregion
-
 namespace HyPlayer.Features.Radio;
 
-public sealed partial class RadioPage : Page
+public sealed partial class RadioPage : UserControl
 {
-    public static readonly DependencyProperty CurrentContainerProperty = DependencyProperty.Register(
-        nameof(CurrentContainer), typeof(ContainerBase), typeof(RadioPage),
-        new PropertyMetadata(default(ContainerBase)));
+    public static readonly StyledProperty<ContainerBase?> CurrentContainerProperty =
+        AvaloniaProperty.Register<RadioPage, ContainerBase?>(nameof(CurrentContainer));
 
-    public static readonly DependencyProperty CurrentQueueScopeProperty = DependencyProperty.Register(
-        nameof(CurrentQueueScope), typeof(SongListQueueScope), typeof(RadioPage),
-        new PropertyMetadata(SongListQueueScope.Visible));
+    public static readonly StyledProperty<SongListQueueScope> CurrentQueueScopeProperty =
+        AvaloniaProperty.Register<RadioPage, SongListQueueScope>(nameof(CurrentQueueScope), SongListQueueScope.Visible);
 
-    private readonly CancellationToken _cancellationToken;
     private readonly CancellationTokenSource _cancellationTokenSource = new();
-
+    private readonly CancellationToken _cancellationToken;
     private readonly IProvidableItemProvidable _itemProvider =
         Ioc.Default.GetRequiredService<IProvidableItemProvidable>();
-
     private readonly IProviderKnownTypeIds _knownTypeIds = Ioc.Default.GetRequiredService<IProviderKnownTypeIds>();
-
     private readonly LoadState _load = new("电台", Ioc.Default.GetRequiredService<ILoadEnvironment>())
     {
         EmptyText = "没有找到这个电台"
     };
-
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly IPlaybackQueueLoader _queueLoader = Ioc.Default.GetRequiredService<IPlaybackQueueLoader>();
     private readonly ApiSettings _apiSettings = Ioc.Default.GetRequiredService<ApiSettings>();
     private readonly UISettings _uiSettings = Ioc.Default.GetRequiredService<UISettings>();
-    private List<SingleSongBase> _allPrograms;
-    private List<SingleSongBase> _ascendingPrograms;
-    private PersonBase _host;
-    private IProgressiveLoadingContainer _progressiveRadioChannel;
-
+    private List<SingleSongBase>? _allPrograms;
+    private List<SingleSongBase>? _ascendingPrograms;
+    private PersonBase? _host;
+    private IProgressiveLoadingContainer? _progressiveRadioChannel;
     private bool _asc;
-    private ContainerBase _radioChannel;
+    private ContainerBase? _radioChannel;
 
     public RadioPage()
     {
         InitializeComponent();
+        DataContext = this;
         _cancellationToken = _cancellationTokenSource.Token;
         SongContainer.ContainerLoad = _load;
+        SizeChanged += OnRadioPageSizeChanged;
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
 
-    public ContainerBase CurrentContainer
+    public ContainerBase? CurrentContainer
     {
-        get => (ContainerBase)GetValue(CurrentContainerProperty);
+        get => GetValue(CurrentContainerProperty);
         set => SetValue(CurrentContainerProperty, value);
     }
 
     public SongListQueueScope CurrentQueueScope
     {
-        get => (SongListQueueScope)GetValue(CurrentQueueScopeProperty);
+        get => GetValue(CurrentQueueScopeProperty);
         set => SetValue(CurrentQueueScopeProperty, value);
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    private void OnRadioPageSizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        base.OnNavigatedFrom(e);
+        RectangleImage.IsVisible = e.NewSize.Width >= 760;
+    }
+
+    private void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
+    {
         _cancellationTokenSource.Cancel();
         _cancellationTokenSource.Dispose();
         SongContainer.ReleaseResources();
-        Bindings.StopTracking();
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
         _ = _load.RunAsync(cancellationToken => LoadRadioChannelAsync(e.Parameter, cancellationToken));
     }
 
-    private async Task<bool> LoadRadioChannelAsync(object parameter, CancellationToken cancellationToken)
+    private async Task<bool> LoadRadioChannelAsync(object? parameter, CancellationToken cancellationToken)
     {
         if (parameter is string rid)
         {
@@ -109,11 +105,13 @@ public sealed partial class RadioPage : Page
             if (_radioChannel is null)
                 return false;
         }
-
-        if (parameter is ContainerBase radio) _radioChannel = radio;
+        else if (parameter is ContainerBase radio)
+        {
+            _radioChannel = radio;
+        }
 
         _progressiveRadioChannel = _radioChannel as IProgressiveLoadingContainer;
-        if (_progressiveRadioChannel is null)
+        if (_radioChannel is null || _progressiveRadioChannel is null)
             return false;
 
         TextBoxRadioName.Text = _radioChannel.Name;
@@ -121,20 +119,13 @@ public sealed partial class RadioPage : Page
             ? await creatorsProvider.GetCreatorsAsync(cancellationToken)
             : null;
         _host = creators?.FirstOrDefault();
-        TextBoxDJ.Content = _host?.Name;
+        TextBoxDJ.Content = _host?.Name ?? string.Empty;
         TextBlockDesc.Text = _radioChannel is IHasDescription descriptionProvider
-            ? descriptionProvider.Description
+            ? descriptionProvider.Description ?? string.Empty
             : string.Empty;
-        if (_uiSettings.NoImage)
-        {
-            ImageRect.ImageSource = null;
-        }
-        else
-        {
-            var img = new BitmapImage();
-            ImageRect.ImageSource = img;
-            img.UriSource = await GetCoverUriAsync(_radioChannel);
-        }
+        CoverImage.Source = _uiSettings.NoImage
+            ? null
+            : await GetCoverUriAsync(_radioChannel) ?? new Uri("avares://HyPlayer/Assets/icon.png");
 
         _ascendingPrograms = null;
         _allPrograms = null;
@@ -144,37 +135,38 @@ public sealed partial class RadioPage : Page
         return true;
     }
 
-    private async void ButtonPlayAll_OnClick(object sender, RoutedEventArgs e)
+    private async void ButtonPlayAll_OnClick(object? sender, RoutedEventArgs e)
     {
         await SongContainer.PlayAllAsync();
     }
 
-    private void TextBoxDJ_OnTapped(object sender, RoutedEventArgs routedEventArgs)
+    private void TextBoxDJ_OnTapped(object? sender, RoutedEventArgs routedEventArgs)
     {
         if (!string.IsNullOrWhiteSpace(_host?.ActualId))
             _navigation.Navigate(typeof(Me), _host.ActualId);
     }
 
-    private void Button_Click(object sender, RoutedEventArgs e)
+    private void Button_Click(object? sender, RoutedEventArgs e)
     {
+        if (_radioChannel is null) return;
         _asc = !_asc;
         _ascendingPrograms = null;
         CurrentContainer = _asc ? new ReorderedContainer(_radioChannel, true) : _radioChannel;
     }
 
-    private async void BtnAddAll_Clicked(object sender, RoutedEventArgs e)
+    private async void BtnAddAll_Clicked(object? sender, RoutedEventArgs e)
     {
         if (await LoadProgramsForActionAsync() is { } programs)
             await _queueLoader.AppendSongsAsync(programs);
     }
 
-    private async void ButtonDownloadAll_OnClick(object sender, RoutedEventArgs e)
+    private async void ButtonDownloadAll_OnClick(object? sender, RoutedEventArgs e)
     {
         if (await LoadProgramsForActionAsync() is { } programs)
-            DownloadManager.AddDownload(programs);
+            await DownloadManager.AddDownload(programs);
     }
 
-    private async Task<List<SingleSongBase>> LoadProgramsForActionAsync()
+    private async Task<List<SingleSongBase>?> LoadProgramsForActionAsync()
     {
         if (_progressiveRadioChannel is null)
             return null;
@@ -192,7 +184,7 @@ public sealed partial class RadioPage : Page
         }
     }
 
-    private async Task<ContainerBase> GetRadioChannelAsync(string radioId, CancellationToken cancellationToken)
+    private async Task<ContainerBase?> GetRadioChannelAsync(string radioId, CancellationToken cancellationToken)
     {
         if (_knownTypeIds.RadioChannelTypeId is null)
             return null;
@@ -207,7 +199,7 @@ public sealed partial class RadioPage : Page
     {
         if (_ascendingPrograms is not null) return _ascendingPrograms;
 
-        var programs = await LoadAllProgramsAsync();
+        var programs = new List<SingleSongBase>(await LoadAllProgramsAsync());
         programs.Reverse();
         _ascendingPrograms = programs;
         return _ascendingPrograms;
@@ -217,8 +209,8 @@ public sealed partial class RadioPage : Page
     {
         if (_allPrograms is not null) return _allPrograms;
 
-        var pages = await ContainerItemLoader.LoadProgressivePagesAsync(_progressiveRadioChannel,
-            _progressiveRadioChannel.MaxProgressiveCount, _cancellationToken);
+        var pages = await ContainerItemLoader.LoadProgressivePagesAsync(_progressiveRadioChannel!,
+            _progressiveRadioChannel!.MaxProgressiveCount, _cancellationToken);
         _allPrograms = pages.SelectMany(page => page).OfType<SingleSongBase>().ToList();
         return _allPrograms;
     }

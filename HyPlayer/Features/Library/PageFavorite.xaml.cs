@@ -1,45 +1,36 @@
-﻿#region
-
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
+﻿using Avalonia.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
-using WinRT;
-
-#endregion
-
-// The Blank Page item template is documented at https://go.microsoft.com/fwlink/?LinkId=234238
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 
 namespace HyPlayer.Features.Library;
 
-/// <summary>
-///     An empty page that can be used on its own or navigated to within a Frame.
-/// </summary>
-public sealed partial class PageFavorite : Page
+public sealed partial class PageFavorite : UserControl
 {
     public PageFavorite()
     {
+        ViewModel = Ioc.Default.GetRequiredService<FavoriteViewModel>();
         InitializeComponent();
-        DataContext = Ioc.Default.GetRequiredService<FavoriteViewModel>();
+        DataContext = this;
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
 
-    private FavoriteViewModel ViewModel => (FavoriteViewModel)DataContext;
+    public FavoriteViewModel ViewModel { get; }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
-        NavView.SelectedItem = NavView.MenuItems[0];
+        if (NavView.MenuItems.Count > 0)
+            NavView.SelectedItem = NavView.MenuItems[0];
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    private void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
         ItemContainer.ReleaseResources();
-        Bindings.StopTracking();
     }
 
-    private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void NavView_SelectionChanged(object? sender, FANavigationViewSelectionChangedEventArgs args)
     {
-        var item = args.SelectedItem.As<NavigationViewItem>();
-        ViewModel.OnSelectionChanged(item);
+        ViewModel.OnSelectionChanged(args.SelectedItem as FANavigationViewItem);
     }
 }

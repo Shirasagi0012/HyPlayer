@@ -1,85 +1,99 @@
 using System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
 using AsyncAwaitBestPractices;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Domain.Music;
+using HyPlayer.Domain.Navigation;
 using HyPlayer.Features.Playlist;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.Shell.Navigation.Services;
-using WinRT;
-using RefreshContainer = Microsoft.UI.Xaml.Controls.RefreshContainer;
-using RefreshRequestedEventArgs = Microsoft.UI.Xaml.Controls.RefreshRequestedEventArgs;
+using HyPlayer.UI.Lists;
 
 namespace HyPlayer.Features.Home;
 
-/// <summary>
-///     An empty page that can be used on its own or navigated to within a Frame.
-/// </summary>
-public sealed partial class HomePage : Page
+public sealed partial class HomePage : UserControl
 {
     private readonly IContainerManagementProvidable _containerManager =
         Ioc.Default.GetRequiredService<IContainerManagementProvidable>();
-
     private readonly INavigationService _navigation = Ioc.Default.GetRequiredService<INavigationService>();
+    private readonly IAppNavigator _navigator = Ioc.Default.GetRequiredService<IAppNavigator>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
-
     private readonly IPlaylistCollectionChangeNotifier _playlistCollectionChangeNotifier =
         Ioc.Default.GetRequiredService<IPlaylistCollectionChangeNotifier>();
 
     public HomePage()
     {
+        ViewModel = Ioc.Default.GetRequiredService<HomeViewModel>();
         InitializeComponent();
-        DataContext = Ioc.Default.GetRequiredService<HomeViewModel>();
+        DataContext = this;
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
 
-    private HomeViewModel ViewModel => (HomeViewModel)DataContext;
+    public HomeViewModel ViewModel { get; }
 
-    private void RefreshRequested(RefreshContainer sender, RefreshRequestedEventArgs args)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        var def = args.GetDeferral();
-        Ioc.Default.GetRequiredService<HyPlayer.Platform.Runtime.Background.IBackgroundTaskRunner>()
-            .Forget(async () =>
-            {
-                try { await ViewModel.GetDataAsync(true); }
-                finally { def.Complete(); }
-            }, "refresh home page");
-    }
-
-    protected override void OnNavigatedTo(NavigationEventArgs e)
-    {
-        base.OnNavigatedTo(e);
-
         ViewModel.GetDataAsync().SafeFireAndForget();
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    private void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
         ViewModel.Cancel();
-        Bindings.StopTracking();
-        OfficialCards.ItemsSource = null;
-        RecommendedCards.ItemsSource = null;
-        ToplistCards.ItemsSource = null;
-        RecommendedSongsFlipView.ItemsSource = null;
     }
 
-    private async void MenuFlyoutItem_Click(object sender, RoutedEventArgs e)
+    private void RefreshButton_Click(object? sender, RoutedEventArgs e)
     {
-        var playList = sender?.As<MenuFlyoutItem>()?.CommandParameter as HomeContainerCardViewModel;
-        if (playList is null) return;
-        //播放全部歌曲
-        await Ioc.Default.GetRequiredService<IAppNavigator>()
-            .PlayAsync(new MusicResource.Playlist(playList.ActualId));
+        ViewModel.GetDataAsync(true).SafeFireAndForget();
     }
 
-    private async void ItemPublicPlayList_Click(object sender, RoutedEventArgs e)
+    private void ToplistCard_Tapped(object? sender, TappedEventArgs e)
     {
-        var playList = sender?.As<MenuFlyoutItem>()?.CommandParameter as HomeContainerCardViewModel;
-        if (playList is null) return;
+        if ((sender as Control)?.DataContext is HomeContainerCardViewModel playlist)
+            _navigation.Navigate(typeof(SongListDetail), playlist.Container);
+    }
+
+    private async void RecommendedSongCard_Tapped(object? sender, TappedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ProvidableItemRowViewModel row &&
+            !string.IsNullOrEmpty(row.ItemId))
+        {
+            await _navigator.NavigateAsync(new AppRoute.Song(row.ItemId));
+        }
+    }
+
+    private void RecommendedSongCard_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
+        if (sender is Control control && control.DataContext is ProvidableItemRowViewModel row)
+        {
+            var flyout = SongPlaylistMenu.ForSong(row.AsPlayableSong);
+            flyout?.ShowAt(control);
+            e.Handled = true;
+        }
+    }
+
+    private async void MenuFlyoutItem_Click(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as MenuItem)?.CommandParameter is not HomeContainerCardViewModel playList ||
+            string.IsNullOrEmpty(playList.ActualId))
+            return;
+
+        await _navigator.PlayAsync(new MusicResource.Playlist(playList.ActualId));
+    }
+
+    private async void ItemPublicPlayList_Click(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as MenuItem)?.CommandParameter is not HomeContainerCardViewModel playList ||
+            string.IsNullOrEmpty(playList.ActualId))
+            return;
+
         try
         {
             await _containerManager.SetContainerPrivacyAsync(playList.ActualId, true);
@@ -92,10 +106,12 @@ public sealed partial class HomePage : Page
         }
     }
 
-    private async void ItemDelPlayList_Click(object sender, RoutedEventArgs e)
+    private async void ItemDelPlayList_Click(object? sender, RoutedEventArgs e)
     {
-        var playList = sender?.As<MenuFlyoutItem>()?.CommandParameter as HomeContainerCardViewModel;
-        if (playList is null) return;
+        if ((sender as MenuItem)?.CommandParameter is not HomeContainerCardViewModel playList ||
+            string.IsNullOrEmpty(playList.ActualId))
+            return;
+
         try
         {
             await _containerManager.DeleteContainerAsync(playList.ActualId);
@@ -107,11 +123,5 @@ public sealed partial class HomePage : Page
         {
             _notification.ShowFailure("删除歌单失败", ex);
         }
-    }
-
-    private void CardList_ItemClick(object sender, ItemClickEventArgs e)
-    {
-        if (e.ClickedItem is HomeContainerCardViewModel playlist)
-            _navigation.Navigate(typeof(SongListDetail), playlist.Container);
     }
 }

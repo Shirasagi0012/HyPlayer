@@ -1,94 +1,78 @@
-#region
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.System;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
+using Avalonia;
+using Avalonia.Controls;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Features.History.Services;
-using HyPlayer.Platform.Xaml;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.PlayCore.Abstraction.Interfaces.PlayListContainer;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.PlayCore.Abstraction.Models.Containers;
 using HyPlayer.UI.Lists;
-using WinRT;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Features.Search;
 
-/// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
-/// </summary>
-public sealed partial class Search : Page
+public sealed partial class Search : UserControl
 {
-    public static readonly DependencyProperty CurrentResultContainerProperty = DependencyProperty.Register(
-        nameof(CurrentResultContainer), typeof(ContainerBase), typeof(Search),
-        new PropertyMetadata(default(ContainerBase)));
+    public static readonly StyledProperty<ContainerBase?> CurrentResultContainerProperty =
+        AvaloniaProperty.Register<Search, ContainerBase?>(nameof(CurrentResultContainer));
 
-    private readonly CancellationToken _cancellationToken;
     private readonly CancellationTokenSource _cancellationTokenSource = new();
-    private CancellationTokenSource? _suggestionCancellationTokenSource;
+    private readonly CancellationToken _cancellationToken;
     private readonly IHistoryService _history = Ioc.Default.GetRequiredService<IHistoryService>();
     private readonly Dictionary<ContainerBase, List<ProvidableItemBase>> _linerSearchItems = new();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly Dictionary<string, ContainerBase> _searchContainers = new(StringComparer.Ordinal);
     private readonly ISearchableProvider _searchProvider = Ioc.Default.GetRequiredService<ISearchableProvider>();
-
     private readonly IProviderSearchCategoryTypeIds _searchTypeIds =
         Ioc.Default.GetRequiredService<IProviderSearchCategoryTypeIds>();
 
-    private readonly ISearchSuggestionProvidable _suggestionProvider =
-        Ioc.Default.GetService<ISearchSuggestionProvidable>();
-
     private string _cachedSearchText = string.Empty;
-    private long _suggestionVersion;
-    private string _lastSuggestionKeyword = string.Empty;
-    private List<string> _lastSuggestions = [];
-    private Task _loadResultTask;
-
-    private string _searchText = "";
+    private Task? _loadResultTask;
+    private string _searchText = string.Empty;
 
     public Search()
     {
         InitializeComponent();
-        NavigationViewSelector.SelectedItem = NavigationViewSelector.MenuItems[0];
+        DataContext = this;
         _cancellationToken = _cancellationTokenSource.Token;
+        HistoryComboBox.ItemsSource = HistoryManagement.GetSearchHistory();
+        if (NavigationViewSelector.MenuItems.Count > 0)
+            NavigationViewSelector.SelectedItem = NavigationViewSelector.MenuItems[0];
+
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
 
-    public ContainerBase CurrentResultContainer
+    public ContainerBase? CurrentResultContainer
     {
-        get => (ContainerBase)GetValue(CurrentResultContainerProperty);
+        get => GetValue(CurrentResultContainerProperty);
         set => SetValue(CurrentResultContainerProperty, value);
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        if ((string)e.Parameter != null)
+        HistoryComboBox.ItemsSource = HistoryManagement.GetSearchHistory();
+        if (e.Parameter is string keyword && !string.IsNullOrWhiteSpace(keyword))
         {
-            _searchText = (string)e.Parameter;
+            _searchText = keyword;
             _loadResultTask = LoadResult();
         }
-
-        //if (searchText != string.Empty) _ = LoadResult();
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    private async void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
         SearchResultContainer.ReleaseResources();
-        Bindings.StopTracking();
-        if (_loadResultTask != null && !_loadResultTask.IsCompleted)
+        if (_loadResultTask is not null && !_loadResultTask.IsCompleted)
+        {
             try
             {
                 _cancellationTokenSource.Cancel();
@@ -96,26 +80,26 @@ public sealed partial class Search : Page
             }
             catch
             {
-                //Ignore
             }
+        }
 
-        _cancellationTokenSource?.Dispose();
-        _suggestionCancellationTokenSource?.Cancel();
-        _suggestionCancellationTokenSource?.Dispose();
+        _cancellationTokenSource.Dispose();
     }
 
     private async Task LoadResult()
     {
-        _cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrEmpty(_searchText)) return;
+        if (_cancellationToken.IsCancellationRequested || string.IsNullOrEmpty(_searchText))
+            return;
+
         ResetSearchCachesIfKeywordChanged();
-        if (Convert.ToBase64String(_searchText.ToByteArrayUtf8()) == "6Ieq5p2A")
+        if (Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(_searchText)) == "6Ieq5p2A")
         {
-            _ = Launcher.LaunchUriAsync(new Uri(@"http://music.163.com/m/topic/18926801"));
+            _ = AvaloniaPlatformBridge.TryLaunchUriAsync(new Uri("http://music.163.com/m/topic/18926801"));
             return;
         }
 
         _history.AddSearchHistory(_searchText);
+        HistoryComboBox.ItemsSource = HistoryManagement.GetSearchHistory();
 
         CurrentResultContainer = null;
         try
@@ -128,13 +112,12 @@ public sealed partial class Search : Page
         }
     }
 
-    private async Task LoadCurrentCategoryResult()
+    private Task LoadCurrentCategoryResult()
     {
         var typeId = GetCurrentSearchTypeId();
         if (string.IsNullOrWhiteSpace(typeId))
-            return;
+            return Task.CompletedTask;
 
-        await Task.CompletedTask;
         CurrentResultContainer = new DelegateProgressiveContainer(
             (offset, count, cancellationToken) =>
                 LoadSearchItemsAsync(typeId, offset, count, cancellationToken),
@@ -142,11 +125,12 @@ public sealed partial class Search : Page
             $"search:{typeId}:{_searchText}",
             typeId,
             pageSize: 30);
+        return Task.CompletedTask;
     }
 
     private string? GetCurrentSearchTypeId()
     {
-        return ((NavigationViewItem)NavigationViewSelector.SelectedItem).Tag.ToString() switch
+        return (NavigationViewSelector.SelectedItem as FANavigationViewItem)?.Tag?.ToString() switch
         {
             "1" => _searchTypeIds.SingleSongSearchTypeId,
             "10" => _searchTypeIds.AlbumSearchTypeId,
@@ -216,10 +200,9 @@ public sealed partial class Search : Page
         return (false, []);
     }
 
-    private void NavigationView_OnSelectionChanged(NavigationView sender,
-        NavigationViewSelectionChangedEventArgs args)
+    private void NavigationView_OnSelectionChanged(object? sender, FANavigationViewSelectionChangedEventArgs args)
     {
-        TitleText.Text = (sender.SelectedItem as NavigationViewItem)?.Content as string switch
+        TitleText.Text = ((NavigationViewSelector.SelectedItem as FANavigationViewItem)?.Content as string) switch
         {
             null or "单曲" => "搜索歌曲",
             "MV" => "搜索 MV",
@@ -228,77 +211,11 @@ public sealed partial class Search : Page
         _loadResultTask = LoadResult();
     }
 
-    private void SearchKeywordBox_LostFocus(object sender, RoutedEventArgs e)
+    private void HistoryComboBox_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        _suggestionCancellationTokenSource?.Cancel();
-        ((AutoSuggestBox)sender).ItemsSource = null;
-    }
-
-    private void SearchKeywordBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
-        _searchText = sender.Text;
-        _loadResultTask = LoadResult();
-    }
-
-    private async void SearchKeywordBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
-    {
-        var keyword = sender.Text;
-        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
-
-        _suggestionCancellationTokenSource?.Cancel();
-        _suggestionCancellationTokenSource?.Dispose();
-        _suggestionCancellationTokenSource = new CancellationTokenSource();
-        var token = _suggestionCancellationTokenSource.Token;
-        var suggestionVersion = Interlocked.Increment(ref _suggestionVersion);
-        if (string.IsNullOrWhiteSpace(keyword))
+        if (HistoryComboBox.SelectedItem is string item && !string.IsNullOrWhiteSpace(item))
         {
-            sender.ItemsSource = null;
-            return;
-        }
-
-        try
-        {
-            await Task.Delay(250, token);
-            if (_suggestionProvider is null)
-            {
-                sender.ItemsSource = null;
-                return;
-            }
-
-            if (keyword != _lastSuggestionKeyword)
-            {
-                var container = await _suggestionProvider.GetSearchSuggestionsAsync(keyword, token);
-                var items = container is LinerContainerBase liner
-                    ? await liner.GetAllItemsAsync(token)
-                    : [];
-                token.ThrowIfCancellationRequested();
-                if (suggestionVersion != Volatile.Read(ref _suggestionVersion)) return;
-                _lastSuggestionKeyword = keyword;
-                _lastSuggestions = items.Select(t => !string.IsNullOrWhiteSpace(t.Name) ? t.Name : t.ActualId)
-                    .Where(t => !string.IsNullOrWhiteSpace(t))
-                    .ToList();
-            }
-
-            if (sender.Text == keyword)
-                sender.ItemsSource = _lastSuggestions;
-        }
-        catch (OperationCanceledException)
-        {
-            // A newer keystroke superseded this request.
-        }
-        catch (Exception ex)
-        {
-            LoadFailureNotifier.Record("搜索建议", ex, token);
-        }
-    }
-
-
-    private void HistoryComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        var item = sender?.As<ComboBox>()?.SelectedItem;
-        if (item is not null)
-        {
-            _searchText = item.ToString();
+            _searchText = item;
             _loadResultTask = LoadResult();
         }
     }

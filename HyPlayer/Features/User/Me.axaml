@@ -1,0 +1,173 @@
+<UserControl
+    x:Class="HyPlayer.Features.User.Me"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:classes="using:HyPlayer.Domain.Music"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:local="using:HyPlayer.Features.User"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:uiControls="using:HyPlayer.UI.Controls"
+    x:DataType="local:Me"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ListItemTemplate" x:DataType="classes:SimpleListItem">
+            <Border
+                Margin="8,4"
+                Padding="8"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Tag="{Binding Route}"
+                Tapped="SonglistItem_Tapped">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Border
+                        Grid.Column="0"
+                        Width="64"
+                        Height="64"
+                        ClipToBounds="True"
+                        CornerRadius="8">
+                        <frieren:ImageEx
+                            IsCacheEnabled="True"
+                            Source="{Binding CoverLink}"
+                            Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock
+                            FontSize="16"
+                            FontWeight="SemiBold"
+                            MaxLines="1"
+                            Text="{Binding Title}"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTip.Tip="{Binding Title}" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            MaxLines="1"
+                            Text="{Binding LineOne}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                            MaxLines="1"
+                            Text="{Binding LineTwo}"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button
+                        Grid.Column="2"
+                        Width="36"
+                        Height="36"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Click="PlayBtn_Click"
+                        CornerRadius="18"
+                        Tag="{Binding PlayResource}"
+                        Theme="{StaticResource TransparentButton}"
+                        ToolTip.Tip="播放">
+                        <fa:FAFontIcon FontSize="14" Glyph="&#xF5B0;" />
+                    </Button>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer>
+        <Grid RowDefinitions="Auto,*">
+            <Border
+                Grid.Row="0"
+                Padding="24"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="0,0,0,1">
+                <DockPanel x:Name="GridPersonalInformation" LastChildFill="True">
+                    <uiControls:PersonPicture
+                        x:Name="UserAvatar"
+                        Width="112"
+                        Height="112"
+                        Margin="0,0,20,0"
+                        DockPanel.Dock="Left"
+                        DisplayName="{Binding ViewModel.User.Name}"
+                        ProfilePicture="{Binding ViewModel.User.AvatarUrl}" />
+                    <StackPanel
+                        x:Name="StackPanelUserInfo"
+                        VerticalAlignment="Center"
+                        Spacing="6">
+                        <SelectableTextBlock
+                            x:Name="TextBoxUserName"
+                            FontSize="28"
+                            FontWeight="Bold"
+                            Text="{Binding ViewModel.User.Name}" />
+                        <SelectableTextBlock
+                            x:Name="TextBoxSignature"
+                            FontSize="15"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding ViewModel.User.Description}"
+                            TextWrapping="Wrap" />
+                        <uiControls:LoadStateView
+                            HorizontalAlignment="Left"
+                            State="{Binding ViewModel.ProfileLoad}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Grid
+                x:Name="MainGrid"
+                Grid.Row="1"
+                Margin="20,20,20,140"
+                ColumnDefinitions="*,*"
+                ColumnSpacing="20"
+                RowDefinitions="Auto,Auto"
+                RowSpacing="16">
+                <Border
+                    x:Name="FirstGrid"
+                    Grid.Row="0"
+                    Grid.Column="0"
+                    Padding="12"
+                    Background="{DynamicResource LayerFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="8">
+                        <StackPanel Margin="8,6" Orientation="Horizontal" Spacing="10">
+                            <fa:FAFontIcon Glyph="&#xEA8C;" />
+                            <TextBlock FontSize="18" FontWeight="Bold" Text="我的歌单" />
+                        </StackPanel>
+                        <ItemsControl
+                            x:Name="MySongListBox"
+                            ItemTemplate="{StaticResource ListItemTemplate}"
+                            ItemsSource="{Binding ViewModel.MyPlaylist}" />
+                        <uiControls:LoadStateView
+                            MinHeight="120"
+                            State="{Binding ViewModel.MyPlaylistLoad}" />
+                    </StackPanel>
+                </Border>
+
+                <Border
+                    x:Name="SecondGrid"
+                    Grid.Row="0"
+                    Grid.Column="1"
+                    Padding="12"
+                    Background="{DynamicResource LayerFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="8">
+                        <StackPanel Margin="8,6" Orientation="Horizontal" Spacing="10">
+                            <fa:FAFontIcon Glyph="&#xE1CF;" />
+                            <TextBlock FontSize="18" FontWeight="Bold" Text="收藏歌单" />
+                        </StackPanel>
+                        <ItemsControl
+                            x:Name="LikedSongList"
+                            ItemTemplate="{StaticResource ListItemTemplate}"
+                            ItemsSource="{Binding ViewModel.LikedPlaylist}" />
+                        <uiControls:LoadStateView
+                            MinHeight="120"
+                            State="{Binding ViewModel.LikedPlaylistLoad}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

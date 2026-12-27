@@ -3,10 +3,12 @@ using System.ComponentModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Domain.Settings;
@@ -19,24 +21,20 @@ using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 
 namespace HyPlayer.Features.Radio;
 
-public sealed partial class PodcastEpisodesPage : Page
+public sealed partial class PodcastEpisodesPage : UserControl
 {
-    public static readonly DependencyProperty EpisodesContainerProperty = DependencyProperty.Register(
-        nameof(EpisodesContainer), typeof(ContainerBase), typeof(PodcastEpisodesPage),
-        new PropertyMetadata(default(ContainerBase)));
+    public static readonly StyledProperty<ContainerBase?> EpisodesContainerProperty =
+        AvaloniaProperty.Register<PodcastEpisodesPage, ContainerBase?>(nameof(EpisodesContainer));
 
     private readonly ApiSettings _apiSettings = Ioc.Default.GetRequiredService<ApiSettings>();
     private readonly CancellationTokenSource _cancellationTokenSource = new();
     private readonly IPlaybackControlService _control = Ioc.Default.GetRequiredService<IPlaybackControlService>();
-
     private readonly LoadState _load = new("单集", Ioc.Default.GetRequiredService<ILoadEnvironment>())
     {
         RequiresAccount = true
     };
-
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
     private readonly PlayCoreBase _playCore = Ioc.Default.GetRequiredService<PlayCoreBase>();
-
     private readonly IPodcastLibraryService _podcastLibrary =
         Ioc.Default.GetRequiredService<IPodcastLibraryService>();
 
@@ -45,17 +43,19 @@ public sealed partial class PodcastEpisodesPage : Page
     public PodcastEpisodesPage()
     {
         InitializeComponent();
+        DataContext = this;
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
 
-    public ContainerBase EpisodesContainer
+    public ContainerBase? EpisodesContainer
     {
-        get => (ContainerBase)GetValue(EpisodesContainerProperty);
+        get => GetValue(EpisodesContainerProperty);
         set => SetValue(EpisodesContainerProperty, value);
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
         var container = _podcastLibrary.CreateEpisodesContainer(
             e.Parameter as string == PodcastEpisodeKinds.Collected
                 ? PodcastEpisodeKinds.Collected
@@ -89,18 +89,16 @@ public sealed partial class PodcastEpisodesPage : Page
             SubtitleText.Text = state.HasMore ? $"已加载 {count} 个单集" : $"共 {count} 个单集";
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    private void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
         _cancellationTokenSource.Cancel();
         _cancellationTokenSource.Dispose();
         SongContainer.State.PropertyChanged -= ListState_PropertyChanged;
         _load.PropertyChanged -= ListState_PropertyChanged;
         SongContainer.ReleaseResources();
-        Bindings.StopTracking();
     }
 
-    private async void PlayAll_Click(object sender, RoutedEventArgs e)
+    private async void PlayAll_Click(object? sender, RoutedEventArgs e)
     {
         if (EpisodesContainer is not { } container ||
             !Ioc.Default.GetRequiredService<PlaybackRestriction>().Allows(PlaybackRequest.PlayPodcast)) return;

@@ -45,6 +45,26 @@ public static class AvaloniaPlatformBridge
         return await launcher.LaunchUriAsync(uri);
     }
 
+    public static async Task<bool> TryLaunchFolderPathAsync(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+            return false;
+
+        try
+        {
+            System.IO.Directory.CreateDirectory(folderPath);
+            var topLevel = TryGetMainTopLevel();
+            if (topLevel is null)
+                return false;
+
+            return await topLevel.Launcher.LaunchDirectoryInfoAsync(new System.IO.DirectoryInfo(folderPath));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static async Task<IReadOnlyList<string>> PickLocalAudioFilesAsync()
     {
         var storageProvider = TryGetMainTopLevel()?.StorageProvider;

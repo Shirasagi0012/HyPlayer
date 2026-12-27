@@ -2,12 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Windows.UI.Xaml.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HyPlayer.Application.Loading;
+using HyPlayer.Application.Navigation;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Domain.Comments;
+using HyPlayer.Domain.Navigation;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage.Cache;
@@ -15,7 +16,6 @@ using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.PlayCore.Abstraction.Models.Containers;
-using HyPlayer.Shell.Navigation.Services;
 
 namespace HyPlayer.Features.Album;
 
@@ -24,12 +24,12 @@ public partial class AlbumPageViewModel : ObservableObject
     private readonly IContainerItemManagementProvidable _containerItemManagement;
     private readonly IProvidableItemProvidable _itemProvider;
     private readonly IProviderKnownTypeIds _knownTypeIds;
-    private readonly INavigationService _navigation;
+    private readonly IAppRouteNavigator _navigator;
     private readonly INotificationService _notification;
     private readonly UISettings _setting;
     private readonly IBackgroundTaskRunner _taskRunner;
-    private Task<AlbumBase> _providerAlbumTask;
-    private string _providerAlbumTaskId;
+    private Task<AlbumBase?>? _providerAlbumTask;
+    private string? _providerAlbumTaskId;
 
     public AlbumPageViewModel(
         IProvidableItemProvidable itemProvider,
@@ -37,7 +37,7 @@ public partial class AlbumPageViewModel : ObservableObject
         IContainerItemManagementProvidable containerItemManagement,
         UISettings setting,
         INotificationService notification,
-        INavigationService navigation,
+        IAppRouteNavigator navigator,
         IBackgroundTaskRunner taskRunner,
         ILoadEnvironment loadEnvironment)
     {
@@ -47,30 +47,30 @@ public partial class AlbumPageViewModel : ObservableObject
         _containerItemManagement = containerItemManagement;
         _setting = setting;
         _notification = notification;
-        _navigation = navigation;
+        _navigator = navigator;
         _taskRunner = taskRunner;
     }
 
     public LoadState PageLoad { get; }
 
-    [ObservableProperty] public partial AlbumBase Album { get; set; }
+    [ObservableProperty] public partial AlbumBase? Album { get; set; }
 
-    [ObservableProperty] public partial List<PersonBase> Artists { get; set; }
+    [ObservableProperty] public partial List<PersonBase> Artists { get; set; } = [];
 
-    [ObservableProperty] public partial string AuthorString { get; set; }
+    [ObservableProperty] public partial string AuthorString { get; set; } = string.Empty;
 
-    [ObservableProperty] public partial string Description { get; set; }
+    [ObservableProperty] public partial string Description { get; set; } = string.Empty;
 
     [ObservableProperty] public partial bool Subscribed { get; set; }
 
-    [ObservableProperty] public partial BitmapImage SourceImage { get; set; }
+    [ObservableProperty] public partial Uri? CoverUri { get; set; }
 
     [ObservableProperty] public partial long PublishTime { get; set; }
 
     public async Task LoadAlbumDynamic(string albumId)
     {
         var album = await SimpleCacher.GetOrCreateCacheAsync(CacheType.AlbumDynamic, albumId,
-            async () => { return await LoadProviderAlbumAsync(albumId); });
+            async () => await LoadProviderAlbumAsync(albumId));
 
         if (album is not null) Subscribed = album is IHasLibraryState { IsInCurrentUserLibrary: true };
     }
@@ -86,8 +86,9 @@ public partial class AlbumPageViewModel : ObservableObject
 
             Album = providerAlbum;
             if (!_setting.NoImage && await GetCoverUriAsync(Album) is { } coverUri)
-                SourceImage = new BitmapImage(coverUri);
-            else SourceImage = new BitmapImage(new Uri("ms-appx:///Assets/icon.png"));
+                CoverUri = coverUri;
+            else
+                CoverUri = new Uri("avares://HyPlayer/Assets/icon.png");
 
             var artists = providerAlbum is IHasCreators creatorsProvider
                 ? await creatorsProvider.GetCreatorsAsync()
@@ -110,12 +111,14 @@ public partial class AlbumPageViewModel : ObservableObject
     [RelayCommand]
     private void NavigateComment()
     {
-        _navigation.Navigate(typeof(Comments.Comments), CommentTarget.Album(Album.ActualId));
+        if (Album?.ActualId is { Length: > 0 } albumId)
+            _ = _navigator.NavigateAsync(new AppRoute.Comments(CommentTarget.Album(albumId)));
     }
 
     [RelayCommand]
     private void Subscribe()
     {
+        if (Album is null) return;
         if (!Subscribed)
         {
             _notification.ShowMessage("暂不支持收藏", "当前抽象只支持从集合中移出项目");
@@ -127,7 +130,7 @@ public partial class AlbumPageViewModel : ObservableObject
         Subscribed = false;
     }
 
-    private async Task<AlbumBase> LoadProviderAlbumAsync(string albumId)
+    private async Task<AlbumBase?> LoadProviderAlbumAsync(string albumId)
     {
         if (_providerAlbumTask is { IsFaulted: false, IsCanceled: false } && _providerAlbumTaskId == albumId)
             return await _providerAlbumTask;
@@ -137,7 +140,7 @@ public partial class AlbumPageViewModel : ObservableObject
         return await _providerAlbumTask;
     }
 
-    private async Task<AlbumBase> LoadProviderAlbumCoreAsync(string albumId)
+    private async Task<AlbumBase?> LoadProviderAlbumCoreAsync(string albumId)
     {
         return await LoadRequestProbe.GuardAsync(
             () => _itemProvider.GetProvidableItemByIdAsync(_knownTypeIds.AlbumTypeId + albumId),

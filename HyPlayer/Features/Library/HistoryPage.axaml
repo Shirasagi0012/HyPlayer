@@ -1,0 +1,41 @@
+﻿<UserControl
+    x:Class="HyPlayer.Features.Library.HistoryPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:lists="using:HyPlayer.UI.Lists"
+    xmlns:local="using:HyPlayer.Features.Library"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:DataType="local:HistoryPage"
+    mc:Ignorable="d">
+    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+        <TextBlock
+            Grid.Row="0"
+            Margin="24,24,24,0"
+            FontSize="36"
+            FontWeight="Bold"
+            Text="最近播放" />
+        <fa:FANavigationView
+            x:Name="HisModeNavView"
+            Grid.Row="1"
+            Margin="15,0,24,0"
+            IsBackButtonVisible="False"
+            IsBackEnabled="False"
+            IsSettingsVisible="False"
+            PaneDisplayMode="Top"
+            SelectionChanged="NavigationView_SelectionChanged">
+            <fa:FANavigationView.MenuItems>
+                <fa:FANavigationViewItem x:Name="SongHis" Content="最近播放歌曲" />
+                <fa:FANavigationViewItem x:Name="SongRankWeek" Content="听歌排行 (本周)" />
+                <fa:FANavigationViewItem x:Name="SongRankAll" Content="听歌排行 (全部)" />
+            </fa:FANavigationView.MenuItems>
+        </fa:FANavigationView>
+        <lists:ContainerItemsView
+            x:Name="ItemsList"
+            Grid.Row="2"
+            Margin="16,0,16,0"
+            Container="{Binding HistoryContainer}"
+            LoadingText="正在加载歌曲…" />
+    </Grid>
+</UserControl>

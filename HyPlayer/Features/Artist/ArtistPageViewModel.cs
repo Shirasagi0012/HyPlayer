@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.UI.Xaml.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HyPlayer.Application.Loading;
@@ -68,7 +67,7 @@ public partial class ArtistPageViewModel : ObservableObject
     [ObservableProperty] public partial ContainerBase? HotSongsContainer { get; set; }
     [ObservableProperty] public partial ContainerBase? AlbumsContainer { get; set; }
     [ObservableProperty] public partial int CurrentPivotIndex { get; set; }
-    [ObservableProperty] public partial BitmapImage? Image { get; set; }
+    [ObservableProperty] public partial Uri? CoverUri { get; set; }
     [ObservableProperty] public partial bool IsPlayingAll { get; set; }
     public LoadState ArtistLoad { get; }
     public LoadState HotSongsLoad { get; }
@@ -167,7 +166,9 @@ public partial class ArtistPageViewModel : ObservableObject
         _providerArtist = artist;
         Artist = artist;
         var image = (artist as NeteaseArtist)?.CoverUrl;
-        Image = _uiSettings.NoImage || string.IsNullOrWhiteSpace(image) ? null : new BitmapImage(new Uri(image));
+        CoverUri = _uiSettings.NoImage || string.IsNullOrWhiteSpace(image) || !Uri.TryCreate(image, UriKind.Absolute, out var uri)
+            ? null
+            : uri;
         _loadedArtistId = _artistId;
 
         AllSongsContainer = CreateArtistContainer(
@@ -266,7 +267,6 @@ public partial class ArtistPageViewModel : ObservableObject
         }
         catch (NotImplementedException)
         {
-            // Current provider builds artist subcontainers from ActualId; fall back until artist lookup is implemented.
         }
 
         return new LocalArtist

@@ -1,0 +1,173 @@
+<UserControl
+    x:Class="HyPlayer.Features.Playlist.SongListDetail"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:lists="using:HyPlayer.UI.Lists"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:pages="using:HyPlayer.Features.Playlist"
+    xmlns:uiControls="using:HyPlayer.UI.Controls"
+    x:DataType="pages:SongListDetail"
+    mc:Ignorable="d">
+    <Grid>
+        <lists:ContainerItemsView
+            x:Name="ContainerSongs"
+            CanViewComments="True"
+            Container="{Binding ViewModel.PlayList}"
+            ContainerLoad="{Binding ViewModel.PageLoad}"
+            EmptyText="歌单里还没有歌曲"
+            ExtraItemActions="{Binding ItemActions}"
+            GreedyLoad="{Binding ViewModel.GreedyLoad}"
+            IsMySongList="{Binding ViewModel.IsMySongList}"
+            IsSearchEnabled="True"
+            LoadingText="正在加载歌曲…">
+            <lists:ContainerItemsView.ListHeader>
+                <Grid>
+                    <Border
+                        x:Name="RectangleImageBack"
+                        IsVisible="{Binding ShowHeaderAccent}">
+                        <Border.Background>
+                            <LinearGradientBrush Opacity="0.45" StartPoint="0%,0%" EndPoint="0%,100%">
+                                <GradientStop Offset="0" Color="{Binding ViewModel.AlbumColor}" />
+                                <GradientStop Offset="1" Color="Transparent" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <Border Padding="32,28,32,20">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24" RowDefinitions="*,Auto">
+                        <Border
+                            x:Name="RectangleImage"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Width="136"
+                            Height="136"
+                            HorizontalAlignment="Left"
+                            ClipToBounds="True"
+                            CornerRadius="8">
+                            <frieren:ImageEx
+                                IsCacheEnabled="True"
+                                Source="{Binding ViewModel.CoverUri}"
+                                Stretch="UniformToFill" />
+                        </Border>
+
+                        <StackPanel
+                            x:Name="PlaylistInfoPanel"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Margin="0,0,48,8"
+                            VerticalAlignment="Center"
+                            Spacing="6">
+                            <TextBlock
+                                x:Name="TextBoxPLName"
+                                FontSize="28"
+                                FontWeight="Bold"
+                                Text="{Binding ViewModel.PlayList.Name}"
+                                TextWrapping="Wrap" />
+                            <StackPanel
+                                x:Name="PlaylistActions"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Button
+                                    x:Name="TextBoxAuthor"
+                                    Padding="0"
+                                    Command="{Binding ViewModel.NavigateToAuthorCommand}"
+                                    Content="{Binding ViewModel.CreatorName}"
+                                    FontSize="15"
+                                    Theme="{StaticResource TransparentButton}" />
+                                <TextBlock
+                                    x:Name="TextBoxUpdateTime"
+                                    VerticalAlignment="Center"
+                                    FontSize="14"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Text="{Binding ViewModel.UpdateTime}" />
+                            </StackPanel>
+                            <StackPanel
+                                Margin="0,4,0,0"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Button
+                                    x:Name="ButtonLike"
+                                    Command="{Binding ViewModel.LikePlaylistCommand}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fa:FAFontIcon
+                                            x:Name="LikedIcon"
+                                            FontSize="12"
+                                            Glyph="{Binding ViewModel.Subscribed, Converter={StaticResource BoolToLikeIconConverter}}" />
+                                        <TextBlock
+                                            x:Name="LikeBtnText"
+                                            Text="{Binding ViewModel.Subscribed, Converter={StaticResource BoolToLikeStringConverter}}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Classes="accent"
+                                    Click="PlayAll_Click"
+                                    ToolTip.Tip="播放全部">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fa:FAFontIcon FontSize="12" Glyph="&#xF5B0;" />
+                                        <TextBlock Text="播放" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    x:Name="ButtonIntel"
+                                    Command="{Binding ViewModel.EnterIntelligencePlayCommand}"
+                                    IsVisible="{Binding ViewModel.IntelligenceModeVisible}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fa:FAFontIcon FontSize="14" Glyph="&#xE00B;" />
+                                        <TextBlock Text="心动模式" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel
+                            x:Name="PlaylistMoreActions"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Orientation="Horizontal">
+                            <Button
+                                x:Name="ButtonMore"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                Theme="{StaticResource TransparentButton}"
+                                ToolTip.Tip="更多选项">
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Click="AddAll_Click" Header="添加到播放列表">
+                                            <MenuItem.Icon><fa:FASymbolIcon Symbol="Add" /></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Click="DownloadAll_Click" Header="下载全部">
+                                            <MenuItem.Icon><fa:FASymbolIcon Symbol="Download" /></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Click="BtnShare_Clicked" Header="复制分享链接">
+                                            <MenuItem.Icon><fa:FASymbolIcon Symbol="Share" /></MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Click="ResetCache_Click" Header="刷新缓存">
+                                            <MenuItem.Icon><fa:FASymbolIcon Symbol="Refresh" /></MenuItem.Icon>
+                                        </MenuItem>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                                <fa:FAFontIcon Glyph="&#xE10C;" />
+                            </Button>
+                        </StackPanel>
+
+                        <uiControls:ExpandableTextBox
+                            x:Name="DescriptionTextBlock"
+                            Grid.Row="1"
+                            Grid.ColumnSpan="2"
+                            Margin="0,12,0,0"
+                            FontSize="14"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            MaxLines="4"
+                            Text="{Binding ViewModel.DescriptionBoxContent}"
+                            TextWrapping="Wrap" />
+                    </Grid>
+                    </Border>
+                </Grid>
+            </lists:ContainerItemsView.ListHeader>
+        </lists:ContainerItemsView>
+    </Grid>
+</UserControl>

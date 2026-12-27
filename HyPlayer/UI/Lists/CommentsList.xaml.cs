@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 using ObservableCollections;
@@ -6,7 +7,10 @@ namespace HyPlayer.UI.Lists;
 
 public sealed partial class CommentsList : UserControl
 {
-    private NotifyCollectionChangedSynchronizedViewList<CommentBase>? _comments;
+    public static readonly StyledProperty<NotifyCollectionChangedSynchronizedViewList<CommentBase>?> CommentsProperty =
+        AvaloniaProperty.Register<CommentsList, NotifyCollectionChangedSynchronizedViewList<CommentBase>?>(
+            nameof(Comments));
+
     private bool _isLoadingMore;
 
     public CommentsList()
@@ -16,18 +20,20 @@ public sealed partial class CommentsList : UserControl
 
     public NotifyCollectionChangedSynchronizedViewList<CommentBase>? Comments
     {
-        get => _comments;
-        set
-        {
-            if (ReferenceEquals(_comments, value)) return;
-            _comments = value;
-            CommentsContainer.ItemsSource = value;
-        }
+        get => GetValue(CommentsProperty);
+        set => SetValue(CommentsProperty, value);
     }
 
     public ISupportIncrementalLoading? IncrementalSource { get; set; }
 
     public ScrollViewer CommentPresentScrollViewer => CommentsScrollViewer;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == CommentsProperty)
+            CommentsContainer.ItemsSource = change.GetNewValue<NotifyCollectionChangedSynchronizedViewList<CommentBase>?>();
+    }
 
     private async void CommentsScrollViewer_ScrollChanged(object? sender, ScrollChangedEventArgs e)
     {

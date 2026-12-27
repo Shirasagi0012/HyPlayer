@@ -11,11 +11,23 @@ using FluentAvalonia.UI.Controls;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Application.State;
+using HyPlayer.Domain.Comments;
 using HyPlayer.Domain.Music;
 using HyPlayer.Domain.Navigation;
 using HyPlayer.Features.Account.Services;
+using HyPlayer.Features.Album;
+using HyPlayer.Features.Artist;
+using HyPlayer.Features.Comments;
+using HyPlayer.Features.Home;
+using HyPlayer.Features.Library;
+using HyPlayer.Features.ListenTogether;
 using HyPlayer.Features.Netease.Legacy;
 using HyPlayer.Features.Playback.Services;
+using HyPlayer.Features.Playlist;
+using HyPlayer.Features.Radio;
+using SearchPage = HyPlayer.Features.Search.Search;
+using HyPlayer.Features.Settings;
+using HyPlayer.Features.User;
 using HyPlayer.PlayCore.Abstraction;
 using HyPlayer.PlayCore.Abstraction.Interfaces.PlayListContainer;
 using HyPlayer.PlayCore.Abstraction.Interfaces.ProvidableItem;
@@ -122,30 +134,26 @@ public sealed partial class AppNavigator : IAppNavigator
 
     public Task NavigateAsync(AppRoute route)
     {
-        // PORT-TODO(M3): Replace BlankPageRoutePlaceholder targets with migrated feature pages
-        // (HomePage, SongListDetail, AlbumPage, ArtistPage, Search, Settings, Me, PageFavorite,
-        // HistoryPage, LocalMusicPage, MusicCloudPage, ListenTogetherPage, RadioPage,
-        // PodcastEpisodesPage, Comments).
         return route switch
         {
-            AppRoute.Album album => NavigatePlaceholder(album, "专辑详情", $"专辑 ID：{album.Id}"),
-            AppRoute.Artist artist => NavigatePlaceholder(artist, "歌手详情", $"歌手 ID：{artist.Id}"),
-            AppRoute.Comments comments => NavigatePlaceholder(comments, "评论", $"资源 ID：{comments.Target.ResourceId}"),
-            AppRoute.DailyRecommend daily => NavigatePlaceholder(daily, "每日歌曲推荐", "根据你的口味生成，每天 6:00 更新"),
-            AppRoute.Favorite favorite => NavigatePlaceholder(favorite, "我的收藏", "收藏的专辑、歌手与歌单"),
-            AppRoute.History history => NavigatePlaceholder(history, "播放历史", "最近播放的曲目记录"),
-            AppRoute.Home home => NavigatePlaceholder(home, "主页", "HyPlayer Avalonia 应用壳已就绪（M2），业务主页将在 M3 接入。"),
-            AppRoute.LikedSongs liked => LikedSongsPage(liked),
-            AppRoute.ListenTogether lt => NavigatePlaceholder(lt, "一起听", "多人/双人一起听功能将在 M3 接入。"),
-            AppRoute.LocalMusic local => NavigatePlaceholder(local, "离线音乐", "本地音频库与扫描功能将在 M3 接入。"),
-            AppRoute.Me me => NavigatePlaceholder(me, "个人主页", string.IsNullOrEmpty(me.UserId) ? "当前账号个人主页" : $"用户 ID：{me.UserId}"),
-            AppRoute.MusicCloud cloud => NavigatePlaceholder(cloud, "我的云盘", "网易云音乐云盘曲目列表将在 M3 接入。"),
+            AppRoute.Album album => NavigatePage(typeof(AlbumPage), album.Id),
+            AppRoute.Artist artist => NavigatePage(typeof(ArtistPage), artist.Id),
+            AppRoute.Comments comments => NavigatePage(typeof(Comments), comments.Target),
+            AppRoute.DailyRecommend => NavigatePage(typeof(SongListDetail), CreateDailyRecommendPlaylist()),
+            AppRoute.Favorite => NavigatePage(typeof(PageFavorite)),
+            AppRoute.History => NavigatePage(typeof(HistoryPage)),
+            AppRoute.Home => NavigatePage(typeof(HomePage)),
+            AppRoute.LikedSongs => LikedSongsPage(),
+            AppRoute.ListenTogether => NavigatePage(typeof(ListenTogetherPage)),
+            AppRoute.LocalMusic => NavigatePage(typeof(LocalMusicPage)),
+            AppRoute.Me me => NavigatePage(typeof(Me), me.UserId),
+            AppRoute.MusicCloud => NavigatePage(typeof(MusicCloudPage)),
             AppRoute.MV => Task.CompletedTask,
-            AppRoute.Playlist playlist => NavigatePlaceholder(playlist, "歌单详情", $"歌单 ID：{playlist.Id}"),
-            AppRoute.PodcastEpisodes episodes => NavigatePlaceholder(episodes, "播客单集", $"分类：{episodes.Kind}"),
-            AppRoute.Radio radio => NavigatePlaceholder(radio, "播客频道", $"频道 ID：{radio.Id}"),
-            AppRoute.Search search => NavigatePlaceholder(search, "搜索", string.IsNullOrWhiteSpace(search.Keyword) ? "输入关键词以搜索曲目、歌单、专辑或歌手" : $"搜索关键词：{search.Keyword}"),
-            AppRoute.Settings settings => NavigatePlaceholder(settings, "设置", "应用设置页面将在 M3 接入。"),
+            AppRoute.Playlist playlist => NavigatePage(typeof(SongListDetail), playlist.Id),
+            AppRoute.PodcastEpisodes episodes => NavigatePage(typeof(PodcastEpisodesPage), episodes.Kind),
+            AppRoute.Radio radio => NavigatePage(typeof(RadioPage), radio.Id),
+            AppRoute.Search search => NavigatePage(typeof(SearchPage), search.Keyword),
+            AppRoute.Settings => NavigatePage(typeof(Settings)),
             AppRoute.Song song => PlaySongAsync(song.Id),
             _ => throw new InvalidOperationException($"Unrecognized route: {route.GetType().Name}")
         };
@@ -158,10 +166,41 @@ public sealed partial class AppNavigator : IAppNavigator
 
     public AppRoute? InferRoute(Type pageType, object? parameter)
     {
-        if (pageType == typeof(BlankPage) && parameter is BlankPageRoutePlaceholder placeholder)
-            return placeholder.Route;
+        if (pageType == typeof(HomePage)) return new AppRoute.Home();
+        if (pageType == typeof(LocalMusicPage)) return new AppRoute.LocalMusic();
+        if (pageType == typeof(HistoryPage)) return new AppRoute.History();
+        if (pageType == typeof(PageFavorite)) return new AppRoute.Favorite();
+        if (pageType == typeof(MusicCloudPage)) return new AppRoute.MusicCloud();
+        if (pageType == typeof(ListenTogetherPage)) return new AppRoute.ListenTogether();
+        if (pageType == typeof(Settings)) return new AppRoute.Settings();
+        if (pageType == typeof(Me)) return new AppRoute.Me(parameter as string);
+        if (pageType == typeof(SearchPage)) return new AppRoute.Search(parameter as string);
+        if (pageType == typeof(Comments) && parameter is CommentTarget commentTarget)
+            return new AppRoute.Comments(commentTarget);
+        if (pageType == typeof(AlbumPage)) return new AppRoute.Album(parameter?.ToString() ?? string.Empty);
+        if (pageType == typeof(ArtistPage)) return new AppRoute.Artist(parameter?.ToString() ?? string.Empty);
+        if (pageType == typeof(RadioPage)) return new AppRoute.Radio(parameter?.ToString() ?? string.Empty);
+        if (pageType == typeof(PodcastEpisodesPage))
+            return new AppRoute.PodcastEpisodes(parameter?.ToString() ?? string.Empty);
+        if (pageType == typeof(SongListDetail))
+        {
+            var playlistId = parameter switch
+            {
+                string id => id,
+                ContainerBase pl => pl.ActualId,
+                _ => null
+            };
 
-        // PORT-TODO(M3): Restore concrete page-type -> AppRoute inference as M3 feature pages land.
+            if (!string.IsNullOrEmpty(playlistId))
+            {
+                if (playlistId == DailyRecommendPlaylistId)
+                    return new AppRoute.DailyRecommend();
+                if (_userLibraryState.IsLikedSongsPlaylist(playlistId))
+                    return new AppRoute.LikedSongs();
+                return new AppRoute.Playlist(playlistId);
+            }
+        }
+
         return null;
     }
 
@@ -614,17 +653,19 @@ public sealed partial class AppNavigator : IAppNavigator
         }
     }
 
-    private Task NavigatePlaceholder(AppRoute route, string title, string description)
+    private Task NavigatePage(Type pageType, object? parameter = null)
     {
-        _navigation.Navigate(typeof(BlankPage), new BlankPageRoutePlaceholder(route, title, description));
+        _navigation.Navigate(pageType, parameter);
         return Task.CompletedTask;
     }
 
-    private Task LikedSongsPage(AppRoute.LikedSongs route)
+    private Task LikedSongsPage()
     {
         if (_userLibraryState.LikedSongsPlaylist is { ActualId: { Length: > 0 } likedSongs })
-            return NavigatePlaceholder(route, "我喜欢的音乐", $"歌单 ID：{likedSongs}");
-        return NavigatePlaceholder(route, "我喜欢的音乐", "登录后可浏览我喜欢的音乐歌单");
+            _navigation.Navigate(typeof(SongListDetail), likedSongs);
+        else
+            _navigation.Navigate(typeof(Features.Welcome.Welcome));
+        return Task.CompletedTask;
     }
 
     private async Task AppendAndMoveToAsync(MusicResource resource)

@@ -1,0 +1,43 @@
+﻿<UserControl
+    x:Class="HyPlayer.Features.Library.MusicCloudPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:lists="using:HyPlayer.UI.Lists"
+    xmlns:local="using:HyPlayer.Features.Library"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:DataType="local:MusicCloudPage"
+    mc:Ignorable="d">
+    <Grid RowDefinitions="Auto,*">
+        <DockPanel Grid.Row="0" Margin="24,24,24,12" LastChildFill="True">
+            <StackPanel
+                DockPanel.Dock="Right"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="10">
+                <Button
+                    x:Name="BtnRefresh"
+                    Click="BtnRefresh_OnClick"
+                    Content="刷新列表" />
+                <Button
+                    Click="ButtonDownloadAll_OnClick"
+                    Content="下载已加载" />
+            </StackPanel>
+            <TextBlock
+                DockPanel.Dock="Left"
+                FontSize="36"
+                FontWeight="Bold"
+                Text="我的云盘" />
+        </DockPanel>
+
+        <lists:ContainerItemsView
+            x:Name="SongContainer"
+            Grid.Row="1"
+            Container="{Binding CloudContainer}"
+            EmptyText="云盘里还没有歌曲"
+            ExtraItemActions="{Binding ItemActions}"
+            GreedyLoad="{Binding GreedyLoad}"
+            IsSearchEnabled="True"
+            LoadingText="正在加载歌曲…" />
+    </Grid>
+</UserControl>

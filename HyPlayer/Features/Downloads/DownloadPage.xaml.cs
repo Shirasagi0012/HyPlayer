@@ -1,27 +1,19 @@
-#region
-
-using System;
 using System.Collections.Specialized;
-using Windows.System;
-using Windows.UI.Core;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using HyPlayer.Application.Loading;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Downloads.Services;
-using WinRT;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
+using HyPlayer.Platform.SystemServices;
+using HyPlayer.UI.Lists;
+using ObservableCollections;
 
 namespace HyPlayer.Features.Downloads;
 
-/// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
-/// </summary>
-public sealed partial class DownloadPage : Page
+public sealed partial class DownloadPage : UserControl
 {
     private readonly IDownloadService _downloadService = Ioc.Default.GetRequiredService<IDownloadService>();
     private readonly DownloadSettings _setting = Ioc.Default.GetRequiredService<DownloadSettings>();
@@ -30,28 +22,31 @@ public sealed partial class DownloadPage : Page
     public DownloadPage()
     {
         InitializeComponent();
+        DataContext = this;
         EmptyState.State = _load;
         Loaded += DownloadPage_Loaded;
         Unloaded += DownloadPage_Unloaded;
     }
 
-    private void DownloadPage_Loaded(object sender, RoutedEventArgs e)
+    public NotifyCollectionChangedSynchronizedViewList<DownloadObject> Downloads => DownloadManager.DownloadListsView;
+
+    private void DownloadPage_Loaded(object? sender, RoutedEventArgs e)
     {
         ((INotifyCollectionChanged)DownloadManager.DownloadListsView).CollectionChanged += Downloads_CollectionChanged;
         RefreshEmptyState();
     }
 
-    private void DownloadPage_Unloaded(object sender, RoutedEventArgs e)
+    private void DownloadPage_Unloaded(object? sender, RoutedEventArgs e)
     {
         ((INotifyCollectionChanged)DownloadManager.DownloadListsView).CollectionChanged -= Downloads_CollectionChanged;
     }
 
     private void Downloads_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (Dispatcher.HasThreadAccess)
+        if (Dispatcher.UIThread.CheckAccess())
             RefreshEmptyState();
         else
-            _ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, RefreshEmptyState);
+            Dispatcher.UIThread.Post(RefreshEmptyState);
     }
 
     private void RefreshEmptyState()
@@ -66,19 +61,29 @@ public sealed partial class DownloadPage : Page
             _load.ShowLoaded();
     }
 
-    private async void OpenDownloadFolder_Click(object sender, RoutedEventArgs e)
+    private void DownloadItem_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        await Launcher.LaunchFolderPathAsync(_setting.DownloadDirectory);
+        if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed) return;
+        if (sender is Control control && control.DataContext is DownloadObject downloadObject)
+        {
+            SongPlaylistMenu.ForSong(downloadObject.ProviderSong)?.ShowAt(control);
+            e.Handled = true;
+        }
     }
 
-    private void Button_CleanAll_Click(object sender, RoutedEventArgs e)
+    private async void OpenDownloadFolder_Click(object? sender, RoutedEventArgs e)
+    {
+        await AvaloniaPlatformBridge.TryLaunchFolderPathAsync(_setting.DownloadDirectory);
+    }
+
+    private void Button_CleanAll_Click(object? sender, RoutedEventArgs e)
     {
         _downloadService.ClearCompleted();
     }
 
-    private void PauseBtn_Click(object sender, RoutedEventArgs e)
+    private void PauseBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender?.As<Button>()?.DataContext is not DownloadObject downloadObject) return;
+        if ((sender as Button)?.DataContext is not DownloadObject downloadObject) return;
         switch (downloadObject.Status)
         {
             case DownloadObject.DownloadStatus.Downloading or DownloadObject.DownloadStatus.Queueing:
@@ -93,18 +98,18 @@ public sealed partial class DownloadPage : Page
         }
     }
 
-    private void RemoveBtn_Click(object sender, RoutedEventArgs e)
+    private void RemoveBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (sender?.As<Button>()?.DataContext is not DownloadObject downloadObject) return;
+        if ((sender as Button)?.DataContext is not DownloadObject downloadObject) return;
         _downloadService.Remove(downloadObject);
     }
 
-    private void PauseAllBtn_Click(object sender, RoutedEventArgs e)
+    private void PauseAllBtn_Click(object? sender, RoutedEventArgs e)
     {
         _downloadService.PauseAll();
     }
 
-    private void Resume_All(object sender, RoutedEventArgs e)
+    private void Resume_All(object? sender, RoutedEventArgs e)
     {
         _downloadService.ResumeAll();
     }

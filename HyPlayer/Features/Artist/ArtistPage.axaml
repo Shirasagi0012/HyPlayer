@@ -1,0 +1,105 @@
+<UserControl
+    x:Class="HyPlayer.Features.Artist.ArtistPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:lists="using:HyPlayer.UI.Lists"
+    xmlns:local="using:HyPlayer.Features.Artist"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:uiControls="using:HyPlayer.UI.Controls"
+    x:DataType="local:ArtistPage"
+    mc:Ignorable="d">
+    <Grid RowDefinitions="Auto,*">
+        <Border
+            Grid.Row="0"
+            Padding="32,24"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="0,0,0,1">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+                <DockPanel x:Name="GridPersonalInformation" Grid.Row="0" LastChildFill="True">
+                    <Border
+                        x:Name="RectangleImage"
+                        Width="120"
+                        Height="120"
+                        ClipToBounds="True"
+                        CornerRadius="10"
+                        DockPanel.Dock="Left">
+                        <frieren:ImageEx
+                            IsCacheEnabled="True"
+                            Source="{Binding ViewModel.CoverUri}"
+                            Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel
+                        x:Name="StackPanelUserInfo"
+                        Margin="16,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Spacing="10">
+                        <TextBlock
+                            x:Name="TextBoxArtistName"
+                            FontSize="28"
+                            FontWeight="Bold"
+                            Text="{Binding ViewModel.Artist.Name}"
+                            TextWrapping="Wrap" />
+                        <Button
+                            Classes="accent"
+                            Command="{Binding ViewModel.PlayAllSongsCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <fa:FAFontIcon FontSize="14" Glyph="&#xE768;" />
+                                <TextBlock Text="播放全部" />
+                                <fa:FAProgressRing
+                                    Width="14"
+                                    Height="14"
+                                    IsActive="{Binding ViewModel.IsPlayingAll}"
+                                    IsVisible="{Binding ViewModel.IsPlayingAll}" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
+                <uiControls:ExpandableTextBox
+                    x:Name="TextBlockDesc"
+                    Grid.Row="1"
+                    FontSize="14"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    MaxLines="2"
+                    Selectable="True"
+                    Text="{Binding ViewModel.Artist.Description}"
+                    TextWrapping="Wrap" />
+            </Grid>
+        </Border>
+
+        <TabControl
+            x:Name="MainPivot"
+            Grid.Row="1"
+            Margin="12,8,12,0"
+            SelectedIndex="{Binding ViewModel.CurrentPivotIndex, Mode=TwoWay}">
+            <TabItem Header="热门50首">
+                <lists:ContainerItemsView
+                    x:Name="HotSongContainer"
+                    Container="{Binding ViewModel.HotSongsContainer}"
+                    ContainerLoad="{Binding ViewModel.HotSongsLoad}"
+                    EmptyText="还没有热门歌曲"
+                    LoadingText="正在加载歌曲…" />
+            </TabItem>
+            <TabItem Header="全部歌曲">
+                <lists:ContainerItemsView
+                    x:Name="AllSongContainer"
+                    Container="{Binding ViewModel.AllSongsContainer}"
+                    ContainerLoad="{Binding ViewModel.ArtistLoad}"
+                    EmptyText="还没有歌曲"
+                    LoadingText="正在加载歌曲…" />
+            </TabItem>
+            <TabItem Header="专辑">
+                <lists:ContainerItemsView
+                    x:Name="AlbumContainer"
+                    Container="{Binding ViewModel.AlbumsContainer}"
+                    ContainerLoad="{Binding ViewModel.ArtistLoad}"
+                    EmptyText="还没有专辑"
+                    LoadingText="正在加载专辑…" />
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

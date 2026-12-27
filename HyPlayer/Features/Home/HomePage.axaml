@@ -1,0 +1,357 @@
+<UserControl
+    x:Class="HyPlayer.Features.Home.HomePage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:behaviors="using:HyPlayer.UI.Behaviors"
+    xmlns:controls="using:HyPlayer.UI.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:home="using:HyPlayer.Features.Home"
+    xmlns:lists="using:HyPlayer.UI.Lists"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:Name="PageRoot"
+    x:DataType="home:HomePage"
+    mc:Ignorable="d">
+    <UserControl.Resources>
+        <DataTemplate x:Key="ToplistCardTemplate" x:DataType="home:HomeContainerCardViewModel">
+            <Border
+                Width="256"
+                Height="128"
+                Margin="2,10"
+                Padding="12,0"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Tapped="ToplistCard_Tapped">
+                <Border.ContextFlyout>
+                    <MenuFlyout>
+                        <MenuItem
+                            Click="MenuFlyoutItem_Click"
+                            CommandParameter="{Binding}"
+                            Header="播放全部">
+                            <MenuItem.Icon><fa:FASymbolIcon Symbol="Play" /></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem
+                            Click="ItemPublicPlayList_Click"
+                            CommandParameter="{Binding}"
+                            Header="公开此歌单">
+                            <MenuItem.Icon><fa:FASymbolIcon Symbol="People" /></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem
+                            Click="ItemDelPlayList_Click"
+                            CommandParameter="{Binding}"
+                            Foreground="Red"
+                            Header="删除此歌单">
+                            <MenuItem.Icon><fa:FASymbolIcon Symbol="Delete" /></MenuItem.Icon>
+                        </MenuItem>
+                    </MenuFlyout>
+                </Border.ContextFlyout>
+                <Grid
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Center"
+                    ColumnDefinitions="100,*">
+                    <Border
+                        Grid.Column="0"
+                        Width="100"
+                        Height="100"
+                        HorizontalAlignment="Left"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True"
+                        CornerRadius="6">
+                        <frieren:ImageEx
+                            IsCacheEnabled="True"
+                            Source="{Binding CoverUrl}"
+                            Stretch="UniformToFill" />
+                    </Border>
+                    <Grid
+                        Grid.Column="1"
+                        Margin="16,4,0,4"
+                        RowDefinitions="Auto,Auto"
+                        RowSpacing="4">
+                        <TextBlock
+                            Grid.Row="0"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            MaxLines="1"
+                            Text="{Binding Name}"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTip.Tip="{Binding Name}" />
+                        <TextBlock
+                            Grid.Row="1"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            MaxLines="2"
+                            Text="{Binding Description}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="Wrap"
+                            ToolTip.Tip="{Binding Description}" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="RecommendedSongCardTemplate" x:DataType="lists:ProvidableItemRowViewModel">
+            <Border
+                Width="256"
+                Height="340"
+                Margin="2,10"
+                Padding="16"
+                HorizontalAlignment="Center"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Tapped="RecommendedSongCard_Tapped"
+                PointerPressed="RecommendedSongCard_PointerPressed">
+                <Grid VerticalAlignment="Top" RowDefinitions="200,*" RowSpacing="10">
+                    <Border
+                        Grid.Row="0"
+                        Width="200"
+                        Height="200"
+                        HorizontalAlignment="Center"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True"
+                        CornerRadius="6">
+                        <frieren:ImageEx
+                            IsCacheEnabled="True"
+                            Source="{Binding HomeCover}"
+                            Stretch="UniformToFill" />
+                    </Border>
+                    <Grid Grid.Row="1" RowDefinitions="Auto,Auto" RowSpacing="4">
+                        <TextBlock
+                            Grid.Row="0"
+                            FontSize="15"
+                            FontWeight="SemiBold"
+                            MaxLines="1"
+                            Text="{Binding Title}"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTip.Tip="{Binding Title}" />
+                        <TextBlock
+                            Grid.Row="1"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            MaxLines="1"
+                            Text="{Binding LineOne}"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTip.Tip="{Binding LineOne}" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer>
+        <Grid x:Name="ContentArea" Margin="0,0,0,128">
+            <Grid x:Name="BackgroundLayer" RowDefinitions="400,100">
+                <controls:HomePageHeaderImage Grid.Row="0" />
+            </Grid>
+
+            <Grid
+                x:Name="ContentLayer"
+                Margin="36,12"
+                RowDefinitions="300,100,*">
+                <Grid x:Name="Header" Grid.Row="0">
+                    <TextBlock
+                        x:Name="HeaderText"
+                        Margin="0,36,0,40"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        FontSize="28"
+                        FontWeight="Bold"
+                        Foreground="White"
+                        Text="主页" />
+                    <Button
+                        Margin="0,36,20,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Click="RefreshButton_Click"
+                        ToolTip.Tip="刷新主页">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fa:FASymbolIcon Symbol="Refresh" />
+                            <TextBlock Text="刷新" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <Grid
+                    x:Name="Toolbar"
+                    Grid.Row="1"
+                    HorizontalAlignment="Right">
+                    <StackPanel
+                        x:Name="ActionPanel"
+                        Margin="0,32,20,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Orientation="Horizontal"
+                        Spacing="12">
+                        <Button
+                            Width="130"
+                            Height="56"
+                            Padding="14"
+                            Command="{Binding ViewModel.HeartBeatModeClickedCommand}"
+                            CornerRadius="6">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <fa:FAFontIcon FontSize="20" Glyph="&#xE006;" />
+                                <TextBlock VerticalAlignment="Center" FontSize="14" Text="心动模式" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Width="130"
+                            Height="56"
+                            Padding="14"
+                            Command="{Binding ViewModel.DailyRecommendClickedCommand}"
+                            CornerRadius="6">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <fa:FAFontIcon FontSize="20" Glyph="&#xE163;" />
+                                <TextBlock VerticalAlignment="Center" FontSize="14" Text="每日推荐" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Width="130"
+                            Height="56"
+                            Padding="14"
+                            Command="{Binding ViewModel.PersonalFmClickedCommand}"
+                            CornerRadius="6">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <fa:FAFontIcon FontSize="20" Glyph="&#xEFA9;" />
+                                <TextBlock VerticalAlignment="Center" FontSize="14" Text="私人电台" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="2" Margin="12,12" RowDefinitions="Auto,Auto">
+                    <Grid x:Name="SignInedDataArea" Grid.Row="0" ColumnDefinitions="*,305">
+                        <Grid Grid.Column="0" RowDefinitions="Auto,Auto">
+                            <Grid Grid.Row="0" Margin="8,16" RowDefinitions="Auto,Auto">
+                                <StackPanel Margin="0,4" Orientation="Horizontal" Spacing="12">
+                                    <fa:FAFontIcon Glyph="&#xEB50;" />
+                                    <TextBlock FontSize="20" FontWeight="SemiBold" Text="官方歌单" />
+                                </StackPanel>
+                                <ScrollViewer
+                                    Grid.Row="1"
+                                    behaviors:HorizontalWheelScroll.IsAnimated="True"
+                                    HorizontalScrollBarVisibility="Auto"
+                                    VerticalScrollBarVisibility="Disabled">
+                                    <ItemsControl
+                                        x:Name="OfficialCards"
+                                        ItemTemplate="{StaticResource ToplistCardTemplate}"
+                                        ItemsSource="{Binding ViewModel.OfficialPlaylists}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <controls:LoadStateView
+                                    Grid.Row="1"
+                                    MinHeight="148"
+                                    State="{Binding ViewModel.OfficialLoad}" />
+                            </Grid>
+
+                            <Grid Grid.Row="1" Margin="8,16" RowDefinitions="Auto,Auto">
+                                <StackPanel Margin="0,4" Orientation="Horizontal" Spacing="12">
+                                    <fa:FAFontIcon Glyph="&#xE71D;" />
+                                    <TextBlock FontSize="20" FontWeight="SemiBold" Text="推荐歌单" />
+                                </StackPanel>
+                                <ScrollViewer
+                                    Grid.Row="1"
+                                    behaviors:HorizontalWheelScroll.IsAnimated="True"
+                                    HorizontalScrollBarVisibility="Auto"
+                                    VerticalScrollBarVisibility="Disabled">
+                                    <ItemsControl
+                                        x:Name="RecommendedCards"
+                                        ItemTemplate="{StaticResource ToplistCardTemplate}"
+                                        ItemsSource="{Binding ViewModel.RecommendedPlaylist}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="8" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <controls:LoadStateView
+                                    Grid.Row="1"
+                                    MinHeight="148"
+                                    State="{Binding ViewModel.RecommendedPlaylistLoad}" />
+                            </Grid>
+                        </Grid>
+
+                        <Grid Grid.Column="1" Margin="8,16" RowDefinitions="Auto,Auto">
+                            <Grid Grid.Row="0" Margin="12,0">
+                                <StackPanel HorizontalAlignment="Left" Orientation="Horizontal" Spacing="12">
+                                    <fa:FAFontIcon Glyph="&#xEC4F;" />
+                                    <TextBlock FontSize="20" FontWeight="SemiBold" Text="推荐单曲" />
+                                </StackPanel>
+                                <Button
+                                    x:Name="PlayAllButton"
+                                    Margin="4"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Classes="accent"
+                                    Command="{Binding ViewModel.PlayAllRecommendedSongsClickedCommand}"
+                                    CornerRadius="14"
+                                    ToolTip.Tip="播放全部推荐单曲">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <fa:FAFontIcon FontSize="10" Glyph="&#xF5B0;" />
+                                        <TextBlock VerticalAlignment="Center" FontSize="12" Text="全部播放" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+
+                            <StackPanel Grid.Row="1">
+                                <Carousel
+                                    x:Name="RecommendedSongsFlipView"
+                                    Height="370"
+                                    Background="Transparent"
+                                    ItemTemplate="{StaticResource RecommendedSongCardTemplate}"
+                                    ItemsSource="{Binding ViewModel.RecommendedSongItems}" />
+                                <PipsPager
+                                    HorizontalAlignment="Center"
+                                    NumberOfPages="{Binding ViewModel.RecommendedSongItems.Count, FallbackValue=0}"
+                                    SelectedPageIndex="{Binding #RecommendedSongsFlipView.SelectedIndex, Mode=TwoWay}" />
+                            </StackPanel>
+                            <controls:LoadStateView
+                                Grid.Row="1"
+                                Height="370"
+                                VerticalAlignment="Top"
+                                State="{Binding ViewModel.RecommendedSongsLoad}" />
+                        </Grid>
+                    </Grid>
+
+                    <Grid Grid.Row="1" Margin="8,16" RowDefinitions="Auto,Auto">
+                        <StackPanel Margin="0,4" Orientation="Horizontal" Spacing="12">
+                            <fa:FAFontIcon Glyph="&#xE734;" />
+                            <TextBlock FontSize="20" FontWeight="SemiBold" Text="排行榜" />
+                        </StackPanel>
+                        <ScrollViewer
+                            Grid.Row="1"
+                            behaviors:HorizontalWheelScroll.IsAnimated="True"
+                            HorizontalScrollBarVisibility="Auto"
+                            VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl
+                                x:Name="ToplistCards"
+                                ItemTemplate="{StaticResource ToplistCardTemplate}"
+                                ItemsSource="{Binding ViewModel.ToplistPlaylist}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <controls:LoadStateView
+                            Grid.Row="1"
+                            MinHeight="148"
+                            State="{Binding ViewModel.ToplistLoad}" />
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

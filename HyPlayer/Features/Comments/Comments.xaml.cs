@@ -1,75 +1,54 @@
-#region
-
 using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Windows.System.Threading;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Media.Animation;
-using Windows.UI.Xaml.Navigation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Domain.Comments;
-using HyPlayer.Platform.Xaml;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 using ObservableCollections;
-using WinRT;
-using Point = Windows.Foundation.Point;
-
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了“空白页”项模板
 
 namespace HyPlayer.Features.Comments;
 
-/// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
-/// </summary>
-public sealed partial class Comments : Page
+public sealed partial class Comments : UserControl
 {
     private readonly IProvidableItemCommentProvidable _commentProvider =
         Ioc.Default.GetRequiredService<IProvidableItemCommentProvidable>();
-
     private readonly IProviderKnownTypeIds _knownTypeIds = Ioc.Default.GetRequiredService<IProviderKnownTypeIds>();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
 
-#nullable enable
-    private ScrollViewer? _mainScroll, _hotCommentsScroll;
-#nullable restore
-    private readonly CancellationToken _cancellationToken;
     private readonly CancellationTokenSource _cancellationTokenSource = new();
+    private readonly CancellationToken _cancellationToken;
     private readonly Dictionary<string, Task> _commentLoadTasks = [];
     private readonly ObservableList<CommentBase> _hotComments = [];
+    private readonly ObservableList<CommentBase> _normalComments = [];
     private readonly LoadState _hotLoad;
     private readonly LoadState _normalLoad;
-    private readonly NotifyCollectionChangedSynchronizedViewList<CommentBase> _hotCommentsView;
-    private readonly ObservableList<CommentBase> _normalComments = [];
-    private readonly NotifyCollectionChangedSynchronizedViewList<CommentBase> _normalCommentsView;
-    private Task _commentLoaderTask;
-    private int _delayedUiVersion;
-    private DateTime _suppressHotSwitchUntil;
-    private Task _hotCommentLoaderTask;
+    private Task? _commentLoaderTask;
+    private Task? _hotCommentLoaderTask;
     private int _hotCommentsLoadVersion;
-    private bool _isUnloaded;
     private int _normalCommentsLoadVersion;
     private CommentCursorTrail _pageTrail = new();
-    private bool _isShiftingPage;
     private int _page = 1;
-    private string _resourceId;
-    private string _resourceType;
-    private int _sortType = 1;
+    private string _resourceId = string.Empty;
+    private string _resourceType = string.Empty;
+    private int _sortType = 3;
     private int? _totalCount;
 
     public Comments()
     {
-        _hotCommentsView = _hotComments.ToNotifyCollectionChanged();
-        _normalCommentsView = _normalComments.ToNotifyCollectionChanged();
+        HotCommentsView = _hotComments.ToNotifyCollectionChanged();
+        NormalCommentsView = _normalComments.ToNotifyCollectionChanged();
         InitializeComponent();
+        DataContext = this;
         _cancellationToken = _cancellationTokenSource.Token;
         var loadEnvironment = Ioc.Default.GetRequiredService<ILoadEnvironment>();
         _hotLoad = new LoadState("热评", loadEnvironment) { EmptyText = "还没有热评" };
@@ -77,7 +56,13 @@ public sealed partial class Comments : Page
         _normalLoad.PropertyChanged += (_, _) => ShowNormalLoad();
         HotLoadView.State = _hotLoad;
         ShowNormalLoad();
+
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
+
+    public NotifyCollectionChangedSynchronizedViewList<CommentBase> HotCommentsView { get; }
+    public NotifyCollectionChangedSynchronizedViewList<CommentBase> NormalCommentsView { get; }
 
     private void ShowNormalLoad()
     {
@@ -92,11 +77,8 @@ public sealed partial class Comments : Page
                     : _normalLoad.Title;
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
-        _isUnloaded = false;
-        _delayedUiVersion++;
         if (e.Parameter is CommentTarget target)
         {
             _resourceId = target.ResourceId;
@@ -109,51 +91,57 @@ public sealed partial class Comments : Page
         }
 
         LoadHotComments();
-        _commentLoaderTask = StartLoadComments(_sortType);
+        _commentLoaderTask = StartLoadComments(_sortType, targetHotComments: false);
     }
 
-    protected override async void OnNavigatedFrom(NavigationEventArgs e)
+    private async void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedFrom(e);
-        Bindings.StopTracking();
         _hotLoad.Cancel();
         _normalLoad.Cancel();
-        if (_commentLoaderTask != null && !_commentLoaderTask.IsCompleted)
-            try
-            {
-                _cancellationTokenSource.Cancel();
-                await _commentLoaderTask;
-            }
-            catch
-            {
-            }
+        _cancellationTokenSource.Cancel();
+        if (_commentLoaderTask is { IsCompleted: false })
+        {
+            try { await _commentLoaderTask; } catch { }
+        }
 
-        if (_hotCommentLoaderTask != null && !_hotCommentLoaderTask.IsCompleted)
-            try
-            {
-                _cancellationTokenSource.Cancel();
-                await _hotCommentLoaderTask;
-            }
-            catch
-            {
-            }
+        if (_hotCommentLoaderTask is { IsCompleted: false })
+        {
+            try { await _hotCommentLoaderTask; } catch { }
+        }
 
-        _cancellationTokenSource?.Dispose();
+        _cancellationTokenSource.Dispose();
     }
-
 
     private void LoadHotComments()
     {
-        _hotCommentLoaderTask = StartLoadComments(2);
+        _hotCommentLoaderTask = StartLoadComments(2, targetHotComments: true);
     }
 
-    private async Task LoadComments(int type)
+    private void HotTab_Click(object? sender, RoutedEventArgs e)
+    {
+        HotTabButton.IsChecked = true;
+        AllTabButton.IsChecked = false;
+        HotCommentsContainer.IsVisible = true;
+        AllCommentsContainer.IsVisible = false;
+        ComboBoxSortType.IsVisible = false;
+    }
+
+    private void AllTab_Click(object? sender, RoutedEventArgs e)
+    {
+        HotTabButton.IsChecked = false;
+        AllTabButton.IsChecked = true;
+        HotCommentsContainer.IsVisible = false;
+        AllCommentsContainer.IsVisible = true;
+        ComboBoxSortType.IsVisible = true;
+        if (_normalComments.Count == 0 && !_normalLoad.IsLoading)
+            _commentLoaderTask = StartLoadComments(_sortType, targetHotComments: false);
+    }
+
+    private async Task LoadComments(int type, bool targetHotComments)
     {
         if (string.IsNullOrEmpty(_resourceId)) return;
-        if (_isShiftingPage) return;
         _cancellationToken.ThrowIfCancellationRequested();
-        var isHotCommentsPage = HotCommentsContainer.Visibility == Visibility.Visible;
-        var targetHotComments = type == 2 && isHotCommentsPage;
+
         var requestVersion = targetHotComments
             ? ++_hotCommentsLoadVersion
             : ++_normalCommentsLoadVersion;
@@ -163,16 +151,17 @@ public sealed partial class Comments : Page
             ? load.Begin(() =>
             {
                 LoadHotComments();
-                return _hotCommentLoaderTask;
+                return _hotCommentLoaderTask!;
             }, out _)
-            : load.Begin(() => _commentLoaderTask = StartLoadComments(_sortType), out _);
-        var page = _page;
+            : load.Begin(() => _commentLoaderTask = StartLoadComments(_sortType, targetHotComments: false), out _);
+
+        var page = targetHotComments ? 1 : _page;
         var openedPage = page;
         ProviderPageResult<CommentBase> result;
         try
         {
             if (targetHotComments)
-                result = await LoadProviderCommentsAsync(page, null, type);
+                result = await LoadProviderCommentsAsync(1, null, 2);
             else
                 (result, openedPage) = await _pageTrail.OpenAsync(page,
                     (number, token) => LoadProviderCommentsAsync(number, token, type));
@@ -202,7 +191,7 @@ public sealed partial class Comments : Page
                 : requestVersion != _normalCommentsLoadVersion)
             return;
 
-        if (openedPage != page)
+        if (!targetHotComments && openedPage != page)
         {
             _page = openedPage;
             PageSelect.Text = openedPage.ToString();
@@ -211,7 +200,8 @@ public sealed partial class Comments : Page
 
         if (targetHotComments)
             _hotComments.Clear();
-        else _normalComments.Clear();
+        else
+            _normalComments.Clear();
 
         foreach (var comment in result.Items)
         {
@@ -227,25 +217,25 @@ public sealed partial class Comments : Page
         {
             _normalComments.AddRange(result.Items);
             _totalCount = result.TotalCount;
+            NextPage.IsEnabled = result.HasMore;
+            PrevPage.IsEnabled = _page > 1;
         }
 
-        NextPage.IsEnabled = result.HasMore;
-        PrevPage.IsEnabled = _page > 1;
         load.Complete(attempt, result.Items.Count > 0);
         if (!targetHotComments)
             ShowNormalLoad();
     }
 
-    private Task StartLoadComments(int type)
+    private Task StartLoadComments(int type, bool targetHotComments)
     {
         if (string.IsNullOrEmpty(_resourceId))
             return Task.CompletedTask;
 
-        var key = $"{_resourceId}:{_resourceType}:{_page}:{type}";
+        var key = $"{_resourceId}:{_resourceType}:{(targetHotComments ? 1 : _page)}:{type}:{targetHotComments}";
         if (_commentLoadTasks.TryGetValue(key, out var runningTask) && !runningTask.IsCompleted)
             return runningTask;
 
-        var task = LoadComments(type);
+        var task = LoadComments(type, targetHotComments);
         _commentLoadTasks[key] = task;
         _ = RemoveCommentLoadTaskWhenCompletedAsync(key, task);
         return task;
@@ -253,20 +243,12 @@ public sealed partial class Comments : Page
 
     private async Task RemoveCommentLoadTaskWhenCompletedAsync(string key, Task task)
     {
-        try
-        {
-            await task;
-        }
-        catch
-        {
-            // The caller observes cancellation/failure; this cache only owns task lifetime.
-        }
-
+        try { await task; } catch { }
         if (_commentLoadTasks.TryGetValue(key, out var cachedTask) && ReferenceEquals(cachedTask, task))
             _commentLoadTasks.Remove(key);
     }
 
-    private Task<ProviderPageResult<CommentBase>> LoadProviderCommentsAsync(int page, string pageToken, int type)
+    private Task<ProviderPageResult<CommentBase>> LoadProviderCommentsAsync(int page, string? pageToken, int type)
     {
         return LoadRequestProbe.GuardAsync(
             () => pageToken is not null && _commentProvider is IProvidableItemCommentPageTokenProvidable tokenProvider
@@ -287,48 +269,44 @@ public sealed partial class Comments : Page
             static result => result?.Items is not { Count: > 0 });
     }
 
-    private string CreateProvidableItemId(string typeId, string actualId)
-    {
-        return _knownTypeIds.Id + typeId + actualId;
-    }
+    private string CreateProvidableItemId(string typeId, string actualId) =>
+        _knownTypeIds.Id + typeId + actualId;
 
-
-    private void NextPage_Click(object sender, RoutedEventArgs e)
+    private void NextPage_Click(object? sender, RoutedEventArgs e)
     {
         _page++;
         PageSelect.Text = string.Empty;
-        _commentLoaderTask = StartLoadComments(_sortType);
-        Ioc.Default.GetRequiredService<HyPlayer.Platform.Runtime.Background.IBackgroundTaskRunner>()
-            .Forget(ScrollTopAsync(), "scroll comments to top");
+        _commentLoaderTask = StartLoadComments(_sortType, targetHotComments: false);
     }
 
-    private void PrevPage_Click(object sender, RoutedEventArgs e)
+    private void PrevPage_Click(object? sender, RoutedEventArgs e)
     {
+        if (_page <= 1) return;
         _page--;
         PageSelect.Text = string.Empty;
-        _commentLoaderTask = StartLoadComments(_sortType);
-        Ioc.Default.GetRequiredService<HyPlayer.Platform.Runtime.Background.IBackgroundTaskRunner>()
-            .Forget(ScrollTopAsync(), "scroll comments to top");
+        _commentLoaderTask = StartLoadComments(_sortType, targetHotComments: false);
     }
 
-    private void SendComment_Click(object sender, RoutedEventArgs e)
+    private void SendComment_Click(object? sender, RoutedEventArgs e)
     {
-        // NOTE: Comment risk control not yet implemented
         _notification.ShowMessage("评论功能暂时关闭", "由于网易云音乐风控策略，评论功能暂时关闭");
     }
 
-    private void ComboBoxSortType_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ComboBoxSortType_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (ComboBoxSortType is null) return;
         _sortType = ComboBoxSortType.SelectedIndex + 1;
         _page = 1;
         _pageTrail = new CommentCursorTrail();
-        PageSelect?.Text = string.Empty;
-        _commentLoaderTask = StartLoadComments(_sortType);
+        if (PageSelect is not null) PageSelect.Text = string.Empty;
+        _commentLoaderTask = StartLoadComments(_sortType, targetHotComments: false);
     }
 
-    private void SkipPage_Click(object sender, RoutedEventArgs e)
+    private void SkipPage_Click(object? sender, RoutedEventArgs e) => JumpToSelectedPage();
+
+    private void PageSelect_KeyDown(object? sender, KeyEventArgs e)
     {
-        JumpToSelectedPage();
+        if (e.Key == Key.Enter) JumpToSelectedPage();
     }
 
     private void JumpToSelectedPage()
@@ -337,169 +315,6 @@ public sealed partial class Comments : Page
             return;
 
         _page = page;
-        _commentLoaderTask = StartLoadComments(_sortType);
-        Ioc.Default.GetRequiredService<HyPlayer.Platform.Runtime.Background.IBackgroundTaskRunner>()
-            .Forget(ScrollTopAsync(), "scroll comments to top");
-    }
-
-    private async Task ScrollTopAsync()
-    {
-        var delayedUiVersion = _delayedUiVersion;
-        _suppressHotSwitchUntil = DateTime.UtcNow.AddSeconds(1.5);
-        _mainScroll?.ChangeView(null, 0, null, true);
-        if (_commentLoaderTask is { } loader)
-            try
-            {
-                await loader;
-            }
-            catch
-            {
-            }
-
-        if (!IsCurrentDelayedUi(delayedUiVersion)) return;
-        _suppressHotSwitchUntil = DateTime.UtcNow.AddSeconds(1.5);
-        _mainScroll?.ChangeView(null, 0, null, true);
-    }
-
-    private void BackToTop_Click(object sender, RoutedEventArgs e)
-    {
-        Ioc.Default.GetRequiredService<HyPlayer.Platform.Runtime.Background.IBackgroundTaskRunner>()
-            .Forget(ScrollTopAsync(), "scroll comments to top");
-    }
-
-    private void MainScroll_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
-    {
-        var transform = AllCmtsTB.TransformToVisual(_mainScroll);
-        var point = transform.TransformPoint(new Point(0, 0));
-        var y = point.Y + _mainScroll.VerticalOffset;
-        if ((sender?.As<ScrollViewer>()).VerticalOffset > y + 25)
-            BackToTop.Visibility = Visibility.Visible;
-        else BackToTop.Visibility = Visibility.Collapsed;
-        if (DateTime.UtcNow < _suppressHotSwitchUntil) return;
-        if ((sender?.As<ScrollViewer>()).VerticalOffset < 15 &&
-            AllCommentsContainer.Visibility == Visibility.Visible)
-        {
-            var delayedUiVersion = _delayedUiVersion;
-            var delay = TimeSpan.FromMilliseconds(90); //先别急，如果是回到顶部触发的会滚回去一点
-            var delayTimer = ThreadPoolTimer.CreateTimer(
-                source =>
-                {
-                    _ = this.RunOnUIThreadAsync(() =>
-                    {
-                        if (!IsCurrentDelayedUi(delayedUiVersion)) return;
-                        if (DateTime.UtcNow >= _suppressHotSwitchUntil &&
-                            (sender?.As<ScrollViewer>()).VerticalOffset < 15)
-                            ShiftCommentList(false); //回到热评
-                    });
-                }, delay);
-        }
-    }
-
-    private void PageSelect_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
-    {
-        JumpToSelectedPage();
-    }
-
-    private void HotComments_Loaded(object sender, RoutedEventArgs e)
-    {
-        var delayedUiVersion = _delayedUiVersion;
-        var delay = TimeSpan.FromMilliseconds(500);
-        var delayTimer = ThreadPoolTimer.CreateTimer(
-            source =>
-            {
-                _ = this.RunOnUIThreadAsync(() =>
-                {
-                    if (!IsCurrentDelayedUi(delayedUiVersion)) return;
-                    AttachHotCommentsScroll(HotComments.CommentPresentScrollViewer);
-                });
-            }, delay); //缓一会再加载，要不然获取不到
-    }
-
-    private void HotCommentsScroll_ViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
-    {
-        if (_hotCommentsScroll.ScrollableHeight - _hotCommentsScroll.VerticalOffset <= 14)
-            ShiftCommentList(true);
-    }
-
-    private void Page_Unloaded(object sender, RoutedEventArgs e)
-    {
-        _isUnloaded = true;
-        _delayedUiVersion++;
-        AttachHotCommentsScroll(null);
-        AttachMainScroll(null);
-    }
-
-    private void AttachHotCommentsScroll(ScrollViewer? scrollViewer)
-    {
-        if (ReferenceEquals(_hotCommentsScroll, scrollViewer))
-            return;
-
-        if (_hotCommentsScroll is not null)
-            _hotCommentsScroll.ViewChanged -= HotCommentsScroll_ViewChanged;
-
-        _hotCommentsScroll = scrollViewer;
-
-        if (_hotCommentsScroll is not null)
-            _hotCommentsScroll.ViewChanged += HotCommentsScroll_ViewChanged;
-    }
-
-    private void AttachMainScroll(ScrollViewer? scrollViewer)
-    {
-        if (ReferenceEquals(_mainScroll, scrollViewer))
-            return;
-
-        if (_mainScroll is not null)
-            _mainScroll.ViewChanged -= MainScroll_ViewChanged;
-
-        _mainScroll = scrollViewer;
-
-        if (_mainScroll is not null)
-            _mainScroll.ViewChanged += MainScroll_ViewChanged;
-    }
-
-    private void ShiftCommentList(bool direction)
-    {
-        if (direction
-                ? AllCommentsContainer.Visibility == Visibility.Visible
-                : HotCommentsContainer.Visibility == Visibility.Visible)
-            return;
-        _isShiftingPage = true;
-        if (direction)
-        {
-            AllCommentsContainer.Visibility = Visibility.Visible;
-            var animation = (Storyboard)Resources["CommentFlyUp"];
-            animation.Begin();
-            HotCommentsContainer.Visibility = Visibility.Collapsed;
-            var delayedUiVersion = _delayedUiVersion;
-            var delay = TimeSpan.FromMilliseconds(500);
-            var delayTimer = ThreadPoolTimer.CreateTimer(
-                source =>
-                {
-                    _ = this.RunOnUIThreadAsync(() =>
-                    {
-                        if (!IsCurrentDelayedUi(delayedUiVersion)) return;
-                        AttachMainScroll(NormalComments.CommentPresentScrollViewer);
-                        var transform = AllCmtsTB.TransformToVisual(_mainScroll);
-                        var point = transform.TransformPoint(new Point(0, 25)); //要超过判定区域，还要预留一点
-                        var y = point.Y + _mainScroll.VerticalOffset;
-                        _mainScroll.ChangeView(null, y, null, false);
-                    });
-                }, delay);
-        }
-        else
-        {
-            HotCommentsContainer.Visibility = Visibility.Visible;
-            var animation = (Storyboard)Resources["CommentFlyDown"];
-            animation.Begin();
-            AllCommentsContainer.Visibility = Visibility.Collapsed;
-            BackToTop.Visibility = Visibility.Collapsed;
-        }
-
-        _isShiftingPage = false;
-    }
-
-    private bool IsCurrentDelayedUi(int version)
-    {
-        return !_isUnloaded && version == _delayedUiVersion;
+        _commentLoaderTask = StartLoadComments(_sortType, targetHotComments: false);
     }
 }

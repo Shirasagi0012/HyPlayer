@@ -1,0 +1,91 @@
+﻿<UserControl
+    x:Class="HyPlayer.Features.Radio.RadioPage"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:frieren="using:Microsoft.Toolkit.Uwp.UI.Controls"
+    xmlns:lists="using:HyPlayer.UI.Lists"
+    xmlns:local="using:HyPlayer.Features.Radio"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:DataType="local:RadioPage"
+    mc:Ignorable="d">
+    <Grid>
+        <lists:ContainerItemsView
+            x:Name="SongContainer"
+            Container="{Binding CurrentContainer}"
+            EmptyText="电台里还没有节目"
+            IsSearchEnabled="True"
+            LoadingText="正在加载节目…"
+            QueueScope="{Binding CurrentQueueScope}">
+            <lists:ContainerItemsView.ListHeader>
+                <DockPanel x:Name="GridPersonalInformation" Margin="16" LastChildFill="True">
+                    <Border
+                        x:Name="RectangleImage"
+                        Width="200"
+                        Height="200"
+                        Margin="0,0,20,0"
+                        VerticalAlignment="Top"
+                        ClipToBounds="True"
+                        CornerRadius="10"
+                        DockPanel.Dock="Left">
+                        <frieren:ImageEx
+                            x:Name="CoverImage"
+                            IsCacheEnabled="True"
+                            Source="avares://HyPlayer/Assets/icon.png"
+                            Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel
+                        x:Name="StackPanelUserInfo"
+                        VerticalAlignment="Center"
+                        Orientation="Vertical"
+                        Spacing="8">
+                        <SelectableTextBlock
+                            x:Name="TextBoxRadioName"
+                            FontSize="30"
+                            FontWeight="SemiBold"
+                            Text="电台名"
+                            TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="15"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="电台创建者:" />
+                            <Button
+                                x:Name="TextBoxDJ"
+                                Padding="2,0"
+                                Click="TextBoxDJ_OnTapped"
+                                Content="电台创建者"
+                                FontSize="15"
+                                Theme="{StaticResource TransparentButton}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button
+                                Classes="accent"
+                                Click="ButtonPlayAll_OnClick"
+                                Content="播放全部" />
+                            <Button
+                                Click="ButtonDownloadAll_OnClick"
+                                Content="下载全部" />
+                            <Button
+                                Click="BtnAddAll_Clicked"
+                                Content="添加全部" />
+                            <Button
+                                Click="Button_Click"
+                                Content="倒序/正序" />
+                        </StackPanel>
+                        <SelectableTextBlock
+                            x:Name="TextBlockDesc"
+                            MaxWidth="720"
+                            HorizontalAlignment="Left"
+                            FontSize="13"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            MaxLines="7"
+                            Text="电台简介"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </lists:ContainerItemsView.ListHeader>
+        </lists:ContainerItemsView>
+    </Grid>
+</UserControl>

@@ -1,44 +1,34 @@
-#region
-
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Navigation;
 using AsyncAwaitBestPractices;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
+using FluentAvalonia.UI.Navigation;
 using HyPlayer.Application.Loading;
 using HyPlayer.Application.Notifications;
-using HyPlayer.Application.Sharing;
+using HyPlayer.Domain.Settings;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.UI.Lists;
 
-#endregion
-
-// https://go.microsoft.com/fwlink/?LinkId=234238 上介绍了"空白页"项模板
-
 namespace HyPlayer.Features.Playlist;
 
-/// <summary>
-///     可用于自身或导航至 Frame 内部的空白页。
-/// </summary>
-public sealed partial class SongListDetail : Page
+public sealed partial class SongListDetail : UserControl
 {
     private const string DailyRecommendPlaylistId = "daily_recommend";
 
     private readonly IContainerItemManagementProvidable _containerItemManagement =
         Ioc.Default.GetRequiredService<IContainerItemManagementProvidable>();
-
-    private readonly DataTransferManager _dataTransferManager = DataTransferManager.GetForCurrentView();
     private readonly INotificationService _notification = Ioc.Default.GetRequiredService<INotificationService>();
-    private readonly ShareRequestState _shareRequestState = Ioc.Default.GetRequiredService<ShareRequestState>();
-    private bool _dataRequestedSubscribed;
+    private readonly UISettings _uiSettings = Ioc.Default.GetRequiredService<UISettings>();
 
     public SongListDetail()
     {
+        ViewModel = Ioc.Default.GetRequiredService<SongListViewModel>();
         ItemActions =
         [
             new ProvidableItemAction
@@ -49,13 +39,21 @@ public sealed partial class SongListDetail : Page
             }
         ];
         InitializeComponent();
-        DataContext = Ioc.Default.GetRequiredService<SongListViewModel>();
+        DataContext = this;
+        SizeChanged += OnSongListSizeChanged;
         Unloaded += SongListDetail_Unloaded;
-        AttachDataRequested();
+        AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
+        AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
 
-    public SongListViewModel ViewModel => (SongListViewModel)DataContext;
+    public SongListViewModel ViewModel { get; }
     public List<ProvidableItemAction> ItemActions { get; }
+    public bool ShowHeaderAccent => _uiSettings.ListHeaderAcrylicBlur;
+
+    private void OnSongListSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        RectangleImage.IsVisible = e.NewSize.Width >= 720;
+    }
 
     private async Task RemoveItemFromPlaylistAsync(ProvidableItemRowViewModel row)
     {
@@ -84,100 +82,59 @@ public sealed partial class SongListDetail : Page
         }
     }
 
-    private void AttachDataRequested()
+    private void OnNavigatedFrom(object? sender, FANavigationEventArgs e)
     {
-        if (_dataRequestedSubscribed)
-            return;
-
-        _dataTransferManager.DataRequested += DataTransferManagerOnDataRequested;
-        _dataRequestedSubscribed = true;
-    }
-
-    private void DetachDataRequested()
-    {
-        if (!_dataRequestedSubscribed)
-            return;
-
-        _dataTransferManager.DataRequested -= DataTransferManagerOnDataRequested;
-        _dataRequestedSubscribed = false;
-    }
-
-    private void DataTransferManagerOnDataRequested(DataTransferManager sender, DataRequestedEventArgs args)
-    {
-        if (_shareRequestState.RequestedKind != ShareRequestKind.Playlist) return;
-
-        var dp = new DataPackage();
-        dp.Properties.Title = ViewModel.PlayList?.Name;
-        dp.SetWebLink(new Uri("https://music.163.com/#/playlist?id=" + ViewModel.PlayList?.ActualId));
-        var request = args.Request;
-        request.Data = dp;
-    }
-
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        base.OnNavigatedFrom(e);
-        DetachDataRequested();
         ContainerSongs.ReleaseResources();
-        Bindings.StopTracking();
     }
 
-    private void SongListDetail_Unloaded(object sender, RoutedEventArgs e)
+    private void SongListDetail_Unloaded(object? sender, RoutedEventArgs e)
     {
-        DetachDataRequested();
-        TextBoxAuthor.Command = null;
-        ButtonLike.Command = null;
-        ButtonIntel.Command = null;
         ViewModel.Dispose();
         Unloaded -= SongListDetail_Unloaded;
     }
 
-
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    private void OnNavigatedTo(object? sender, FANavigationEventArgs e)
     {
-        base.OnNavigatedTo(e);
-
-        if (e.Parameter != null)
+        if (e.Parameter is ContainerBase playList)
         {
-            if (e.Parameter is ContainerBase playList)
+            ViewModel.IsDailyRecommend = playList.ActualId == DailyRecommendPlaylistId;
+            ViewModel.LoadPageData(playList).SafeFireAndForget();
+        }
+        else if (e.Parameter is not null)
+        {
+            var pid = e.Parameter.ToString();
+            if (!string.IsNullOrWhiteSpace(pid))
             {
-                var isDailyRecommend = playList.ActualId == DailyRecommendPlaylistId;
-                ViewModel.IsDailyRecommend = isDailyRecommend;
-                if (isDailyRecommend)
-                    ViewModel.LoadPageData(playList).SafeFireAndForget();
-                else
-                    ViewModel.LoadPageData(playList).SafeFireAndForget();
-            }
-            else
-            {
-                var pid = e.Parameter.ToString();
                 ViewModel.IsDailyRecommend = false;
                 ViewModel.LoadPageData(pid, true).SafeFireAndForget();
             }
         }
     }
 
-    private void BtnShare_Clicked(object sender, RoutedEventArgs e)
+    private async void BtnShare_Clicked(object? sender, RoutedEventArgs e)
     {
-        _shareRequestState.Request(ShareRequestKind.Playlist);
-        DataTransferManager.ShowShareUI();
+        if (ViewModel.PlayList?.ActualId is not { Length: > 0 } id) return;
+        var link = $"https://music.163.com/#/playlist?id={id}";
+        if (await AvaloniaPlatformBridge.TryCopyTextAsync(link))
+            _notification.ShowMessage("已复制分享链接", link);
     }
 
-    private async void PlayAll_Click(object sender, RoutedEventArgs e)
+    private async void PlayAll_Click(object? sender, RoutedEventArgs e)
     {
         await ContainerSongs.PlayAllAsync();
     }
 
-    private async void AddAll_Click(object sender, RoutedEventArgs e)
+    private async void AddAll_Click(object? sender, RoutedEventArgs e)
     {
         await ContainerSongs.AddAllToPlaylistAsync();
     }
 
-    private void DownloadAll_Click(object sender, RoutedEventArgs e)
+    private void DownloadAll_Click(object? sender, RoutedEventArgs e)
     {
         ContainerSongs.DownloadAllLoaded();
     }
 
-    private async void ResetCache_Click(object sender, RoutedEventArgs e)
+    private async void ResetCache_Click(object? sender, RoutedEventArgs e)
     {
         await ViewModel.ResetCacheAsync();
     }

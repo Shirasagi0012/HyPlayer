@@ -1,0 +1,116 @@
+﻿<UserControl
+    x:Class="HyPlayer.Features.Comments.Comments"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:hycontrols="using:HyPlayer.UI.Lists"
+    xmlns:local="using:HyPlayer.Features.Comments"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:uiControls="using:HyPlayer.UI.Controls"
+    x:DataType="local:Comments"
+    mc:Ignorable="d">
+    <Grid Margin="16,16,16,0" RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox
+                x:Name="CommentEdit"
+                Grid.Column="0"
+                Height="72"
+                AcceptsReturn="True"
+                MaxLength="140"
+                TextWrapping="Wrap"
+                PlaceholderText="发表评论" />
+            <Button
+                x:Name="SendComment"
+                Grid.Column="1"
+                Width="80"
+                Height="72"
+                Classes="accent"
+                Click="SendComment_Click"
+                Content="发表" />
+        </Grid>
+
+        <DockPanel Grid.Row="1" Margin="0,12,0,8" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
+                <ToggleButton
+                    x:Name="HotTabButton"
+                    Click="HotTab_Click"
+                    Content="热评"
+                    IsChecked="True" />
+                <ToggleButton
+                    x:Name="AllTabButton"
+                    Click="AllTab_Click"
+                    Content="所有评论"
+                    IsChecked="False" />
+            </StackPanel>
+            <ComboBox
+                x:Name="ComboBoxSortType"
+                DockPanel.Dock="Right"
+                IsVisible="False"
+                SelectedIndex="2"
+                SelectionChanged="ComboBoxSortType_OnSelectionChanged">
+                <ComboBoxItem Content="推荐" />
+                <ComboBoxItem Content="热度" />
+                <ComboBoxItem Content="时间" />
+            </ComboBox>
+        </DockPanel>
+
+        <Grid x:Name="HotCommentsContainer" Grid.Row="2">
+            <hycontrols:CommentsList
+                x:Name="HotComments"
+                Margin="0,0,0,140"
+                Comments="{Binding HotCommentsView}" />
+            <uiControls:LoadStateView
+                x:Name="HotLoadView"
+                Margin="0,40,0,0"
+                VerticalAlignment="Top" />
+        </Grid>
+
+        <Grid
+            x:Name="AllCommentsContainer"
+            Grid.Row="2"
+            IsVisible="False"
+            RowDefinitions="*,Auto">
+            <Grid Grid.Row="0">
+                <hycontrols:CommentsList
+                    x:Name="NormalComments"
+                    Comments="{Binding NormalCommentsView}" />
+                <uiControls:LoadStateView
+                    x:Name="NormalLoadView"
+                    Margin="0,40,0,0"
+                    VerticalAlignment="Top" />
+            </Grid>
+
+            <StackPanel
+                Grid.Row="1"
+                Margin="0,8,0,140"
+                HorizontalAlignment="Center"
+                Spacing="4">
+                <TextBlock
+                    x:Name="PageIndicator"
+                    HorizontalAlignment="Center"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        x:Name="PrevPage"
+                        Click="PrevPage_Click"
+                        Content="上一页"
+                        IsEnabled="False" />
+                    <TextBox
+                        x:Name="PageSelect"
+                        Width="90"
+                        KeyDown="PageSelect_KeyDown"
+                        PlaceholderText="跳页" />
+                    <Button
+                        Click="SkipPage_Click"
+                        Content="跳转" />
+                    <Button
+                        x:Name="NextPage"
+                        Click="NextPage_Click"
+                        Content="下一页"
+                        IsEnabled="False" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

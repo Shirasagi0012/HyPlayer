@@ -155,19 +155,13 @@
     <!-- End M4 deferred exclusions. -->
 
     <!-- ====================================================================== -->
-    <!-- TEMPORARY M3 MIGRATION EXCLUSIONS (must strictly shrink)               -->
-    <!-- Remaining UWP feature pages, ViewModels, and ExpandedPlayer for M3.    -->
+    <!-- TEMPORARY M4 UI MIGRATION EXCLUSIONS (must strictly shrink)            -->
+    <!-- ExpandedPlayer, LyricControl, and debug TestPage deferred to M4.       -->
     <!-- ====================================================================== -->
     <ItemGroup>
-        <Compile Remove="Features\**\*.xaml.cs" />
-        <Compile Remove="Features\Album\AlbumPageViewModel.cs" />
-        <Compile Remove="Features\Artist\ArtistPageViewModel.cs" />
-        <Compile Remove="Features\Home\HomeViewModel.cs" />
-        <Compile Remove="Features\Library\FavoriteViewModel.cs" />
-        <Compile Remove="Features\Playlist\SongListViewModel.cs" />
         <Compile Remove="Shell\ExpandedPlayer\**\*.cs" />
         <Compile Remove="Shell\TestPage.xaml.cs" />
         <Compile Remove="UI\Playback\LyricControl\**\*.cs" />
     </ItemGroup>
-    <!-- End temporary M3 exclusions. -->
+    <!-- End temporary M4 UI exclusions. -->
 </Project>

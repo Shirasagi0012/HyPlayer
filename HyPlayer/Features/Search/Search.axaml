@@ -1,0 +1,57 @@
+<UserControl
+    x:Class="HyPlayer.Features.Search.Search"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:fa="using:FluentAvalonia.UI.Controls"
+    xmlns:hycontrol="using:HyPlayer.UI.Lists"
+    xmlns:local="using:HyPlayer.Features.Search"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    x:DataType="local:Search"
+    mc:Ignorable="d">
+    <Grid Margin="24,24,24,0" RowDefinitions="Auto,Auto,*">
+        <TextBlock
+            x:Name="TitleText"
+            Grid.Row="0"
+            Margin="0,-5,0,16"
+            FontSize="36"
+            FontWeight="Bold"
+            Text="搜索歌曲" />
+
+        <StackPanel Grid.Row="1" Orientation="Vertical" Spacing="8">
+            <ComboBox
+                x:Name="HistoryComboBox"
+                Margin="0,0,0,8"
+                HorizontalAlignment="Stretch"
+                PlaceholderText="展开搜索历史"
+                SelectionChanged="HistoryComboBox_SelectionChanged" />
+        </StackPanel>
+
+        <fa:FANavigationView
+            x:Name="NavigationViewSelector"
+            Grid.Row="2"
+            Margin="-10,0,0,0"
+            IsBackButtonVisible="False"
+            IsSettingsVisible="False"
+            PaneDisplayMode="Top"
+            SelectionChanged="NavigationView_OnSelectionChanged">
+            <fa:FANavigationView.MenuItems>
+                <fa:FANavigationViewItem Content="单曲" Tag="1" />
+                <fa:FANavigationViewItem Content="专辑" Tag="10" />
+                <fa:FANavigationViewItem Content="歌手" Tag="100" />
+                <fa:FANavigationViewItem Content="歌单" Tag="1000" />
+                <fa:FANavigationViewItem Content="用户" Tag="1002" />
+                <fa:FANavigationViewItem Content="歌词" Tag="1006" />
+                <fa:FANavigationViewItem Content="电台" Tag="1009" />
+            </fa:FANavigationView.MenuItems>
+            <Grid>
+                <hycontrol:ContainerItemsView
+                    x:Name="SearchResultContainer"
+                    Margin="0,8,0,0"
+                    Container="{Binding CurrentResultContainer}"
+                    EmptyText="没有搜索到相关内容"
+                    LoadingText="正在搜索…" />
+            </Grid>
+        </fa:FANavigationView>
+    </Grid>
+</UserControl>

@@ -277,8 +277,10 @@ public sealed class BassPlayer : IPlayer, IDisposable
     {
         ThrowIfDisposed();
         var source = GetConnectedSource(playbackSource);
-        if (Bass.ChannelIsActive(source.Handle) != BassPlaybackState.Paused &&
-            !Bass.ChannelPause(source.Handle))
+        var state = Bass.ChannelIsActive(source.Handle);
+        if (state is BassPlaybackState.Playing or BassPlaybackState.Stalled &&
+            !Bass.ChannelPause(source.Handle) &&
+            Bass.LastError != Errors.NotPlaying)
         {
             throw new BassPlaybackException("pause channel", Bass.LastError);
         }

@@ -1570,7 +1570,7 @@ public sealed partial class ExpandedPlayer : UserControl
 
     private void LuminousBackground_Update(object? sender, CanvasTimingInformation timing)
     {
-        if (_isCleanedUp) return;
+        if (_isCleanedUp || _canvasResourcesReleased) return;
         SyncCanvasState();
         if (_player.EnableFFTProcessing && _player.TryReadPrimaryPcm(_pcmScratch, out var sampleRate))
             _fft.ProcessFFT(_pcmScratch, sampleRate);
@@ -1581,7 +1581,7 @@ public sealed partial class ExpandedPlayer : UserControl
 
     private void LuminousBackground_Draw(object? sender, SkiaCanvasDrawEventArgs args)
     {
-        if (_isCleanedUp) return;
+        if (_isCleanedUp || _canvasResourcesReleased) return;
         SyncCanvasState();
         var pacer = _canvasState.FramePacer;
         var drawStartedAt = Stopwatch.GetTimestamp();
@@ -1681,12 +1681,14 @@ public sealed partial class ExpandedPlayer : UserControl
     {
         if (_canvasResourcesReleased) return;
         _canvasResourcesReleased = true;
-        LuminousBackground.Paused = true;
-        _canvasState.LyricBox = null;
-        _lyricBox.ReleaseResources();
-        _debugOverlayLayer.Dispose();
-        _isolationBackgroundLayer.DisposeShader();
-        _likeAppleBackgroundLayer.Dispose();
+        LuminousBackground.StopAndRunWhileIdle(() =>
+        {
+            _canvasState.LyricBox = null;
+            _lyricBox.ReleaseResources();
+            _debugOverlayLayer.Dispose();
+            _isolationBackgroundLayer.DisposeShader();
+            _likeAppleBackgroundLayer.Dispose();
+        });
     }
 
     private void Page_Unloaded(object? sender, RoutedEventArgs e)

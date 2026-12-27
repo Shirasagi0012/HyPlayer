@@ -33,12 +33,14 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
 
     private readonly CanvasDevice _device = new();
     private readonly Stopwatch _totalClock = new();
+    private readonly object _renderGate = new();
     private CompositionCustomVisual? _customVisual;
     private TopLevel? _topLevel;
     private long _lastRenderTicks;
     private long _updateCount;
     private volatile bool _paused;
     private volatile bool _attached;
+    private volatile bool _stopped;
     private bool _resourcesCreated;
     private volatile float _dpi = 96f;
     private double _cachedWidth;
@@ -98,13 +100,30 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
 
     public void RequestFrame()
     {
-        if (!_attached) return;
+        if (!_attached || _stopped) return;
         _customVisual?.SendHandlerMessage(_paused ? FrameMessage : StartMessage);
+    }
+
+    /// <summary>
+    /// Stops further frame callbacks and executes <paramref name="releaseAction"/> once
+    /// any in-flight compositor frame on the render thread has completed.
+    /// </summary>
+    public void StopAndRunWhileIdle(Action releaseAction)
+    {
+        ArgumentNullException.ThrowIfNull(releaseAction);
+        _stopped = true;
+        _paused = true;
+        _customVisual?.SendHandlerMessage(StopMessage);
+        lock (_renderGate)
+        {
+            releaseAction();
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        _stopped = false;
         _attached = true;
         _totalClock.Start();
         Volatile.Write(ref _lastRenderTicks, Stopwatch.GetTimestamp());
@@ -188,45 +207,50 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
 
     private void RenderOnCompositor(ImmediateDrawingContext context, Vector2 visualSize)
     {
-        if (!_attached || visualSize.X <= 0 || visualSize.Y <= 0) return;
+        if (!_attached || _stopped || visualSize.X <= 0 || visualSize.Y <= 0) return;
 
         var leaseFeature = context.TryGetFeature<ISkiaSharpApiLeaseFeature>();
         if (leaseFeature is null) return;
 
-        var now = Stopwatch.GetTimestamp();
-        var prev = Volatile.Read(ref _lastRenderTicks);
-        Volatile.Write(ref _lastRenderTicks, now);
-        var elapsed = prev == 0
-            ? _targetElapsedTime
-            : Stopwatch.GetElapsedTime(prev, now);
-        if (elapsed <= TimeSpan.Zero || elapsed > TimeSpan.FromMilliseconds(250))
-            elapsed = _targetElapsedTime;
-
-        var updateCount = Interlocked.Increment(ref _updateCount);
-        var timing = new CanvasTimingInformation(elapsed, _totalClock.Elapsed, updateCount, false);
-
-        using var lease = leaseFeature.Lease();
-        var canvas = lease.SkCanvas;
-        _device.GrContext = lease.GrContext;
-
-        if (!_resourcesCreated)
+        lock (_renderGate)
         {
-            _resourcesCreated = true;
-            CreateResources?.Invoke(this, _device);
-        }
+            if (!_attached || _stopped) return;
 
-        UpdateFrame?.Invoke(this, timing);
+            var now = Stopwatch.GetTimestamp();
+            var prev = Volatile.Read(ref _lastRenderTicks);
+            Volatile.Write(ref _lastRenderTicks, now);
+            var elapsed = prev == 0
+                ? _targetElapsedTime
+                : Stopwatch.GetElapsedTime(prev, now);
+            if (elapsed <= TimeSpan.Zero || elapsed > TimeSpan.FromMilliseconds(250))
+                elapsed = _targetElapsedTime;
 
-        var save = canvas.Save();
-        try
-        {
-            canvas.ClipRect(new SKRect(0, 0, visualSize.X, visualSize.Y));
-            using var session = new CanvasDrawingSession(canvas, _device, _dpi);
-            DrawFrame?.Invoke(this, new SkiaCanvasDrawEventArgs(session, timing));
-        }
-        finally
-        {
-            canvas.RestoreToCount(save);
+            var updateCount = Interlocked.Increment(ref _updateCount);
+            var timing = new CanvasTimingInformation(elapsed, _totalClock.Elapsed, updateCount, false);
+
+            using var lease = leaseFeature.Lease();
+            var canvas = lease.SkCanvas;
+            _device.GrContext = lease.GrContext;
+
+            if (!_resourcesCreated)
+            {
+                _resourcesCreated = true;
+                CreateResources?.Invoke(this, _device);
+            }
+
+            UpdateFrame?.Invoke(this, timing);
+
+            var save = canvas.Save();
+            try
+            {
+                canvas.ClipRect(new SKRect(0, 0, visualSize.X, visualSize.Y));
+                using var session = new CanvasDrawingSession(canvas, _device, _dpi);
+                DrawFrame?.Invoke(this, new SkiaCanvasDrawEventArgs(session, timing));
+            }
+            finally
+            {
+                canvas.RestoreToCount(save);
+            }
         }
     }
 

@@ -32,7 +32,6 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
     private Vector3 _color1, _color2, _color3, _color4;
     private long _colorBlendStart;
     private bool _colorsInitialized;
-    private GaussianBlurEffect? _dimBlur;
     private float _dimAmount;
     private float _dimProgress;
     private float _dimTarget;
@@ -113,23 +112,20 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
         var progress = _dimProgress;
         if (progress <= 0.001f)
         {
+            _effect.BlurAmount = 0f;
             session.DrawImage(_effect);
             return;
         }
 
         var eased = progress * progress * (3 - 2 * progress);
-        _dimBlur ??= new GaussianBlurEffect { BorderMode = EffectBorderMode.Hard };
-        _dimBlur.Source = _effect;
-        _dimBlur.BlurAmount = DimBlurAmount * eased;
-        session.DrawImage(_dimBlur);
+        _effect.BlurAmount = DimBlurAmount * eased;
+        session.DrawImage(_effect);
         session.FillRectangle(0, 0, (float)size.Width, (float)size.Height,
             Color.FromArgb((byte)(255 * _dimAmount * eased), 0, 0, 0));
     }
 
     public void DisposeShader()
     {
-        _dimBlur?.Dispose();
-        _dimBlur = null;
         _effect?.Dispose();
         _effect = null;
     }

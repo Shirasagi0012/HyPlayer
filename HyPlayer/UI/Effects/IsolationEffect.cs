@@ -213,9 +213,11 @@ public sealed class IsolationEffect : ICanvasImage
     public float RandomValue3 { get; set; }
     public bool EnableLightWave { get; set; }
     public bool EnableDithering { get; set; } = true;
+    public float BlurAmount { get; set; }
 
     private SKRuntimeEffectUniforms? _uniforms;
     private readonly SKPaint _paint = new() { BlendMode = SKBlendMode.Src };
+    private readonly SKPaint _blurPaint = new() { BlendMode = SKBlendMode.Src };
     private readonly SKPaint _blitPaint = new() { IsAntialias = false };
     private readonly float[] _resBuf = new float[2];
     private readonly float[] _c1Buf = new float[3];
@@ -223,6 +225,7 @@ public sealed class IsolationEffect : ICanvasImage
     private readonly float[] _c3Buf = new float[3];
     private readonly float[] _c4Buf = new float[3];
     private SKSurface? _offscreenSurface;
+    private SKSurface? _blurSurface;
     private GRContext? _offscreenGrContext;
     private int _offscreenWidth;
     private int _offscreenHeight;
@@ -270,19 +273,36 @@ public sealed class IsolationEffect : ICanvasImage
 
         _offscreenSurface?.Dispose();
         _offscreenSurface = null;
+        _blurSurface?.Dispose();
+        _blurSurface = null;
         _offscreenGrContext = grContext;
         _offscreenWidth = targetW;
         _offscreenHeight = targetH;
 
-        var f16Info = new SKImageInfo(targetW, targetH, SKColorType.RgbaF16, SKAlphaType.Premul);
-        _offscreenSurface = SKSurface.Create(grContext, true, f16Info);
-        if (_offscreenSurface is null)
+        _offscreenSurface = CreateGpuSurface(grContext, targetW, targetH);
+        return _offscreenSurface;
+    }
+
+    private SKSurface? EnsureBlurSurface(GRContext grContext, int width, int height)
+    {
+        if (_blurSurface is not null &&
+            ReferenceEquals(_offscreenGrContext, grContext) &&
+            _offscreenWidth == width &&
+            _offscreenHeight == height)
         {
-            var bgraInfo = new SKImageInfo(targetW, targetH, SKColorType.Bgra8888, SKAlphaType.Premul);
-            _offscreenSurface = SKSurface.Create(grContext, true, bgraInfo);
+            return _blurSurface;
         }
 
-        return _offscreenSurface;
+        _blurSurface?.Dispose();
+        _blurSurface = CreateGpuSurface(grContext, width, height);
+        return _blurSurface;
+    }
+
+    private static SKSurface? CreateGpuSurface(GRContext grContext, int width, int height)
+    {
+        var f16Info = new SKImageInfo(width, height, SKColorType.RgbaF16, SKAlphaType.Premul);
+        return SKSurface.Create(grContext, true, f16Info)
+               ?? SKSurface.Create(grContext, true, new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
     }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
@@ -344,14 +364,49 @@ public sealed class IsolationEffect : ICanvasImage
             _paint.Shader = null;
 
             using var snapshot = offscreen.Snapshot();
-            _blitPaint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
-            _blitPaint.IsDither = EnableDithering;
-            canvas.DrawImage(
-                snapshot,
-                new SKRect(0, 0, _offscreenWidth, _offscreenHeight),
-                new SKRect(x, y, x + width, y + height),
-                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None),
-                _blitPaint);
+            SKImage outputImage = snapshot;
+            SKImage? blurredSnapshot = null;
+            if (BlurAmount > 0.001f && grContext is not null)
+            {
+                var blurSurface = EnsureBlurSurface(grContext, _offscreenWidth, _offscreenHeight);
+                if (blurSurface is not null)
+                {
+                    var sigmaX = BlurAmount * (_offscreenWidth / width);
+                    var sigmaY = BlurAmount * (_offscreenHeight / height);
+                    using var clampedShader = snapshot.ToShader(
+                        SKShaderTileMode.Clamp,
+                        SKShaderTileMode.Clamp,
+                        new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+                    using var shaderFilter = SKImageFilter.CreateShader(clampedShader);
+                    using var blurFilter = SKImageFilter.CreateBlur(
+                        sigmaX,
+                        sigmaY,
+                        SKShaderTileMode.Clamp,
+                        shaderFilter,
+                        new SKRect(0, 0, _offscreenWidth, _offscreenHeight));
+                    _blurPaint.ImageFilter = blurFilter;
+                    blurSurface.Canvas.DrawRect(0, 0, _offscreenWidth, _offscreenHeight, _blurPaint);
+                    _blurPaint.ImageFilter = null;
+                    blurredSnapshot = blurSurface.Snapshot();
+                    outputImage = blurredSnapshot;
+                }
+            }
+
+            try
+            {
+                _blitPaint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
+                _blitPaint.IsDither = EnableDithering;
+                canvas.DrawImage(
+                    outputImage,
+                    new SKRect(0, 0, _offscreenWidth, _offscreenHeight),
+                    new SKRect(x, y, x + width, y + height),
+                    new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None),
+                    _blitPaint);
+            }
+            finally
+            {
+                blurredSnapshot?.Dispose();
+            }
             return;
         }
 
@@ -380,10 +435,13 @@ public sealed class IsolationEffect : ICanvasImage
     {
         _offscreenSurface?.Dispose();
         _offscreenSurface = null;
+        _blurSurface?.Dispose();
+        _blurSurface = null;
         _offscreenGrContext = null;
         _uniforms?.Dispose();
         _uniforms = null;
         _paint.Dispose();
+        _blurPaint.Dispose();
         _blitPaint.Dispose();
     }
 }

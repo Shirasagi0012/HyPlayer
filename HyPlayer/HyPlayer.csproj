@@ -9,7 +9,7 @@
         <PublishAot>true</PublishAot>
         <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
         <NoWarn>IL2026;IL3050</NoWarn>
-        <Platforms>x64;arm64</Platforms>
+        <Platforms>x64;ARM64</Platforms>
         <RuntimeIdentifiers>linux-x64;linux-arm64;linux-arm;linux-x86</RuntimeIdentifiers>
     </PropertyGroup>
 

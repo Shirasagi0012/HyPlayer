@@ -4,7 +4,7 @@
     <Platform Name="x64" />
   </Configurations>
   <Project Path="HyPlayer.Frieren/HyPlayer.Frieren.csproj">
-    <Platform Solution="*|arm64" Project="arm64" />
+    <Platform Solution="*|arm64" Project="ARM64" />
     <Platform Solution="*|x64" Project="x64" />
   </Project>
   <Project Path="HyPlayer.NeteaseProvider/HyPlayer.NeteaseApi/HyPlayer.NeteaseApi.csproj">
@@ -26,7 +26,7 @@
     <Platform Solution="*|x64" Project="x64" />
   </Project>
   <Project Path="HyPlayer/HyPlayer.csproj">
-    <Platform Solution="*|arm64" Project="arm64" />
+    <Platform Solution="*|arm64" Project="ARM64" />
     <Platform Solution="*|x64" Project="x64" />
   </Project>
   <Project Path="Impressionist/Impressionist.csproj">
@@ -34,7 +34,7 @@
     <Platform Solution="*|x64" Project="x64" />
   </Project>
   <Project Path="Kawazu/Kawazu/Kawazu.csproj">
-    <Platform Solution="*|arm64" Project="arm64" />
+    <Platform Solution="*|arm64" Project="ARM64" />
     <Platform Solution="*|x64" Project="x64" />
   </Project>
   <Project Path="ObservableCollections/src/ObservableCollections/ObservableCollections.csproj">

@@ -9,12 +9,15 @@
     x:DataType="local:AutoMixSettingsDialog"
     CloseButtonText="关闭"
     DefaultButton="Close">
+    <fa:FAContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
+    </fa:FAContentDialog.Resources>
     <ScrollViewer
-        Width="660"
+        Width="680"
         MaxHeight="580"
         HorizontalScrollBarVisibility="Disabled"
         VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,0,12,0" Spacing="8">
+        <StackPanel Margin="0,0,16,0" Spacing="8">
             <TextBlock
                 Opacity="0.75"
                 Text="按节拍、乐句与人声自动选择过渡方式，不满足条件时使用交叉淡化。混音需要歌曲已缓存、已下载或为本地文件。"

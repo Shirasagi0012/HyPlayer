@@ -10,7 +10,7 @@
     DefaultButton="Primary"
     PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
     SecondaryButtonClick="ContentDialog_SecondaryButtonClick">
-    <Grid Width="540" Height="460" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+    <Grid Height="460" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
         <WrapPanel Orientation="Horizontal">
             <Button Content="选原文" Margin="0,0,6,4" Click="SelectOriginal" />
             <Button Content="选翻译" Margin="0,0,6,4" Click="SelectTranslation" />

@@ -14,4 +14,12 @@
     <Color x:Key="PlayBarGradientMediumColor">#66B7B7B7</Color>
     <Color x:Key="PlayBarGradientStrongColor">#AAB7B7B7</Color>
     <SolidColorBrush x:Key="GridPlayBarFallbackAcrylicBrush" Color="#DCF7F7F7" />
+    <!-- WinUI 2 SystemControl* compatibility brushes omitted from FluentAvalonia v2 Light/Dark dictionaries -->
+    <SolidColorBrush x:Key="SystemControlPageTextBaseMediumBrush" Color="#9E000000" />
+    <SolidColorBrush x:Key="SystemControlForegroundBaseMediumBrush" Color="#9E000000" />
+    <SolidColorBrush x:Key="SystemControlForegroundBaseMediumHighBrush" Color="#CC000000" />
+    <SolidColorBrush x:Key="SystemControlForegroundBaseMediumLowBrush" Color="#66000000" />
+    <SolidColorBrush x:Key="SystemControlForegroundBaseHighBrush" Color="#FF000000" />
+    <SolidColorBrush x:Key="SystemControlBackgroundListLowBrush" Color="#19000000" />
+    <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#C42B1C" />
 </ResourceDictionary>

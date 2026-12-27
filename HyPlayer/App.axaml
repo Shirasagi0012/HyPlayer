@@ -18,6 +18,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <FontFamily x:Key="HyPlayerIconFontFamily">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+            <FontFamily x:Key="ContentControlThemeFontFamily">$Default</FontFamily>
             <Color x:Key="SubtleFillColorTertiary">#0AFFFFFF</Color>
             <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="{StaticResource SubtleFillColorTertiary}" />
             <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="SubtleFillColorTertiaryBrush" />

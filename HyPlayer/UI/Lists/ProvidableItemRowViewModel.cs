@@ -43,6 +43,7 @@ public sealed partial class ProvidableItemRowViewModel : ObservableObject
     public bool HasLineTwo => !string.IsNullOrWhiteSpace(LineTwo);
     public bool HasLineThree => !string.IsNullOrWhiteSpace(LineThree);
     public bool HasTranslation => !string.IsNullOrWhiteSpace(Translation);
+    public string TranslationSuffix => HasTranslation ? $"  {Translation}" : string.Empty;
     public string AccessibleName => HasLineOne ? $"{Title} - {LineOne}" : Title;
 
     public override string ToString()

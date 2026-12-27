@@ -113,8 +113,15 @@
                                 Background="Transparent"
                                 ColumnDefinitions="*,20,*,64"
                                 PointerPressed="Row_PointerPressed">
-                                <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                    <Grid MinWidth="36" Margin="4,0,4,0" VerticalAlignment="Center">
+                                <Grid
+                                    Grid.Column="0"
+                                    ClipToBounds="True"
+                                    ColumnDefinitions="Auto,Auto,*">
+                                    <Grid
+                                        Grid.Column="0"
+                                        MinWidth="36"
+                                        Margin="4,0,4,0"
+                                        VerticalAlignment="Center">
                                         <TextBlock
                                             FontSize="14"
                                             FontWeight="SemiBold"
@@ -131,6 +138,7 @@
                                             IsVisible="{Binding CurrentVisible, Mode=OneWay}" />
                                     </Grid>
                                     <Border
+                                        Grid.Column="1"
                                         Width="48"
                                         Height="48"
                                         Margin="4,0,12,0"
@@ -141,20 +149,20 @@
                                             Source="{Binding Cover}"
                                             Stretch="UniformToFill" />
                                     </Border>
-                                    <StackPanel VerticalAlignment="Center" Spacing="2">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock
-                                                FontSize="16"
-                                                FontWeight="SemiBold"
-                                                Text="{Binding Title, Mode=OneWay}"
-                                                TextTrimming="CharacterEllipsis" />
-                                            <TextBlock
+                                    <StackPanel
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        Spacing="2">
+                                        <TextBlock
+                                            FontSize="16"
+                                            FontWeight="SemiBold"
+                                            TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding Title, Mode=OneWay}" /><Run
                                                 FontSize="15"
+                                                FontWeight="Normal"
                                                 Foreground="Gray"
-                                                IsVisible="{Binding TranslationVisible, Mode=OneWay}"
-                                                Text="{Binding Translation, Mode=OneWay}"
-                                                TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
+                                                Text="{Binding TranslationSuffix, Mode=OneWay}" />
+                                        </TextBlock>
                                         <TextBlock
                                             FontSize="12"
                                             Foreground="{DynamicResource SystemControlPageTextBaseMediumBrush}"
@@ -162,7 +170,7 @@
                                             Text="{Binding LineOne}"
                                             TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
-                                </StackPanel>
+                                </Grid>
 
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                                     <TextBlock

@@ -20,7 +20,6 @@ public sealed class OffscreenSkiaCanvasHost : ISkiaCanvasHost, IDisposable
     private SKSurface? _surface;
     private int _surfacePixelWidth;
     private int _surfacePixelHeight;
-    private bool _surfaceUsesGpu;
 
     private Size _canvasSize;
     private float _dpi = 96f;
@@ -113,10 +112,9 @@ public sealed class OffscreenSkiaCanvasHost : ISkiaCanvasHost, IDisposable
     }
 
     /// <summary>
-    /// Renders directly into a caller-provided BGRA8888 premultiplied pixel buffer.
-    /// When running on the CPU path (<c>GrContext == null</c>), Skia renders directly into
-    /// <paramref name="pixels"/> with zero intermediate copy. When a GPU <see cref="GRContext"/>
-    /// is attached, renders on the GPU surface and reads back into <paramref name="pixels"/>.
+    /// Renders onto the GPU-backed offscreen surface and reads pixels back into a
+    /// caller-provided BGRA8888 premultiplied pixel buffer. Requires an attached
+    /// <see cref="GRContext"/>.
     /// </summary>
     public bool RenderIntoBuffer(
         IntPtr pixels,
@@ -127,7 +125,7 @@ public sealed class OffscreenSkiaCanvasHost : ISkiaCanvasHost, IDisposable
         TimeSpan? elapsedOverride = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (pixels == IntPtr.Zero || pixelWidth <= 0 || pixelHeight <= 0)
+        if (_device.GrContext is null || pixels == IntPtr.Zero || pixelWidth <= 0 || pixelHeight <= 0)
             return false;
 
         var minRowBytes = checked(pixelWidth * 4);
@@ -141,23 +139,12 @@ public sealed class OffscreenSkiaCanvasHost : ISkiaCanvasHost, IDisposable
         _pixelHeight = pixelHeight;
         _canvasSize = new Size(pixelWidth / (double)scale, pixelHeight / (double)scale);
 
-        var info = new SKImageInfo(pixelWidth, pixelHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
-
-        if (_device.GrContext is null)
-        {
-            using var directSurface = SKSurface.Create(info, pixels, rowBytes);
-            if (directSurface is null)
-                return false;
-
-            RenderToSurface(directSurface, elapsedOverride);
-            return true;
-        }
-
         var gpuSurface = EnsureInternalSurface(pixelWidth, pixelHeight);
         if (gpuSurface is null)
             return false;
 
         RenderToSurface(gpuSurface, elapsedOverride);
+        var info = new SKImageInfo(pixelWidth, pixelHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
         return gpuSurface.ReadPixels(info, pixels, rowBytes, 0, 0);
     }
 
@@ -208,26 +195,24 @@ public sealed class OffscreenSkiaCanvasHost : ISkiaCanvasHost, IDisposable
 
     private SKSurface? EnsureInternalSurface(int pixelWidth, int pixelHeight)
     {
-        var wantGpu = _device.GrContext is not null;
+        if (_device.GrContext is not { } gr)
+            return null;
+
         if (_surface is not null &&
             _surfacePixelWidth == pixelWidth &&
-            _surfacePixelHeight == pixelHeight &&
-            _surfaceUsesGpu == wantGpu)
+            _surfacePixelHeight == pixelHeight)
         {
             return _surface;
         }
 
         DisposeSurface();
         var info = new SKImageInfo(pixelWidth, pixelHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
-        _surface = _device.GrContext is { } gr
-            ? SKSurface.Create(gr, true, info) ?? SKSurface.Create(info)
-            : SKSurface.Create(info);
+        _surface = SKSurface.Create(gr, true, info);
 
         if (_surface is not null)
         {
             _surfacePixelWidth = pixelWidth;
             _surfacePixelHeight = pixelHeight;
-            _surfaceUsesGpu = wantGpu && _device.GrContext is not null;
         }
 
         return _surface;
@@ -298,6 +283,5 @@ public sealed class OffscreenSkiaCanvasHost : ISkiaCanvasHost, IDisposable
         _surface = null;
         _surfacePixelWidth = 0;
         _surfacePixelHeight = 0;
-        _surfaceUsesGpu = false;
     }
 }

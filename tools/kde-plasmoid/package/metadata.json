@@ -1,0 +1,21 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "HyPlayer"
+      }
+    ],
+    "Category": "Multimedia",
+    "Description": "Lyrics & Album Art widget for HyPlayer.",
+    "Description[zh_CN]": "HyPlayer 的歌词和专辑封面艺术小组件",
+    "Icon": "media-playback-start",
+    "Id": "org.shirasagi.hyplayer.widget",
+    "License": "GPL-3.0-or-later",
+    "Name": "HyPlayer MiniPlayer",
+    "Name[zh_CN]": "HyPlayer 迷你播放器",
+    "Version": "0.1.0",
+    "Website": "https://github.com/HyPlayer/HyPlayer"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

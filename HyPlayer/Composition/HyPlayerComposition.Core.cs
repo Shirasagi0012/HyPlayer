@@ -35,6 +35,7 @@ using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.SystemServices;
 #if HYPLAYER_LINUX
 using HyPlayer.Platform.SystemServices.Linux;
+using HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
 #endif
 using HyPlayer.Platform.Xaml;
 using HyPlayer.PlayCore;
@@ -326,6 +327,7 @@ internal static partial class HyPlayerComposition
 #if HYPLAYER_LINUX
         depository.AddSingleton<ISystemMediaSessionService, LinuxMprisMediaSessionService>();
         depository.AddSingleton<ISystemNotificationService, LinuxSystemNotificationService>();
+        depository.AddSingleton<LinuxDesktopWidgetService>();
 #else
         depository.AddSingleton<ISystemMediaSessionService, UnsupportedSystemMediaSessionService>();
         depository.AddSingleton<ISystemNotificationService, UnsupportedSystemNotificationService>();

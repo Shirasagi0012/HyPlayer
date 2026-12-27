@@ -27,6 +27,9 @@ using HyPlayer.Platform.Runtime;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.Storage.Cache;
+#if HYPLAYER_LINUX
+using HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
+#endif
 using HyPlayer.Platform.Xaml;
 using HyPlayer.PlayCore.Abstraction;
 using HyPlayer.Shell.Playback;
@@ -87,6 +90,9 @@ public sealed partial class App : Avalonia.Application
             AppDepository.Resolve<AppearanceCustomizer>().ApplyFont();
             AppDepository.Resolve<IMemoryGovernor>().Attach(mainWindow);
             ResourceSaver.Attach();
+#if HYPLAYER_LINUX
+            AppDepository.Resolve<LinuxDesktopWidgetService>().Start();
+#endif
 
             mainWindow.Opened += (_, _) =>
                 AppDepository.Resolve<IBackgroundTaskRunner>()
@@ -244,6 +250,9 @@ public sealed partial class App : Avalonia.Application
     {
         try
         {
+#if HYPLAYER_LINUX
+            AppDepository.Resolve<LinuxDesktopWidgetService>().Dispose();
+#endif
             Task.WhenAll(
                     AppDepository.Resolve<IPlaybackMemoryService>().SaveNowAsync(),
                     AppDepository.Resolve<IMemoryGovernor>().PauseAsync(),

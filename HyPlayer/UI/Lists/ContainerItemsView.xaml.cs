@@ -333,6 +333,7 @@ public sealed partial class ContainerItemsView : UserControl
 
     private void ContainerItemsView_Loaded(object? sender, RoutedEventArgs e)
     {
+        if (_isReleased) return;
         _isViewLoaded = true;
         AttachStateChanged();
         State.MultiSelect = false;
@@ -384,14 +385,15 @@ public sealed partial class ContainerItemsView : UserControl
 
     private async Task LoadFirstPageAsync()
     {
-        if (Container is null) return;
+        if (_isReleased || Container is null) return;
         await _rows.RefreshAsync();
-        RestartEagerLoading();
+        if (!_isReleased)
+            RestartEagerLoading();
     }
 
     private async Task LoadNextPageAsync()
     {
-        if (_rows.IsLoading || !_rows.HasMoreItems) return;
+        if (_isReleased || Container is null || _rows.IsLoading || !_rows.HasMoreItems) return;
         await _rows.LoadMoreItemsAsync(DefaultPageSize);
     }
 
@@ -484,7 +486,11 @@ public sealed partial class ContainerItemsView : UserControl
 
     private void ListScrollViewer_ScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(FilterBox?.Text)
+        if (_isReleased
+            || !_isViewLoaded
+            || Container is null
+            || ListScrollViewer.Extent.Height <= 0
+            || !string.IsNullOrWhiteSpace(FilterBox?.Text)
             || !_rows.HasMoreItems
             || _rows.IsLoading)
             return;
@@ -808,7 +814,7 @@ public sealed partial class ContainerItemsView : UserControl
     private void RestartEagerLoading()
     {
         StopEagerLoading();
-        if (!GreedyLoad || !_rows.HasMoreItems || State.CanRetry) return;
+        if (_isReleased || !GreedyLoad || !_rows.HasMoreItems || State.CanRetry) return;
 
         _eagerLoadCts = new CancellationTokenSource();
         RunEagerLoadingAsync(_eagerLoadCts.Token).SafeFireAndForget();
@@ -818,11 +824,12 @@ public sealed partial class ContainerItemsView : UserControl
     {
         try
         {
-            while (GreedyLoad && _rows.HasMoreItems && !State.CanRetry)
+            while (!_isReleased && GreedyLoad && _rows.HasMoreItems && !State.CanRetry)
             {
                 await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
+                if (_isReleased) return;
                 await _rows.LoadMoreItemsAsync(DefaultPageSize);
-                if (State.CanRetry) return;
+                if (_isReleased || State.CanRetry) return;
             }
         }
         catch (OperationCanceledException)

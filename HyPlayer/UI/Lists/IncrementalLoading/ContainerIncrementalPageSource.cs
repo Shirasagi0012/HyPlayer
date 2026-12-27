@@ -131,11 +131,15 @@ public sealed partial class SwitchingIncrementalSource<T> : IIncrementalSource<T
     private CancellationTokenSource _sourceCancellation = new();
     private IIncrementalSource<T>? _source;
     private long _generation;
+    private bool _disposed;
 
     public void Reset(IIncrementalSource<T>? source)
     {
         lock (_gate)
         {
+            if (_disposed)
+                return;
+
             _generation++;
             _sourceCancellation.Cancel();
             _sourceCancellation.Dispose();
@@ -154,13 +158,13 @@ public sealed partial class SwitchingIncrementalSource<T> : IIncrementalSource<T
         long generation;
         lock (_gate)
         {
+            if (_disposed || _source is null)
+                return [];
+
             source = _source;
             sourceCancellation = _sourceCancellation.Token;
             generation = _generation;
         }
-
-        if (source is null)
-            return [];
 
         using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
@@ -185,13 +189,18 @@ public sealed partial class SwitchingIncrementalSource<T> : IIncrementalSource<T
             probe.ThrowIfFailed();
 
         lock (_gate)
-            return generation == _generation ? items : [];
+            return !_disposed && generation == _generation ? items : [];
     }
 
     public void Dispose()
     {
         lock (_gate)
         {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            _generation++;
             _sourceCancellation.Cancel();
             _sourceCancellation.Dispose();
             _source = null;

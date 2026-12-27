@@ -665,14 +665,8 @@ public sealed partial class PlayBar : UserControl
             if (!ReferenceEquals(providerItem, ViewModel.NowPlayingProviderItem)) return;
             try
             {
-                using var headerStream = new MemoryStream(bytes, writable: false);
-                using var codec = SkiaSharp.SKCodec.Create(headerStream);
-                var maxWidth = UISettings.PlaybarBackgroundAcrylic ? 512 : 256;
-                var naturalWidth = codec?.Info.Width ?? 0;
                 using var ms = new MemoryStream(bytes, writable: false);
-                var nextBitmap = naturalWidth > maxWidth
-                    ? Bitmap.DecodeToWidth(ms, maxWidth, BitmapInterpolationMode.MediumQuality)
-                    : new Bitmap(ms);
+                var nextBitmap = new Bitmap(ms);
                 var previous = _coverBitmap;
                 _coverBitmap = nextBitmap;
                 AlbumImage.Source = nextBitmap;

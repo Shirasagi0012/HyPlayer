@@ -1429,7 +1429,8 @@ public sealed partial class ExpandedPlayer : UserControl
 
         try
         {
-            var bitmap = DecodeBoundedCoverBitmap(coverBytes, 1024);
+            using var ms = new MemoryStream(coverBytes, writable: false);
+            var bitmap = new Bitmap(ms);
             ViewModel.Cover = bitmap;
             CoverBlurImage.Source = bitmap;
             _dynamicCover.OnCoverDisplayed(ticket.Cover, bitmap);
@@ -1571,18 +1572,6 @@ public sealed partial class ExpandedPlayer : UserControl
             ? Stopwatch.GetElapsedTime(drawStartedAt, drawnAt).TotalMilliseconds
             : 0;
         pacer.EndFrame(drawnAt);
-    }
-
-    private static Bitmap DecodeBoundedCoverBitmap(byte[] bytes, int maxWidth)
-    {
-        using var headerStream = new MemoryStream(bytes, writable: false);
-        using var codec = SkiaSharp.SKCodec.Create(headerStream);
-        var naturalWidth = codec?.Info.Width ?? 0;
-
-        using var ms = new MemoryStream(bytes, writable: false);
-        return naturalWidth > maxWidth
-            ? Bitmap.DecodeToWidth(ms, maxWidth, BitmapInterpolationMode.MediumQuality)
-            : new Bitmap(ms);
     }
 
     private void ConfigureFramePacing()

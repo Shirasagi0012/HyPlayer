@@ -1,9 +1,74 @@
+
+# HyPlayer Avalonia fork
+
+这个分支是**非官方**的Avalonia+跨平台移植，目的是为了在Linux下使用。我不保证Windows下能正常工作，请优先考虑使用[上游项目](https://github.com/HyPlayer/HyPlayer)。
+
+这个分支的移植由 @Shirasagi0012 完成，基于上游HyPlayer的 `feat/nightday` @ `2be15b01`。HyPlayer 由 HyPlayer 的开发者和贡献者们共同完成。
+
+## 依赖
+
+### 源码及项目引用
+
+| 项目 | 用途及说明 | 许可证 |
+| --- | --- | --- |
+| [HyPlayer.NeteaseProvider](https://github.com/HyPlayer/HyPlayer.NeteaseProvider) | 网易云音乐服务与 API；API 实现源自 [NeteaseCloudMusicApi](https://github.com/wwh1004/NeteaseCloudMusicApi) | MIT |
+| [HyPlayer.PlayCore](https://github.com/HyPlayer/HyPlayer.PlayCore) | 播放核心及抽象 | MIT |
+| [HyPlayer.Frieren](https://github.com/HyPlayer/HyPlayer.Frieren) | Avalonia 适配版控件、通知及辅助代码，部分代码源自 Windows Community Toolkit | MIT |
+| `HyPlayer.Playback.Abstractions` / `HyPlayer.Playback.Audio` / `HyPlayer.Native` | 本仓库中的跨平台音频播放抽象与原生音频引擎（基于 miniaudio + FFmpeg，并复用 `HyPlayer.UWP.Chopin` 中的纯 C# DSP 模块及 [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) 移植实现） | GPL-3.0（本仓库）/ MIT（Signalsmith DSP） |
+| [Kawazu](https://github.com/HyPlayer/Kawazu)（源自 [Cutano/Kawazu](https://github.com/Cutano/Kawazu)） | 日文分词 | MIT |
+| [Impressionist](https://github.com/Storyteller-Studios/Impressionist) | 图像取色与量化 | MIT |
+| [ObservableCollections](https://github.com/Cysharp/ObservableCollections) | 高性能可观察集合（以源码形式引入 [`ObservableCollections/`](ObservableCollections/) 并适配增量加载） | MIT |
+
+### 原生与系统运行时依赖（Linux）
+
+| 项目 | 用途及说明 | 许可证 |
+| --- | --- | --- |
+| [miniaudio](https://github.com/mackron/miniaudio) | 跨平台音频输出后端（源码嵌入 `HyPlayer.Native/audio/third_party/miniaudio.h`） | Unlicense OR MIT-0 |
+| [FFmpeg](https://ffmpeg.org/)（`libavformat`、`libavcodec`、`libswresample`、`libavutil`） | 音频解码、动态封面与音频分析（动态链接系统共享库） | LGPL-2.1-or-later / GPL-3.0 兼容 |
+
+### 应用及运行时 NuGet 依赖
+
+| 项目 | 当前直接引用版本 | 许可证 |
+| --- | --- | --- |
+| [ALRC](https://github.com/kengwang/ALRC)（`ALRC.Abstraction`、`ALRC.Converters`） | 1.3.0 / 1.3.2 | CC0-1.0 |
+| [AsyncAwaitBestPractices](https://github.com/brminnick/AsyncAwaitBestPractices) | 10.0.0 | MIT |
+| [Avalonia](https://github.com/AvaloniaUI/Avalonia)（`Avalonia`、`Avalonia.Desktop`、`Avalonia.Wayland`） | 12.2.2 | MIT |
+| [AvaloniaUI.DiagnosticsSupport](https://avaloniaui.net/) | 2.2.3 | AvaloniaUI OÜ License |
+| [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | 8.4.2 | MIT |
+| [Depository](https://github.com/kengwang/Depository)（含 `Abstraction`、`DependencyInjection` 扩展） | 4.0.1 | MIT |
+| [FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia) | 3.1.0 | MIT |
+| [StringSimilarity.NET](https://github.com/feature23/StringSimilarity.NET)（`F23.StringSimilarity`） | 7.0.1 | MIT |
+| [LibNMeCab](https://github.com/komutan/NMeCab) | 0.10.2 | GPL-2.0-or-later OR LGPL-2.1-or-later |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime)（`Microsoft.ML.OnnxRuntime`） | 1.32.0 | MIT |
+| [.NET](https://github.com/dotnet/dotnet)（`System.Text.Json`） | 10.0.11 | MIT |
+| [Polly](https://github.com/App-vNext/Polly) | 8.9.1 | BSD-3-Clause |
+| [QRCoder](https://github.com/Shane32/QRCoder)（仅用于「一起听」房间邀请二维码） | 1.8.0 | MIT |
+| [TagLibSharp](https://github.com/mono/taglib-sharp) | 2.3.0 | LGPL-2.1-only |
+| [Tmds.DBus](https://github.com/tmds/Tmds.DBus)（`Tmds.DBus.Protocol`） | 0.95.2 | MIT |
+
+### 构建与代码生成依赖
+
+| 项目 | 当前直接引用版本 | 许可证 |
+| --- | --- | --- |
+| [T4.Build](https://github.com/jgiannuzzi/T4.Build) | 0.2.5 | Apache-2.0 |
+| [Tmds.DBus.Generator](https://github.com/tmds/Tmds.DBus) | 0.95.2 | MIT |
+
+> 如有遗漏或许可协议使用不当，请提交 Issue 或 Pull Request。
+>
+> If any of the licenses are not being used correctly, please submit a new issue.
+
+---
+
+# 上游项目
+
 <div align="center">
 
-  <img
-    alt="HyPlayer"
-    src="https://socialify.git.ci/HyPlayer/HyPlayer/image?custom_description=%E7%AC%AC%E4%B8%89%E6%96%B9%E7%BD%91%E6%98%93%E4%BA%91%E9%9F%B3%E4%B9%90%E6%92%AD%E6%94%BE%E5%99%A8+%7C+A+Netease+Cloud+Music+Player&description=1&font=Bitter&forks=1&issues=1&logo=https%3A%2F%2Fcdn.jsdelivr.net%2Fgh%2FHyPlayer%2FHyPlayer%2FAssets%2FNewIcon.png&name=1&pattern=Diagonal+Stripes&pulls=1&stargazers=1&theme=Auto"
-  />
+<img
+alt="HyPlayer"
+src=
+"https://socialify.git.ci/HyPlayer/HyPlayer/image?custom_description=%E7%AC%AC%E4%B8%89%E6%96%B9%E7%BD%91%E6%98%93%E4%BA%91%E9%9F%B3%E4%B9%90%E6%92%AD%E6%94%BE%E5%99%A8+%7C+A+Netease+Cloud+Music+Player&description=1&font=Bitter&forks=1&issues=1&logo=https%3A%2F%2Fcdn.jsdelivr.net%2Fgh%2FHyPlayer%2FHyPlayer%2FAssets%2FNewIcon.png&name=1&pattern=Diagonal+Stripes&pulls=1&stargazers=1&theme=Auto
+"
+/>
 
   <br />
 
@@ -18,8 +83,6 @@
   </h4>
 
 </div>
-
-
 
 ## 反馈 & 交流
 
@@ -55,15 +118,14 @@ Telegram 频道: https://t.me/hyplayer
 | GitHub Actions | [分发链接](https://github.com/HyPlayer/HyPlayer/releases/tag/actions-build) | [![.NET Core Desktop](https://github.com/HyPlayer/HyPlayer/actions/workflows/dotnet-desktop.yml/badge.svg?branch=develop)](https://github.com/HyPlayer/HyPlayer/actions/workflows/dotnet-desktop.yml) |
 | Github Release | [分发链接](https://github.com/HyPlayer/HyPlayer/releases/latest) | ![Release Status](https://img.shields.io/github/v/release/kengwang/HyPlayer) |
 
-
-
 ## 界面预览
 
 [界面预览](PREVIEW.md)
 
 ## 隐私策略
 
-使用此应用即代表您同意 [网易云音乐隐私策略](https://st.music.163.com/official-terms/privacy#) 以及 [HyPlayer 隐私策略](PrivacyPolicy.md)
+使用此应用即代表您同意 [网易云音乐隐私策略](https://st.music.163.com/official-terms/privacy#)
+以及 [HyPlayer 隐私策略](PrivacyPolicy.md)
 
 ## 相关说明
 
@@ -85,7 +147,8 @@ HyPlayer 不内置解灰以及 VIP 歌曲解锁, 且不会在之后的版本中�
 
 你可以通过使用 [UnblockNeteaseMusic](https://github.com/UnblockNeteaseMusic/server) 进行解灰.
 
-解灰教程已在[Wiki](https://github.com/HyPlayer/HyPlayer/wiki/%E5%85%B3%E4%BA%8E%E4%BD%BF%E7%94%A8-UnblockNeteaseMusic-%E7%9A%84%E6%96%B9%E6%B3%95)中列出
+解灰教程已在[Wiki](https://github.com/HyPlayer/HyPlayer/wiki/%E5%85%B3%E4%BA%8E%E4%BD%BF%E7%94%A8-UnblockNeteaseMusic-%E7%9A%84%E6%96%B9%E6%B3%95)
+中列出
 
 将其设置为系统代理并在 `设置` - `实验室` 中勾选降级为 HTTP 并在代理服务器中填入你的代理
 
@@ -94,58 +157,6 @@ HyPlayer 不内置解灰以及 VIP 歌曲解锁, 且不会在之后的版本中�
 ```powershell
 CheckNetIsolation LoopbackExempt -a -n="48848aaaaaaccd.hyplayer_fkcggvf9kbkw0"
 ```
-
-## 依赖
-
-### 源码及项目引用
-
-| 项目 | 用途及说明 | 许可证 |
-| --- | --- | --- |
-| [HyPlayer.NeteaseProvider](https://github.com/HyPlayer/HyPlayer.NeteaseProvider) | 网易云音乐服务与 API；API 实现源自 [NeteaseCloudMusicApi](https://github.com/wwh1004/NeteaseCloudMusicApi) | MIT |
-| [HyPlayer.PlayCore](https://github.com/HyPlayer/HyPlayer.PlayCore) | 播放核心及抽象 | MIT |
-| [HyPlayer.Frieren](https://github.com/HyPlayer/HyPlayer.Frieren) | UWP 控件、通知及辅助代码，部分代码源自 Windows Community Toolkit | MIT |
-| `HyPlayer.UWP.Chopin` | 本仓库中的播放实现项目 | GPL-3.0（本仓库） |
-| [Kawazu](https://github.com/HyPlayer/Kawazu)（源自 [Cutano/Kawazu](https://github.com/Cutano/Kawazu)） | 日文分词 | MIT |
-| [Impressionist](https://github.com/Storyteller-Studios/Impressionist) | 图像取色与量化 | MIT |
-| [ObservableCollections](https://github.com/Cysharp/ObservableCollections) | 高性能可观察集合；为适配 UWP XAML/CsWinRT，源码被单独提取到 [`ObservableCollections/`](ObservableCollections/)，加入了基于 `ObservableList<T>` 的 CommunityToolkit 增量加载实现，并在 `CoreCompile` 前生成 WinRT 闭合泛型暴露信息，**没有直接引用上游 NuGet 包或原程序集**。详见 [兼容性与修改说明](ObservableCollections-CsWinRT-Fix.md) | MIT |
-| `Microsoft.Gaming.XboxGameBar.Projection` | 本仓库中的 Game Bar SDK CsWinRT 投影项目 | 本仓库代码为 GPL-3.0；SDK 使用 Microsoft Software License Terms |
-
-### 应用及运行时 NuGet 依赖
-
-| 项目 | 当前直接引用版本 | 许可证 |
-| --- | --- | --- |
-| [ALRC](https://github.com/kengwang/ALRC)（`ALRC.Abstraction`、`ALRC.Converters`） | 1.3.0 / 1.3.2 | CC0-1.0 |
-| [AsyncAwaitBestPractices](https://github.com/brminnick/AsyncAwaitBestPractices) | 10.0.0 | MIT |
-| [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | 8.4.2 | MIT |
-| [Windows Community Toolkit](https://github.com/CommunityToolkit/Windows)（Animations、Behaviors、Collections 源码适配、Controls、Converters、Extensions、Helpers、Media） | 8.2.251219 / `main` 源码适配 | MIT |
-| [CommunityToolkit Labs UWP TitleBar](https://github.com/CommunityToolkit/Labs-Windows) | 0.1.251217-build.2433 | MIT |
-| [ComputeSharp](https://github.com/Sergio0694/ComputeSharp)（`ComputeSharp.D2D1.Uwp`） | 3.2.0 | MIT |
-| [Depository](https://github.com/kengwang/Depository)（含 Abstraction、DependencyInjection 扩展） | 4.0.1 | MIT |
-| [StringSimilarity.NET](https://github.com/feature23/StringSimilarity.NET) | 7.0.1 | MIT |
-| [LibNMeCab](https://github.com/komutan/NMeCab) | 0.10.2 | GPL-2.0-or-later OR LGPL-2.1-or-later |
-| [LiteFM](https://github.com/Storyteller-Studios/LiteFM) | 1.0.3 | MIT |
-| [.NET](https://github.com/dotnet/dotnet)（`Microsoft.Extensions.DependencyInjection`、`System.Text.Json`） | 10.0.10 | MIT |
-| [Windows UI Library](https://github.com/microsoft/microsoft-ui-xaml) | 2.8.7 | Microsoft Software License Terms |
-| [XAML Behaviors for UWP](https://github.com/microsoft/XamlBehaviors) | 3.0.1 | MIT |
-| [Microsoft Game Bar SDK](https://www.xbox.com/pc-gaming) / [CsWinRT](https://github.com/microsoft/CsWinRT) | 7.3.2607010 / 2.3.1 | Microsoft Software License Terms / MIT |
-| [Polly](https://github.com/App-vNext/Polly) | 8.7.0 | BSD-3-Clause |
-| [QRCoder](https://github.com/Shane32/QRCoder) | 1.8.0 | MIT |
-| [TagLibSharp](https://github.com/mono/taglib-sharp) | 2.3.0 | LGPL-2.1-only |
-| [Vanara](https://github.com/dahall/vanara)（`Vanara.Core`） | 5.0.5 | MIT |
-| [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows)（Direct3D11、DirectX） | 3.8.3 | MIT |
-
-### 构建与测试依赖
-
-| 项目 | 当前直接引用版本 | 许可证 |
-| --- | --- | --- |
-| [Microsoft Windows SDK Build Tools](https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools) | 10.0.28000.2526 | Microsoft Windows SDK License |
-| [T4.Build](https://github.com/jgiannuzzi/T4.Build) | 0.2.5 | Apache-2.0 |
-| [TUnit](https://github.com/thomhurst/TUnit) | 1.62.0 / 1.9.55 | MIT |
-| [AwesomeAssertions](https://github.com/AwesomeAssertions/AwesomeAssertions) | 9.3.0 | Apache-2.0 |
-
-> 如有遗漏或许可协议使用不当，请提交 Issue 或 Pull Request。
->
-> If any of the licenses are not being used correctly, please submit a new issue.
 
 ## 代码参考
 

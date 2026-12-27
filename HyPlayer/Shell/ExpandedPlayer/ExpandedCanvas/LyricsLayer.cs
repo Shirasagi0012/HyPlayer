@@ -1,15 +1,11 @@
-using HyPlayer.Domain;
-using Windows.UI;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.UI;
-using Microsoft.Graphics.Canvas.UI.Xaml;
+#nullable enable
 using System.Numerics;
+using Avalonia.Media;
+using HyPlayer.Domain;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 
-/// <summary>
-///     Win2D composable layer that renders lyrics through the shared LyricRenderView.
-/// </summary>
 public sealed class LyricsLayer : IExpandedCanvasLayer
 {
     private readonly ExpandedCanvasState _state;
@@ -34,23 +30,19 @@ public sealed class LyricsLayer : IExpandedCanvasLayer
         }
     }
 
-    /// <inheritdoc />
-    public void CreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
+    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device)
     {
     }
 
-    /// <inheritdoc />
-    public void Update(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
+    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
     {
     }
 
-    /// <inheritdoc />
-    public void Draw(ICanvasAnimatedControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
-        // Tint the background before drawing text, including during lyric fades.
         if (_state.BoundlessMode)
         {
-            var size = sender.Size;
+            var size = sender.CanvasSize;
             var tint = _state.IsBrightTheme ? Color.FromArgb(56, 255, 255, 255) : Color.FromArgb(56, 0, 0, 0);
             session.FillRectangle(0, 0, (float)size.Width, (float)size.Height, tint);
         }

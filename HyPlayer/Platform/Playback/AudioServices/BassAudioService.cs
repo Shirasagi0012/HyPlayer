@@ -36,6 +36,7 @@ public sealed class BassAudioService :
     private bool _audioGainEnabled;
     private double _lastPrimaryGain = 1d;
     private BassAudioTicket? _lastPreparedTicket;
+    private long _pendingFadeInTicks;
 
     public BassAudioService(IPlayer player, PlaybackSettings setting)
     {
@@ -153,7 +154,18 @@ public sealed class BassAudioService :
         ctk.ThrowIfCancellationRequested();
         if (ticket is BassAudioTicket bassTicket)
         {
-            _player.PlayPlaybackSource(bassTicket.PlaybackSource);
+            var fadeTicks = Interlocked.Exchange(ref _pendingFadeInTicks, 0);
+            if (fadeTicks > 0)
+            {
+                var targetEffective = Math.Clamp(bassTicket.Volume * bassTicket.AudioGain, 0d, 1d);
+                _player.SetPlaybackSourceOutputVolume(0d, bassTicket.PlaybackSource);
+                _player.PlayPlaybackSource(bassTicket.PlaybackSource);
+                _player.SlidePlaybackSourceVolume(targetEffective, TimeSpan.FromTicks(fadeTicks), bassTicket.PlaybackSource);
+            }
+            else
+            {
+                _player.PlayPlaybackSource(bassTicket.PlaybackSource);
+            }
             bassTicket.Status = AudioTicketStatus.Playing;
             RememberPrimaryGain(bassTicket);
         }
@@ -220,30 +232,39 @@ public sealed class BassAudioService :
 
     public void FadeInNextPlay(TimeSpan duration)
     {
-        // PORT-TODO(M4): Implement smooth fade-in ramp when advanced transitions are restored on BASS.
+        Interlocked.Exchange(ref _pendingFadeInTicks, Math.Max(0, duration.Ticks));
     }
 
-    public Task<bool> RampVolumeAsync(IPlaybackSource source, double volume, TimeSpan duration)
+    public async Task<bool> RampVolumeAsync(IPlaybackSource source, double volume, TimeSpan duration)
     {
         try
         {
-            _player.SetPlaybackSourceOutputVolume(volume, source);
+            double audioGain = 1d;
             lock (_ticketSyncRoot)
             {
                 foreach (var ticket in _tickets)
+                {
                     if (ReferenceEquals(ticket.PlaybackSource, source))
+                    {
                         ticket.Volume = volume;
+                        audioGain = ticket.AudioGain;
+                    }
+                }
             }
 
-            return Task.FromResult(true);
+            var effective = Math.Clamp(volume * audioGain, 0d, 1d);
+            _player.SlidePlaybackSourceVolume(effective, duration, source);
+            if (duration > TimeSpan.Zero)
+                await Task.Delay(duration).ConfigureAwait(false);
+            return true;
         }
         catch (ArgumentException)
         {
-            return Task.FromResult(false);
+            return false;
         }
         catch (ObjectDisposedException)
         {
-            return Task.FromResult(false);
+            return false;
         }
     }
 

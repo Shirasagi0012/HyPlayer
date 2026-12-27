@@ -1,32 +1,20 @@
-#region
-
+#nullable enable
 using System;
+using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
-using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
-using Windows.Storage.Pickers;
-using Windows.Storage.Streams;
+using Avalonia.Platform.Storage;
 using HyPlayer.Application.Notifications;
 using HyPlayer.Features.Playback.Services;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.PlayCore.Abstraction;
 using HyPlayer.UI.Dialogs;
-using Buffer = Windows.Storage.Streams.Buffer;
-
-#endregion
 
 namespace HyPlayer.Shell.Playback;
 
-/// <summary>
-///     Extracted controller for share/save clipboard and file-save operations
-///     originally housed in ExpandedPlayer code-behind.
-///     Delegates are used for UI-framework concerns (e.g., obtaining the current
-///     song-title string from a named XAML element).
-/// </summary>
 public sealed class ExpandedPlayerShareSaveController
 {
     private readonly Func<string> _getSongTitle;
-    private readonly HttpClient _httpClient;
     private readonly INotificationService _notification;
     private readonly PlayCoreBase _playCore;
     private readonly PlaybackStateService _state;
@@ -39,36 +27,35 @@ public sealed class ExpandedPlayerShareSaveController
         Func<string> getSongTitle)
     {
         _state = state ?? throw new ArgumentNullException(nameof(state));
-        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         _playCore = playCore ?? throw new ArgumentNullException(nameof(playCore));
         _notification = notification ?? throw new ArgumentNullException(nameof(notification));
         _getSongTitle = getSongTitle ?? throw new ArgumentNullException(nameof(getSongTitle));
     }
 
-    /// <summary>Copy the current song name to the system clipboard.</summary>
     public void CopySongName()
     {
-        var dataPackage = new DataPackage();
-        dataPackage.SetText(_getSongTitle());
-        Clipboard.SetContent(dataPackage);
+        _ = AvaloniaPlatformBridge.TryCopyTextAsync(_getSongTitle());
     }
 
-    /// <summary>Save the current album cover image to a user-chosen file.</summary>
     public async Task SaveAlbumImageAsync()
     {
         try
         {
-            using var coverStream = _state.CoverStream.CloneStream();
-            var filepicker = new FileSavePicker
+            var bytes = _state.CoverBytes;
+            if (bytes is null || bytes.Length == 0) return;
+
+            var topLevel = AvaloniaPlatformBridge.TryGetMainTopLevel();
+            if (topLevel?.StorageProvider is null) return;
+
+            var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                SuggestedFileName = (_playCore.CurrentSong?.Name ?? _state.NowPlayingSnapshot?.Name ?? "Cover") +
-                                    "-Cover.jpg"
-            };
-            filepicker.FileTypeChoices.Add("图片文件", [".png", ".jpg"]);
-            var file = await filepicker.PickSaveFileAsync();
-            var buffer = new Buffer((uint)coverStream.Size);
-            await coverStream.ReadAsync(buffer, (uint)coverStream.Size, InputStreamOptions.None);
-            await FileIO.WriteBufferAsync(file, buffer);
+                SuggestedFileName = (_playCore.CurrentSong?.Name ?? _state.NowPlayingSnapshot?.Name ?? "Cover") + "-Cover.jpg",
+                FileTypeChoices = [new FilePickerFileType("图片文件") { Patterns = ["*.jpg", "*.png"] }]
+            });
+            if (file is null) return;
+            await using var stream = await file.OpenWriteAsync();
+            await stream.WriteAsync(bytes);
+            _notification.ShowMessage("专辑封面已保存");
         }
         catch (Exception ex)
         {
@@ -76,7 +63,6 @@ public sealed class ExpandedPlayerShareSaveController
         }
     }
 
-    /// <summary>Open the lyric-share dialog with the current lyric lines.</summary>
     public void ShowLyricShareDialog()
     {
         _ = new LyricShareDialog

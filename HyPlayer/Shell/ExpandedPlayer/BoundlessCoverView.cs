@@ -1,41 +1,35 @@
-using System.Numerics;
-using Windows.UI;
-using Windows.UI.Composition;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Animation;
-using CommunityToolkit.WinUI.Animations;
-using HyPlayer.UI.Controls;
-using HyPlayer.UI.Controls.Primitives;
-using Microsoft.Graphics.Canvas.Effects;
+#nullable enable
+using System;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
 
 namespace HyPlayer.Shell.ExpandedPlayer;
 
-// Mask the live visual so static artwork and dynamic covers share the same fade.
-public sealed partial class BoundlessCoverView : RedirectVisualView
+/// <summary>
+/// Masks the live artwork visual with a smooth sine-eased horizontal fade-out on the right edge
+/// so both static covers and dynamic covers blend seamlessly into the boundless background.
+/// </summary>
+public sealed class BoundlessCoverView : ContentControl
 {
-    protected override void OnAttachVisuals()
-    {
-        base.OnAttachVisuals();
-        // The child is redirected to a composition visual. Keep the entire cover tappable.
-        LayoutRoot?.Background = new SolidColorBrush(Colors.Transparent);
-    }
-
     public BoundlessCoverView()
     {
-        var compositor = RootVisual.Compositor;
-        var fade = compositor.CreateLinearGradientBrush();
-        fade.StartPoint = Vector2.Zero;
-        fade.EndPoint = Vector2.UnitX;
-        fade.CreateColorStopsWithEasingFunction(EasingType.Sine, EasingMode.EaseInOut, 0.48f, 1f);
-
-        var effect = new AlphaMaskEffect
+        Background = Brushes.Transparent;
+        var brush = new LinearGradientBrush
         {
-            Source = new CompositionEffectSourceParameter("Artwork"),
-            AlphaMask = new CompositionEffectSourceParameter("Fade")
+            StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative)
         };
-        var brush = compositor.CreateEffectFactory(effect).CreateBrush();
-        brush.SetSourceParameter("Artwork", ChildVisualBrush);
-        brush.SetSourceParameter("Fade", fade);
-        RootVisual.Brush = brush;
+        brush.GradientStops.Add(new GradientStop(Colors.White, 0.0));
+        brush.GradientStops.Add(new GradientStop(Colors.White, 0.48));
+        const int steps = 8;
+        for (var i = 1; i <= steps; i++)
+        {
+            var t = (double)i / steps;
+            var eased = 0.5 * (1.0 - Math.Cos(Math.PI * t)); // Sine EaseInOut
+            var alpha = (byte)Math.Clamp(Math.Round((1.0 - eased) * 255.0), 0, 255);
+            brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, 255, 255, 255), 0.48 + 0.52 * t));
+        }
+        OpacityMask = brush;
     }
 }

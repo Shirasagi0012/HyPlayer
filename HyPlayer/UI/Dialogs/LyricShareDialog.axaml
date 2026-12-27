@@ -1,0 +1,39 @@
+﻿<ui:FAContentDialog
+    x:Class="HyPlayer.UI.Dialogs.LyricShareDialog"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    xmlns:dialogs="using:HyPlayer.UI.Dialogs"
+    Title="复制歌词"
+    PrimaryButtonText="复制所选"
+    SecondaryButtonText="取消"
+    DefaultButton="Primary"
+    PrimaryButtonClick="ContentDialog_PrimaryButtonClick"
+    SecondaryButtonClick="ContentDialog_SecondaryButtonClick">
+    <Grid Width="540" Height="460" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+        <WrapPanel Orientation="Horizontal">
+            <Button Content="选原文" Margin="0,0,6,4" Click="SelectOriginal" />
+            <Button Content="选翻译" Margin="0,0,6,4" Click="SelectTranslation" />
+            <Button Content="选罗马音" Margin="0,0,6,4" Click="SelectRomaji" />
+            <Button Content="反选" Margin="0,0,6,4" Click="ReverseSelection" />
+            <Button Content="去空行" Margin="0,0,6,4" Click="NoSelectEmpty" />
+            <Button Content="清空" Margin="0,0,6,4" Click="CleanSelection" />
+            <CheckBox x:Name="CheckBoxLoadRomaji" Content="加载罗马音" IsCheckedChanged="LoadRomaji" Margin="4,0,0,4" />
+        </WrapPanel>
+        <TextBox
+            x:Name="TextBoxOutputFormat"
+            Grid.Row="1"
+            Text="[{$TIME}] {$ORIGINAL}{$NEWLINE}{$TRANSLATION}{$NEWLINE}"
+            PlaceholderText="输出格式" />
+        <ListBox
+            x:Name="MainListView"
+            Grid.Row="2"
+            SelectionMode="Multiple,Toggle">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="dialogs:LyricShareItem">
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</ui:FAContentDialog>

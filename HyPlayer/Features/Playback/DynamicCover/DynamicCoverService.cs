@@ -1,10 +1,11 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
 using HyPlayer.Application.Threading;
@@ -12,20 +13,17 @@ using HyPlayer.Domain;
 using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using Windows.Media.Editing;
-using Windows.Storage;
-using Windows.Storage.Streams;
 
 namespace HyPlayer.Features.Playback.DynamicCover;
 
-public sealed record DynamicCoverVideo(StorageFile File, string? PreviewImageUrl, DynamicCoverSource Source);
+public sealed record DynamicCoverVideo(string FilePath, string? PreviewImageUrl, DynamicCoverSource Source);
 
 public interface IDynamicCoverService
 {
     AppleMusicCoverStatus AppleMusicStatus { get; }
     Task<DynamicCoverVideo?> ResolveAsync(SingleSongBase song, DynamicCoverSource source, CancellationToken ct,
         bool forceRefresh = false);
-    Task<InMemoryRandomAccessStream?> CreatePosterAsync(DynamicCoverVideo video, CancellationToken ct);
+    Task<byte[]?> CreatePosterAsync(DynamicCoverVideo video, CancellationToken ct);
     Task CheckAppleMusicAsync(CancellationToken ct = default);
     Task ClearCacheAsync();
 }
@@ -61,7 +59,7 @@ internal sealed class DynamicCoverService : IDynamicCoverService
             Timeout = TimeSpan.FromSeconds(30)
         };
         _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
         _appleMusic = new AppleMusicCatalog(_http);
     }
 
@@ -88,7 +86,7 @@ internal sealed class DynamicCoverService : IDynamicCoverService
                 DynamicCoverVideo? known;
                 lock (_sync) _resolved.TryGetValue(key, out known);
                 if (known is null) continue;
-                if (await IsUsableAsync(known.File, ct).ConfigureAwait(false)) return known;
+                if (IsUsable(known.FilePath)) return known;
                 lock (_sync)
                 {
                     if (!_resolved.TryGetValue(key, out var current) || !ReferenceEquals(current, known)) continue;
@@ -117,56 +115,66 @@ internal sealed class DynamicCoverService : IDynamicCoverService
             ct.ThrowIfCancellationRequested();
             if (!found) continue;
             foreach (var evicted in Remember(key, video, version))
-                await TryDeleteAsync(evicted).ConfigureAwait(false);
+                TryDelete(evicted);
             if (video is not null) return video;
         }
 
         return null;
     }
 
-    public async Task<InMemoryRandomAccessStream?> CreatePosterAsync(DynamicCoverVideo video, CancellationToken ct)
+    public async Task<byte[]?> CreatePosterAsync(DynamicCoverVideo video, CancellationToken ct)
     {
         try
         {
-            var clip = await MediaClip.CreateFromFileAsync(video.File).AsTask(ct).ConfigureAwait(false);
-            var composition = new MediaComposition();
-            composition.Clips.Add(clip);
-            using var frame = await composition
-                .GetThumbnailAsync(TimeSpan.Zero, 0, 0, VideoFramePrecision.NearestFrame)
-                .AsTask(ct)
-                .ConfigureAwait(false);
-            var poster = new InMemoryRandomAccessStream();
-            try
-            {
-                await RandomAccessStream.CopyAsync(frame, poster).AsTask(ct).ConfigureAwait(false);
-                poster.Seek(0);
-                return poster;
-            }
-            catch
-            {
-                poster.Dispose();
-                throw;
-            }
+            var poster = await ExtractFirstFrameWithFfmpegAsync(video.FilePath, ct).ConfigureAwait(false);
+            if (poster is { Length: > 0 }) return poster;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Debug.WriteLine($"Dynamic cover first frame failed: {ex}");
+            Debug.WriteLine($"Dynamic cover first frame failed: {ex.Message}");
         }
 
         if (string.IsNullOrEmpty(video.PreviewImageUrl)) return null;
         try
         {
-            var bytes = await _http.GetByteArrayAsync(video.PreviewImageUrl, ct).ConfigureAwait(false);
-            var poster = new InMemoryRandomAccessStream();
-            await poster.WriteAsync(bytes.AsBuffer()).AsTask(ct).ConfigureAwait(false);
-            poster.Seek(0);
-            return poster;
+            return await _http.GetByteArrayAsync(video.PreviewImageUrl, ct).ConfigureAwait(false);
         }
         catch (HttpRequestException ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Dynamic cover preview download failed: {ex}");
+            Debug.WriteLine($"Dynamic cover preview download failed: {ex.Message}");
             return null;
         }
+    }
+
+    private static async Task<byte[]?> ExtractFirstFrameWithFfmpegAsync(string filePath, CancellationToken ct)
+    {
+        if (!File.Exists(filePath)) return null;
+        var psi = new ProcessStartInfo
+        {
+            FileName = "ffmpeg",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-v");
+        psi.ArgumentList.Add("error");
+        psi.ArgumentList.Add("-i");
+        psi.ArgumentList.Add(filePath);
+        psi.ArgumentList.Add("-frames:v");
+        psi.ArgumentList.Add("1");
+        psi.ArgumentList.Add("-f");
+        psi.ArgumentList.Add("image2pipe");
+        psi.ArgumentList.Add("-vcodec");
+        psi.ArgumentList.Add("mjpeg");
+        psi.ArgumentList.Add("-");
+
+        using var process = Process.Start(psi);
+        if (process is null) return null;
+        using var ms = new MemoryStream();
+        await process.StandardOutput.BaseStream.CopyToAsync(ms, ct).ConfigureAwait(false);
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        return process.ExitCode == 0 && ms.Length > 0 ? ms.ToArray() : null;
     }
 
     public async Task CheckAppleMusicAsync(CancellationToken ct = default)
@@ -200,12 +208,15 @@ internal sealed class DynamicCoverService : IDynamicCoverService
         try
         {
             var folder = await GetFolderAsync().ConfigureAwait(false);
-            foreach (var file in await folder.GetFilesAsync())
-                await TryDeleteAsync(file).ConfigureAwait(false);
+            if (Directory.Exists(folder))
+            {
+                foreach (var file in Directory.GetFiles(folder))
+                    TryDelete(file);
+            }
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Dynamic cover cache cleanup failed: {ex}");
+            Debug.WriteLine($"Dynamic cover cache cleanup failed: {ex.Message}");
         }
         finally
         {
@@ -267,7 +278,7 @@ internal sealed class DynamicCoverService : IDynamicCoverService
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"NetEase dynamic cover request failed: {ex}");
+            Debug.WriteLine($"NetEase dynamic cover request failed: {ex.Message}");
             return (false, null);
         }
 
@@ -280,12 +291,12 @@ internal sealed class DynamicCoverService : IDynamicCoverService
         catch (Exception ex) when (ex is HttpRequestException or IOException ||
                                    ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            System.Diagnostics.Debug.WriteLine($"NetEase dynamic cover download failed: {ex}");
+            Debug.WriteLine($"NetEase dynamic cover download failed: {ex.Message}");
             return (false, null);
         }
     }
 
-    private async Task<StorageFile?> DownloadHlsAsync(Uri master, string fileName, CancellationToken ct)
+    private async Task<string?> DownloadHlsAsync(Uri master, string fileName, CancellationToken ct)
     {
         var variants = HlsPlaylist.ParseVariants(await _http.GetStringAsync(master, ct).ConfigureAwait(false), master);
         var variant = HlsPlaylist.SelectVariant(variants, MaxVideoEdge);
@@ -296,30 +307,33 @@ internal sealed class DynamicCoverService : IDynamicCoverService
         return files.Count == 0 ? null : await DownloadFilesAsync(files, fileName, ct).ConfigureAwait(false);
     }
 
-    private static async Task<bool> IsUsableAsync(StorageFile file, CancellationToken ct)
+    private static bool IsUsable(string path)
     {
         try
         {
-            return (await file.GetBasicPropertiesAsync().AsTask(ct).ConfigureAwait(false)).Size > 0;
+            var info = new FileInfo(path);
+            return info.Exists && info.Length > 0;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch
         {
             return false;
         }
     }
 
-    private async Task<StorageFile?> DownloadFilesAsync(IReadOnlyList<Uri> parts, string fileName, CancellationToken ct)
+    private async Task<string?> DownloadFilesAsync(IReadOnlyList<Uri> parts, string fileName, CancellationToken ct)
     {
         await _folderGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var folder = await GetFolderAsync().ConfigureAwait(false);
-            if (await folder.TryGetItemAsync(fileName) is StorageFile existing &&
-                await IsUsableAsync(existing, ct).ConfigureAwait(false)) return existing;
-            var temp = await folder.CreateFileAsync(fileName + ".part", CreationCollisionOption.ReplaceExisting);
+            Directory.CreateDirectory(folder);
+            var targetPath = Path.Combine(folder, fileName);
+            if (IsUsable(targetPath)) return targetPath;
+
+            var tempPath = targetPath + ".part";
             try
             {
-                await using (var output = await temp.OpenStreamForWriteAsync().ConfigureAwait(false))
+                await using (var output = File.Create(tempPath))
                 {
                     foreach (var part in parts)
                     {
@@ -333,12 +347,12 @@ internal sealed class DynamicCoverService : IDynamicCoverService
                 }
 
                 ct.ThrowIfCancellationRequested();
-                await temp.RenameAsync(fileName, NameCollisionOption.ReplaceExisting);
-                return temp;
+                File.Move(tempPath, targetPath, overwrite: true);
+                return targetPath;
             }
             catch
             {
-                await TryDeleteAsync(temp).ConfigureAwait(false);
+                TryDelete(tempPath);
                 throw;
             }
         }
@@ -348,9 +362,9 @@ internal sealed class DynamicCoverService : IDynamicCoverService
         }
     }
 
-    private List<StorageFile> Remember(string key, DynamicCoverVideo? video, int version)
+    private List<string> Remember(string key, DynamicCoverVideo? video, int version)
     {
-        List<StorageFile> evicted = [];
+        List<string> evicted = [];
         lock (_sync)
         {
             if (version != _cacheVersion) return evicted;
@@ -362,8 +376,8 @@ internal sealed class DynamicCoverService : IDynamicCoverService
             {
                 _videoOrder.RemoveFirst();
                 if (_resolved.Remove(oldest.Value, out var stale) && stale is not null &&
-                    _resolved.Values.All(other => other?.File.Path != stale.File.Path))
-                    evicted.Add(stale.File);
+                    _resolved.Values.All(other => other?.FilePath != stale.FilePath))
+                    evicted.Add(stale.FilePath);
             }
         }
 
@@ -380,36 +394,32 @@ internal sealed class DynamicCoverService : IDynamicCoverService
         }).ConfigureAwait(false);
     }
 
-    private static string ReasonOf(Exception ex)
-    {
-        return ex switch
+    private static string ReasonOf(Exception ex) =>
+        ex switch
         {
             AppleMusicUnavailableException unavailable => unavailable.Reason,
             HttpRequestException or OperationCanceledException => "请求失败",
             _ => "其他原因"
         };
-    }
 
-    private static string? PreviewUrl(string? template)
+    private static string? PreviewUrl(string? template) =>
+        template?.Replace("{w}", "1080").Replace("{h}", "1080").Replace("{f}", "jpg");
+
+    private static async Task<string> GetFolderAsync()
     {
-        return template?.Replace("{w}", "1080").Replace("{h}", "1080").Replace("{f}", "jpg");
+        var root = await StorageMaintenance.GetCacheDirectoryAsync().ConfigureAwait(false);
+        return Path.Combine(root, nameof(CacheType.DynamicCover));
     }
 
-    private static async Task<StorageFolder> GetFolderAsync()
-    {
-        var root = await StorageMaintenance.GetCacheFolderAsync().ConfigureAwait(false);
-        return await root.CreateFolderAsync(nameof(CacheType.DynamicCover), CreationCollisionOption.OpenIfExists);
-    }
-
-    private static async Task TryDeleteAsync(StorageFile file)
+    private static void TryDelete(string path)
     {
         try
         {
-            await file.DeleteAsync(StorageDeleteOption.PermanentDelete);
+            if (File.Exists(path)) File.Delete(path);
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"Dynamic cover file delete failed: {ex.Message}");
+            Debug.WriteLine($"Dynamic cover file delete failed: {ex.Message}");
         }
     }
 }

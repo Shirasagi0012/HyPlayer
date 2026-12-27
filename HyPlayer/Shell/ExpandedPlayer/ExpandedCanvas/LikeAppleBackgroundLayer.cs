@@ -1,37 +1,30 @@
+#nullable enable
 using System;
 using System.Diagnostics;
-using System.IO;
 using System.Threading;
-using System.Threading.Tasks;
-using Windows.Foundation;
-using Windows.Graphics.DirectX;
-using Windows.Storage.Streams;
+using Avalonia;
 using HyPlayer.Domain;
+using HyPlayer.LyricRenderer.Skia;
+using HyPlayer.Platform.Playback;
 using HyPlayer.UI.Effects.LikeApple;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.UI;
-using Microsoft.Graphics.Canvas.UI.Xaml;
-using Windows.Storage;
+using SkiaSharp;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 
 /// <summary>
-/// Vortice/D3D11 implementation of the Apple Music-inspired expanded-player backdrop.
+/// SkiaSharp GPU implementation of the Apple Music-inspired expanded-player backdrop.
 /// </summary>
-public sealed partial class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDisposable
+public sealed class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDisposable
 {
     private const int MaximumArtworkDimension = 300;
-    private readonly AudioGraphPlayer _player;
+    private readonly FFTProcessor _fftProcessor;
     private readonly ExpandedCanvasState _state;
     private CanvasDevice? _device;
     private CanvasRenderTarget? _frame;
     private LikeAppleBackgroundRenderer? _renderer;
-    private Task? _rendererCreationTask;
+    private byte[]? _pendingArtworkBytes;
     private bool _isVisible;
-    private int _artworkRequestVersion;
     private readonly object _lifetimeGate = new();
-    private int _resourceVersion;
     private bool _disposed;
     private int _renderWidth;
     private int _renderHeight;
@@ -43,113 +36,65 @@ public sealed partial class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDi
     private const long SurfaceQuietTicks = 150 * TimeSpan.TicksPerMillisecond;
     private const long SurfaceRepeatTicks = 300 * TimeSpan.TicksPerMillisecond;
 
-    public LikeAppleBackgroundLayer(ExpandedCanvasState state, AudioGraphPlayer player)
+    public LikeAppleBackgroundLayer(ExpandedCanvasState state, FFTProcessor fftProcessor)
     {
         _state = state;
-        _player = player;
+        _fftProcessor = fftProcessor;
     }
 
     public string LayerName => "LikeAppleBackground";
     public int Order => 0;
     public bool NeedsFrames => _state.BackgroundType == BackgroundType.LikeApple;
 
-    public void CreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
+    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device)
     {
-        DisposeRenderer();
-        if (_disposed) return;
-        if (_state.BackgroundType != BackgroundType.LikeApple)
-        {
-            _rendererCreationTask = null;
-            return;
-        }
-        _device = sender.Device;
-        _rendererCreationTask = CreateRendererAsync(sender.Device, _resourceVersion);
-        args.TrackAsyncAction(_rendererCreationTask.AsAsyncAction());
-    }
-
-    private async Task CreateRendererAsync(CanvasDevice device, int resourceVersion)
-    {
-        LikeAppleShaderBytecode shaderBytecode = await LoadShaderBytecodeAsync();
         lock (_lifetimeGate)
         {
-            if (_disposed || resourceVersion != _resourceVersion) return;
-            var renderer = new LikeAppleBackgroundRenderer(
-                device,
-                _player.FFTProcessor,
-                shaderBytecode,
-                lightTheme: _state.IsBrightTheme);
-            renderer.SetIsBehindLyrics(true, animate: false);
-            _renderer = renderer;
-            _isVisible = false;
+            DisposeRendererCore();
+            if (_disposed) return;
+            _device = device;
+            EnsureRendererLocked();
         }
     }
 
-    private static async Task<LikeAppleShaderBytecode> LoadShaderBytecodeAsync()
+    private void EnsureRendererLocked()
     {
-        Task<byte[]> rotationVertex = LoadShaderAsync("RotationVertex");
-        Task<byte[]> artworkFillVertex = LoadShaderAsync("ArtworkFillVertex");
-        Task<byte[]> fullscreenVertex = LoadShaderAsync("FullscreenVertex");
-        Task<byte[]> pinchVertex = LoadShaderAsync("PinchVertex");
-        Task<byte[]> rotationPixel = LoadShaderAsync("RotationPixel");
-        Task<byte[]> blurHorizontalPixel = LoadShaderAsync("BlurHorizontalPixel");
-        Task<byte[]> blurVerticalPixel = LoadShaderAsync("BlurVerticalPixel");
-        Task<byte[]> ordinaryMaterialPixel = LoadShaderAsync("OrdinaryMaterialPixel");
-        Task<byte[]> materialTreatedPixel = LoadShaderAsync("MaterialTreatedPixel");
-        Task<byte[]> materialCompositePixel = LoadShaderAsync("MaterialCompositePixel");
-        Task<byte[]> pinchPixel = LoadShaderAsync("PinchPixel");
-        Task<byte[]> pinchCompositePixel = LoadShaderAsync("PinchCompositePixel");
-
-        await Task.WhenAll(
-            rotationVertex,
-            artworkFillVertex,
-            fullscreenVertex,
-            pinchVertex,
-            rotationPixel,
-            blurHorizontalPixel,
-            blurVerticalPixel,
-            ordinaryMaterialPixel,
-            materialTreatedPixel,
-            materialCompositePixel,
-            pinchPixel,
-            pinchCompositePixel);
-        return new LikeAppleShaderBytecode(
-            await rotationVertex,
-            await artworkFillVertex,
-            await fullscreenVertex,
-            await pinchVertex,
-            await rotationPixel,
-            await blurHorizontalPixel,
-            await blurVerticalPixel,
-            await ordinaryMaterialPixel,
-            await materialTreatedPixel,
-            await materialCompositePixel,
-            await pinchPixel,
-            await pinchCompositePixel);
+        if (_renderer is not null || _device is null || _disposed) return;
+        if (_state.BackgroundType != BackgroundType.LikeApple) return;
+        var renderer = new LikeAppleBackgroundRenderer(
+            _device,
+            _fftProcessor,
+            lightTheme: _state.IsBrightTheme);
+        renderer.SetIsBehindLyrics(true, animate: false);
+        _renderer = renderer;
+        _isVisible = false;
+        if (_pendingArtworkBytes is { } pending)
+        {
+            ApplyArtworkBytesLocked(pending);
+        }
     }
 
-    private static async Task<byte[]> LoadShaderAsync(string shaderName)
+    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
     {
-        StorageFile file = await StorageFile.GetFileFromApplicationUriAsync(
-            new Uri($"ms-appx:///Shaders/LikeApple/{shaderName}.bin"));
-        await using Stream stream = await file.OpenStreamForReadAsync();
-        if (stream.Length > int.MaxValue)
+        LikeAppleBackgroundRenderer? renderer;
+        lock (_lifetimeGate)
         {
-            throw new IOException($"Shader '{shaderName}' is too large.");
+            if (_disposed) return;
+            if (_state.BackgroundType != BackgroundType.LikeApple)
+            {
+                if (_isVisible) _renderer?.SetPresentationVisible(false);
+                _isVisible = false;
+                _frame = null;
+                return;
+            }
+
+            if (_renderer is null && _device is not null)
+                EnsureRendererLocked();
+            renderer = _renderer;
         }
 
-        byte[] bytecode = new byte[(int)stream.Length];
-        await stream.ReadExactlyAsync(bytecode);
-        return bytecode;
-    }
-
-    public void Update(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
-    {
-        var renderer = _renderer;
-        bool shouldRender = _state.BackgroundType == BackgroundType.LikeApple;
-        if (renderer is null || !shouldRender)
+        if (renderer is null)
         {
-            if (_isVisible) renderer?.SetPresentationVisible(false);
-            _isVisible = false;
             _frame = null;
             return;
         }
@@ -160,16 +105,16 @@ public sealed partial class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDi
             _isVisible = true;
         }
 
-        Size size = _state.Viewport(sender.Size);
+        var size = _state.Viewport(sender.CanvasSize);
         if (size.Width <= 0 || size.Height <= 0)
         {
             _frame = null;
             return;
         }
 
-        int pixelWidth = sender.ConvertDipsToPixels((float)size.Width, CanvasDpiRounding.Round);
-        int pixelHeight = sender.ConvertDipsToPixels((float)size.Height, CanvasDpiRounding.Round);
-        long now = Stopwatch.GetTimestamp();
+        var pixelWidth = sender.ConvertDipsToPixels((float)size.Width, CanvasDpiRounding.Round);
+        var pixelHeight = sender.ConvertDipsToPixels((float)size.Height, CanvasDpiRounding.Round);
+        var now = Stopwatch.GetTimestamp();
         if (pixelWidth != _pendingWidth || pixelHeight != _pendingHeight)
         {
             _pendingWidth = pixelWidth;
@@ -187,21 +132,22 @@ public sealed partial class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDi
             _renderSizeTimestamp = now;
         }
 
-        _frame = renderer.Render(_renderWidth, _renderHeight, _state.IsPlaying);
+        if (_renderWidth > 0 && _renderHeight > 0)
+            _frame = renderer.Render(_renderWidth, _renderHeight, _state.IsPlaying);
     }
 
-    public void Draw(ICanvasAnimatedControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
-        CanvasRenderTarget? frame = _frame;
+        var frame = _frame;
         if (_state.BackgroundType != BackgroundType.LikeApple || frame is null) return;
-        Size canvas = sender.Size;
-        Size viewport = _state.Viewport(canvas);
+        var canvas = sender.CanvasSize;
+        var viewport = _state.Viewport(canvas);
         session.DrawImage(frame, new Rect(0, 0, viewport.Width, viewport.Height));
-        double right = canvas.Width - viewport.Width;
-        double bottom = canvas.Height - viewport.Height;
+        var right = canvas.Width - viewport.Width;
+        var bottom = canvas.Height - viewport.Height;
         if (right <= 0 && bottom <= 0) return;
-        Size source = frame.Size;
-        double pixel = 96 / frame.Dpi;
+        var source = frame.Size;
+        var pixel = 96.0 / frame.Dpi;
         if (right > 0)
             session.DrawImage(frame, new Rect(viewport.Width, 0, right, viewport.Height),
                 new Rect(source.Width - pixel, 0, pixel, source.Height));
@@ -213,85 +159,51 @@ public sealed partial class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDi
                 new Rect(source.Width - pixel, source.Height - pixel, pixel, pixel));
     }
 
-    public async Task SetArtworkAsync(IRandomAccessStream stream)
+    public void SetArtwork(byte[] artworkBytes)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-        int requestVersion = Interlocked.Increment(ref _artworkRequestVersion);
-        Task? rendererCreationTask = _rendererCreationTask;
-        if (rendererCreationTask is not null)
+        ArgumentNullException.ThrowIfNull(artworkBytes);
+        lock (_lifetimeGate)
         {
-            await rendererCreationTask;
-        }
-        LikeAppleBackgroundRenderer? renderer = _renderer;
-        CanvasDevice? device = _device;
-        if (renderer is null || device is null) return;
-
-        CanvasBitmap? artwork = null;
-        try
-        {
-            artwork = await CanvasBitmap.LoadAsync(
-                device,
-                stream,
-                96f,
-                CanvasAlphaMode.Premultiplied);
-            artwork = ResizeArtwork(device, artwork);
-            lock (_lifetimeGate)
-            {
-                if (_disposed || !ReferenceEquals(renderer, _renderer) ||
-                    requestVersion != Volatile.Read(ref _artworkRequestVersion)) return;
-
-                renderer.SetArtwork(artwork);
-                artwork = null; // ownership moved to the renderer
-            }
-        }
-        finally
-        {
-            artwork?.Dispose();
+            if (_disposed) return;
+            _pendingArtworkBytes = artworkBytes;
+            if (_renderer is null && _device is not null)
+                EnsureRendererLocked();
+            if (_renderer is not null && _device is not null)
+                ApplyArtworkBytesLocked(artworkBytes);
         }
     }
 
-    private static CanvasBitmap ResizeArtwork(CanvasDevice device, CanvasBitmap artwork)
+    private void ApplyArtworkBytesLocked(byte[] artworkBytes)
     {
-        double width = artwork.SizeInPixels.Width;
-        double height = artwork.SizeInPixels.Height;
-        double longestDimension = Math.Max(width, height);
-        if (longestDimension <= MaximumArtworkDimension)
-        {
-            return artwork;
-        }
-
-        double scale = MaximumArtworkDimension / longestDimension;
-        float resizedWidth = Math.Max(1f, (float)Math.Round(
-            width * scale,
-            MidpointRounding.AwayFromZero));
-        float resizedHeight = Math.Max(1f, (float)Math.Round(
-            height * scale,
-            MidpointRounding.AwayFromZero));
-        var resized = new CanvasRenderTarget(
-            device,
-            resizedWidth,
-            resizedHeight,
-            96f,
-            DirectXPixelFormat.B8G8R8A8UIntNormalized,
-            CanvasAlphaMode.Premultiplied);
+        if (_device is null || _renderer is null) return;
         try
         {
-            using CanvasDrawingSession session = resized.CreateDrawingSession();
-            session.DrawImage(
-                artwork,
-                new Rect(0, 0, resizedWidth, resizedHeight),
-                artwork.Bounds,
-                1f,
-                CanvasImageInterpolation.HighQualityCubic);
-        }
-        catch
-        {
-            resized.Dispose();
-            throw;
-        }
+            using var decoded = SKBitmap.Decode(artworkBytes);
+            if (decoded is null || decoded.Width <= 0 || decoded.Height <= 0) return;
 
-        artwork.Dispose();
-        return resized;
+            var longest = Math.Max(decoded.Width, decoded.Height);
+            SKImage finalImage;
+            if (longest > MaximumArtworkDimension)
+            {
+                var scale = (double)MaximumArtworkDimension / longest;
+                var w = Math.Max(1, (int)Math.Round(decoded.Width * scale, MidpointRounding.AwayFromZero));
+                var h = Math.Max(1, (int)Math.Round(decoded.Height * scale, MidpointRounding.AwayFromZero));
+                using var resized = decoded.Resize(new SKImageInfo(w, h, SKColorType.Bgra8888, SKAlphaType.Premul),
+                    new SKSamplingOptions(SKCubicResampler.Mitchell));
+                finalImage = SKImage.FromBitmap(resized ?? decoded);
+            }
+            else
+            {
+                finalImage = SKImage.FromBitmap(decoded);
+            }
+
+            var bitmap = new CanvasBitmap(_device, finalImage, 96f, ownsImage: true);
+            _renderer.SetArtwork(bitmap);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"LikeApple SetArtwork failed: {ex.Message}");
+        }
     }
 
     public void SetLightTheme(bool isBright)
@@ -305,24 +217,19 @@ public sealed partial class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDi
         lock (_lifetimeGate)
         {
             _disposed = true;
-            DisposeRenderer();
+            DisposeRendererCore();
             _device = null;
-            _rendererCreationTask = null;
+            _pendingArtworkBytes = null;
         }
     }
 
-    private void DisposeRenderer()
+    private void DisposeRendererCore()
     {
-        lock (_lifetimeGate)
-        {
-            _resourceVersion++;
-            Interlocked.Increment(ref _artworkRequestVersion);
-            _frame = null;
-            _renderWidth = 0;
-            _renderHeight = 0;
-            _renderer?.Dispose();
-            _renderer = null;
-            _isVisible = false;
-        }
+        _frame = null;
+        _renderWidth = 0;
+        _renderHeight = 0;
+        _renderer?.Dispose();
+        _renderer = null;
+        _isVisible = false;
     }
 }

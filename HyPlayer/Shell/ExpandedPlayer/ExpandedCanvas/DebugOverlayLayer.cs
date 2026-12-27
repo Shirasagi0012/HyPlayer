@@ -1,24 +1,17 @@
+#nullable enable
 using System;
 using System.Diagnostics;
-using Windows.Foundation;
-using Windows.UI;
-using Windows.UI.Xaml.Input;
+using Avalonia.Input;
+using Avalonia.Media;
 using HyPlayer.LyricRenderer;
-using HyPlayer.UI.Effects;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Text;
-using Microsoft.Graphics.Canvas.UI;
-using Microsoft.Graphics.Canvas.UI.Xaml;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 
-/// <summary>
-///     Draws opt-in timing diagnostics over the expanded player canvas.
-/// </summary>
-public sealed partial class DebugOverlayLayer : IExpandedCanvasLayer, IDisposable
+public sealed class DebugOverlayLayer : IExpandedCanvasLayer, IDisposable
 {
     private const float OverlayWidth = 300;
-    private const float OverlayHeight = 395;
+    private const float OverlayHeight = 375;
     private const int WindowSeconds = 10;
     private const double TextRefreshMilliseconds = 250;
     private const double TrackChangeMilliseconds = 1500;
@@ -27,7 +20,7 @@ public sealed partial class DebugOverlayLayer : IExpandedCanvasLayer, IDisposabl
     private readonly FrameStatisticsWindow _window = new(WindowSeconds);
     private readonly CanvasTextFormat _textFormat = new()
     {
-        FontFamily = "Consolas",
+        FontFamily = "DejaVu Sans Mono",
         FontSize = 13,
         WordWrapping = CanvasWordWrapping.NoWrap
     };
@@ -55,16 +48,13 @@ public sealed partial class DebugOverlayLayer : IExpandedCanvasLayer, IDisposabl
     public int Order => int.MaxValue;
     public bool NeedsFrames => false;
 
-    public void CreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
-    {
-        ReleaseTextLayout();
-    }
+    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device) => ReleaseTextLayout();
 
-    public void Update(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
+    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
     {
     }
 
-    public void Draw(ICanvasAnimatedControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
         if (!_state.ShowDebugOverlay)
         {
@@ -116,7 +106,7 @@ public sealed partial class DebugOverlayLayer : IExpandedCanvasLayer, IDisposabl
             ReleaseTextLayout();
         }
 
-        var overlayX = Math.Max(8, (float)_state.Viewport(sender.Size).Width - OverlayWidth - 8);
+        var overlayX = Math.Max(8, (float)_state.Viewport(sender.CanvasSize).Width - OverlayWidth - 8);
         session.FillRectangle(overlayX, 8, OverlayWidth, OverlayHeight, _overlayColor);
         session.DrawRectangle(overlayX, 8, OverlayWidth, OverlayHeight, Colors.White, 1);
         _textLayout ??= new CanvasTextLayout(session, _text, _textFormat, OverlayWidth - 12, OverlayHeight - 8);
@@ -124,7 +114,7 @@ public sealed partial class DebugOverlayLayer : IExpandedCanvasLayer, IDisposabl
         _allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
     }
 
-    private string Describe(ICanvasAnimatedControl sender, CanvasTimingInformation timing)
+    private string Describe(SkiaCanvasControl sender, CanvasTimingInformation timing)
     {
         var pacer = _state.FramePacer;
         var timingMode = pacer.Mode switch
@@ -160,7 +150,7 @@ public sealed partial class DebugOverlayLayer : IExpandedCanvasLayer, IDisposabl
             ? 100.0 * last.HighMemoryLoadThresholdBytes / last.TotalAvailableMemoryBytes
             : 0;
         return
-            $"ExpandedPlayer / Win2D\n" +
+            $"ExpandedPlayer / SkiaSharp\n" +
             $"FPS (Draw)       {_framesPerSecond,8:F1}\n" +
             $"帧绘制           {_state.LastFrameDrawMilliseconds,8:F2} ms\n" +
             $"更新间隔         {timing.ElapsedTime.TotalMilliseconds,8:F2} ms\n" +
@@ -169,7 +159,7 @@ public sealed partial class DebugOverlayLayer : IExpandedCanvasLayer, IDisposabl
             $"更新计数         {timing.UpdateCount,8}\n" +
             $"计时状态         {timingMode} / {runningState}\n" +
             $"显示刷新率       {refreshRate,8:F1} Hz\n" +
-            $"画布 (DIP)       {sender.Size.Width:F0} x {sender.Size.Height:F0}\n" +
+            $"画布 (DIP)       {sender.CanvasSize.Width:F0} x {sender.CanvasSize.Height:F0}\n" +
             $"DPI 缩放         {_state.RasterizationScale,8:F2}x\n" +
             $"-- 最近 {WindowSeconds} 秒 --\n" +
             $"最长帧间隔       {window.LongestInterval,8:F2} ms\n" +
@@ -182,14 +172,10 @@ public sealed partial class DebugOverlayLayer : IExpandedCanvasLayer, IDisposabl
             $"托管堆 / 大对象  {last.HeapSizeBytes / 1048576.0,6:F0} / {largeObjects / 1048576.0:F0} MB\n" +
             $"进程分配速率     {_processAllocationRate / 1048576.0,8:F2} MB/s\n" +
             $"系统内存负载     {memoryLoad,5:F0} % (高 {highLoad:F0} %)\n" +
-            $"解码缓冲 建/还   {System.Threading.Interlocked.Read(ref HyPlayer.Platform.Playback.MediaSources.DecodeBufferStatistics.Created)} / {System.Threading.Interlocked.Read(ref HyPlayer.Platform.Playback.MediaSources.DecodeBufferStatistics.Returned)}\n" +
             $"最差帧           {window.WorstMarkers.Describe()}";
     }
 
-    public bool TryHandlePointer(PointerRoutedEventArgs args)
-    {
-        return false;
-    }
+    public bool TryHandlePointer(PointerEventArgs args) => false;
 
     private void ReleaseTextLayout()
     {

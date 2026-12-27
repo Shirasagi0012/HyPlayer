@@ -1,0 +1,165 @@
+<UserControl
+    x:Class="HyPlayer.Shell.ExpandedPlayer.ExpandedPlaybackControls"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    xmlns:primitives="using:HyPlayer.UI.Controls.Primitives"
+    Loaded="OnLoaded"
+    Unloaded="OnUnloaded">
+    <UserControl.Styles>
+        <Style Selector="Button.transport">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.transport:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#1A808080" />
+        </Style>
+        <Style Selector="Button.transport:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#26808080" />
+        </Style>
+    </UserControl.Styles>
+    <Grid
+        x:Name="RootGrid"
+        RowDefinitions="Auto,Auto,Auto,Auto"
+        DoubleTapped="RootGrid_DoubleTapped"
+        Tapped="RootGrid_Tapped">
+        <primitives:FluidBar
+            x:Name="ProgressBar"
+            Grid.Row="0" />
+        <Grid Grid.Row="1" Margin="0,-2,0,0">
+            <TextBlock
+                x:Name="ElapsedText"
+                HorizontalAlignment="Left"
+                FontSize="12"
+                FontWeight="SemiBold"
+                Opacity="0.6"
+                Text="0:00" />
+            <TextBlock
+                x:Name="RemainingText"
+                HorizontalAlignment="Right"
+                FontSize="12"
+                FontWeight="SemiBold"
+                Opacity="0.6"
+                Text="-0:00" />
+            <TextBlock
+                x:Name="QualityText"
+                HorizontalAlignment="Center"
+                LetterSpacing="1"
+                FontSize="11"
+                FontWeight="SemiBold"
+                Opacity="0.6"
+                Text="" />
+        </Grid>
+        <Grid Grid.Row="2" Margin="0,6,0,6" ColumnDefinitions="*,Auto,Auto,Auto,*">
+            <Button
+                x:Name="BtnPlayMode"
+                Grid.Column="0"
+                Width="36"
+                Height="36"
+                HorizontalAlignment="Left"
+                Classes="transport"
+                Click="BtnPlayMode_Click"
+                CornerRadius="18"
+                ToolTip.Tip="顺序播放">
+                <ui:FAFontIcon x:Name="IconPlayMode" FontSize="16" Glyph="&#xE169;" />
+            </Button>
+            <Button
+                x:Name="BtnPrevious"
+                Grid.Column="1"
+                Width="56"
+                Height="56"
+                Classes="transport"
+                Click="BtnPrevious_Click"
+                CornerRadius="28"
+                ToolTip.Tip="上一首">
+                <ui:FAFontIcon x:Name="IconPrevious" FontSize="26" Glyph="&#xF8AC;" />
+            </Button>
+            <Button
+                x:Name="BtnPlayPause"
+                Grid.Column="2"
+                Width="72"
+                Height="72"
+                Margin="20,0"
+                Classes="transport"
+                Click="BtnPlayPause_Click"
+                CornerRadius="36"
+                ToolTip.Tip="播放/暂停">
+                <ui:FAFontIcon x:Name="IconPlayPause" FontSize="38" Glyph="&#xF5B0;" />
+            </Button>
+            <Button
+                x:Name="BtnNext"
+                Grid.Column="3"
+                Width="56"
+                Height="56"
+                Classes="transport"
+                Click="BtnNext_Click"
+                CornerRadius="28"
+                ToolTip.Tip="下一首">
+                <ui:FAFontIcon x:Name="IconNext" FontSize="26" Glyph="&#xF8AD;" />
+            </Button>
+            <Button
+                x:Name="BtnMore"
+                Grid.Column="4"
+                Width="36"
+                Height="36"
+                HorizontalAlignment="Right"
+                Classes="transport"
+                CornerRadius="18"
+                ToolTip.Tip="更多">
+                <ui:FAFontIcon x:Name="IconMore" FontSize="16" Glyph="&#xE712;" />
+                <Button.Flyout>
+                    <ui:FAMenuFlyout
+                        Opening="MoreFlyout_Opening"
+                        Placement="Top">
+                        <ui:FAMenuFlyoutItem x:Name="ItemLike" Click="ItemLike_Click" Text="喜欢">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE006;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
+                        <ui:FAMenuFlyoutItem Click="ItemPlaylist_Click" Text="播放列表">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE142;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
+                        <ui:FAMenuFlyoutItem Click="ItemListenTogether_Click" Text="一起听">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE716;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
+                        <ui:FAMenuFlyoutSeparator />
+                        <ui:FAMenuFlyoutItem x:Name="ItemSubscribe" Click="ItemSubscribe_Click" Text="收藏到歌单">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE1DA;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
+                        <ui:FAMenuFlyoutItem x:Name="ItemDownload" Click="ItemDownload_Click" Text="下载">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE118;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
+                        <ui:FAMenuFlyoutItem x:Name="ItemComment" Click="ItemComment_Click" Text="评论">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE8F2;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
+                        <ui:FAMenuFlyoutItem x:Name="ItemShare" Click="ItemShare_Click" Text="分享">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE72D;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
+                    </ui:FAMenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+        <Grid Grid.Row="3" Opacity="0.75" ColumnDefinitions="Auto,*,Auto">
+            <ui:FAFontIcon x:Name="IconVolLow" Grid.Column="0" Margin="0,0,10,0" FontSize="14" Glyph="&#xE993;" />
+            <primitives:FluidBar x:Name="VolumeBar" Grid.Column="1" />
+            <ui:FAFontIcon x:Name="IconVolHigh" Grid.Column="2" Margin="10,0,0,0" FontSize="14" Glyph="&#xE995;" />
+        </Grid>
+    </Grid>
+</UserControl>

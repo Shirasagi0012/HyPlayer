@@ -1,23 +1,17 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
-using Windows.UI;
-using ComputeSharp.D2D1.Uwp;
+using Avalonia.Media;
 using HyPlayer.Domain;
 using HyPlayer.Domain.Settings;
+using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.UI.Effects;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Effects;
-using Microsoft.Graphics.Canvas.UI;
-using Microsoft.Graphics.Canvas.UI.Xaml;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 
-/// <summary>
-///     Win2D composable layer that owns the Isolation-mode pixel shader background.
-/// </summary>
 public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
 {
     private const double ColorBlendSeconds = 1.2;
@@ -34,9 +28,8 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
     private readonly float _random2 = Random.Shared.NextSingle();
     private readonly float _random3 = Random.Shared.NextSingle();
 
-    private PixelShaderEffect<IsolationEffect>? _effect;
-    private Vector2 _canvasSize;
-    private float3 _color1, _color2, _color3, _color4;
+    private IsolationEffect? _effect;
+    private Vector3 _color1, _color2, _color3, _color4;
     private long _colorBlendStart;
     private bool _colorsInitialized;
     private GaussianBlurEffect? _dimBlur;
@@ -59,17 +52,19 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
         _state.BackgroundType == BackgroundType.Isolation &&
         (_state.IsPlaying || _dimProgress != _dimTarget || Volatile.Read(ref _colorBlendStart) != 0);
 
-    /// <inheritdoc />
-    public void CreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
+    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device)
     {
-        _effect = new PixelShaderEffect<IsolationEffect>();
-        _canvasSize = new Vector2(
-            sender.ConvertDipsToPixels((float)sender.ActualWidth, CanvasDpiRounding.Round),
-            sender.ConvertDipsToPixels((float)sender.ActualHeight, CanvasDpiRounding.Round));
+        _effect = new IsolationEffect
+        {
+            RandomValue1 = _random1,
+            RandomValue2 = _random2,
+            RandomValue3 = _random3,
+            EnableLightWave = _enableLightWave,
+            EnableDithering = _enableDithering
+        };
     }
 
-    /// <inheritdoc />
-    public void Update(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
+    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
     {
         if (_dimProgress != _dimTarget)
         {
@@ -83,45 +78,37 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
         }
 
         if (_colorsInitialized && Volatile.Read(ref _colorBlendStart) != 0)
+        {
             lock (_colorGate)
             {
                 var blend = ColorBlendProgress();
                 ApplyColorBlend(blend);
                 if (blend >= 1) Volatile.Write(ref _colorBlendStart, 0);
             }
+        }
     }
 
-    private static Vector2 PixelSize(ICanvasAnimatedControl sender)
-    {
-        var size = sender.Size;
-        return new Vector2(
-            sender.ConvertDipsToPixels((float)size.Width, CanvasDpiRounding.Round),
-            sender.ConvertDipsToPixels((float)size.Height, CanvasDpiRounding.Round));
-    }
-
-    private void ApplyConstants()
-    {
-        _effect.ConstantBuffer = new IsolationEffect(
-            _canvasSize,
-            (float)_shaderSeconds,
-            _color1,
-            _color2,
-            _color3,
-            _color4,
-            _random1,
-            _random2,
-            _random3,
-            _enableLightWave,
-            _enableDithering);
-    }
-
-    /// <inheritdoc />
-    public void Draw(ICanvasAnimatedControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
         if (_state.BackgroundType != BackgroundType.Isolation) return;
+        _effect ??= new IsolationEffect
+        {
+            RandomValue1 = _random1,
+            RandomValue2 = _random2,
+            RandomValue3 = _random3,
+            EnableLightWave = _enableLightWave,
+            EnableDithering = _enableDithering
+        };
         if (_state.IsPlaying) _shaderSeconds += timing.ElapsedTime.TotalSeconds;
-        _canvasSize = PixelSize(sender);
-        ApplyConstants();
+
+        var size = sender.CanvasSize;
+        _effect.Resolution = new Vector2((float)size.Width, (float)size.Height);
+        _effect.DpiScale = sender.Dpi / 96f;
+        _effect.Time = (float)_shaderSeconds;
+        _effect.Color1 = _color1;
+        _effect.Color2 = _color2;
+        _effect.Color3 = _color3;
+        _effect.Color4 = _color4;
 
         var progress = _dimProgress;
         if (progress <= 0.001f)
@@ -135,7 +122,6 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
         _dimBlur.Source = _effect;
         _dimBlur.BlurAmount = DimBlurAmount * eased;
         session.DrawImage(_dimBlur);
-        var size = sender.Size;
         session.FillRectangle(0, 0, (float)size.Width, (float)size.Height,
             Color.FromArgb((byte)(255 * _dimAmount * eased), 0, 0, 0));
     }
@@ -145,6 +131,7 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
         _dimBlur?.Dispose();
         _dimBlur = null;
         _effect?.Dispose();
+        _effect = null;
     }
 
     public void SetBrightDim(bool active, float amount)

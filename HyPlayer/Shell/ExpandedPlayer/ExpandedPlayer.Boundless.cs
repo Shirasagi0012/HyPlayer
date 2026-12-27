@@ -1,12 +1,10 @@
+#nullable enable
 using System;
-using System.Linq;
-using Windows.Devices.Input;
-using Windows.Foundation;
-using Windows.UI.Text;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Input;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Animation;
+using Avalonia;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 using HyPlayer.Domain;
 
 namespace HyPlayer.Shell.ExpandedPlayer;
@@ -24,39 +22,36 @@ public sealed partial class ExpandedPlayer
     {
         _boundlessHideTimer.Tick += OnBoundlessHideTick;
         EdgeProgress.DockToBottom();
-        EdgeProgress.AddHandler(PointerMovedEvent, new PointerEventHandler(EdgeProgress_PointerMoved), true);
+        EdgeProgress.PointerMoved += EdgeProgress_PointerMoved;
         EdgeProgress.ValueDragging += ShowSeekPreview;
         EdgeProgress.ValueCommitted += value =>
         {
             ViewModel.SeekToFraction(value);
-            if (!_overProgress) SeekPreview.Visibility = Visibility.Collapsed;
+            if (!_overProgress) SeekPreview.IsVisible = false;
         };
     }
-
-    private string DetailSeparator(string? artist, string? album) =>
-        string.IsNullOrWhiteSpace(artist) || string.IsNullOrWhiteSpace(album) ? string.Empty : "·";
 
     private void ApplyControlVisibility()
     {
         var (compact, showEdge, showInline) = BoundlessLayout.Controls(
             HasBoundlessCover, _appleControlsActive, _boundlessExpanded, _isImmersive);
-        ApplePlaybackControls?.Visibility = showInline ? Visibility.Visible : Visibility.Collapsed;
-        BoundlessSeek.Visibility = ExpandControlsHint.Visibility = showEdge
-            ? Visibility.Visible : Visibility.Collapsed;
-        if (BoundlessSeek.Visibility == Visibility.Collapsed)
+        ApplePlaybackControls.IsVisible = showInline;
+        BoundlessSeek.IsVisible = showEdge;
+        ExpandControlsHint.IsVisible = showEdge;
+        if (!BoundlessSeek.IsVisible)
         {
             _overProgress = false;
-            SeekPreview.Visibility = Visibility.Collapsed;
+            SeekPreview.IsVisible = false;
         }
 
         TextBlockSongTitle.FontSize = compact ? 28 : 46;
-        TextBlockSongTitle.FontWeight = compact ? FontWeights.SemiBold : FontWeights.Bold;
-        TextBlockSongTitle.IsTextSelectionEnabled = !HasBoundlessCover;
-        SongTitleScrollView.Margin = new Thickness(0, 0, compact ? 36 : 0, 0);
-        SingerHyperlinkBtn.FontSize = AlbumHyperlinkBtn.FontSize = compact ? 15 : 20;
+        TextBlockSongTitle.FontWeight = compact ? FontWeight.SemiBold : FontWeight.Bold;
+        TextBlockSongTitle.Margin = new Thickness(0, 0, compact ? 36 : 0, 0);
+        SingerTextBlock.FontSize = AlbumTextBlock.FontSize = compact ? 15 : 20;
         SongDetails.Opacity = compact ? 0.7 : 1;
-        SongDetails.HorizontalSpacing = compact ? 6 : 12;
-        SongDetailsSeparator.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        SongDetailsSeparator.IsVisible = compact &&
+            !string.IsNullOrWhiteSpace(ViewModel.Artist) &&
+            !string.IsNullOrWhiteSpace(ViewModel.Album);
         UpdateExpandHint();
     }
 
@@ -70,45 +65,11 @@ public sealed partial class ExpandedPlayer
     private void SetBoundlessControlsExpanded(bool expanded)
     {
         if (!HasBoundlessCover || _isImmersive || _boundlessExpanded == expanded || EdgeProgress.IsDragging) return;
-        var before = SongInfo.TransformToVisual(PageContainer).TransformPoint(new Point());
-        var oldSize = TextBlockSongTitle.FontSize;
-        var shadeStart = CoverShadeStart.Offset;
-        var shadeMiddle = CoverShadeMiddle.Offset;
-        _leftPanelShiftStoryboard?.Stop();
         _boundlessExpanded = expanded;
         ApplyControlVisibility();
         RestartBoundlessTimer();
-        UpdateLayout();
         UpdateMoreButtonPlacement();
-        if (expanded) FadeTo(ApplePlaybackControls, 1, _uiSettings.ExpandAnimation ? 320 : 0);
-        if (!_uiSettings.ExpandAnimation) return;
-
-        // Keep the cover and lyrics fixed while the metadata moves to its new baseline.
-        var after = SongInfo.TransformToVisual(PageContainer).TransformPoint(new Point());
-        var storyboard = new Storyboard();
-        AddTransition(CoverShadeStart, "Offset", shadeStart, CoverShadeStart.Offset);
-        AddTransition(CoverShadeMiddle, "Offset", shadeMiddle, CoverShadeMiddle.Offset);
-        AddTransition(LeftPanelTransform, "TranslateY", before.Y - after.Y, 0);
-        AddTransition(BoundlessTitleScale, "ScaleX", oldSize / TextBlockSongTitle.FontSize, 1);
-        AddTransition(BoundlessTitleScale, "ScaleY", oldSize / TextBlockSongTitle.FontSize, 1);
-        _leftPanelShiftStoryboard = storyboard;
-        storyboard.Begin();
-
-        void AddTransition(DependencyObject target, string property, double from, double to)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = from,
-                To = to,
-                FillBehavior = FillBehavior.Stop,
-                EnableDependentAnimation = target is GradientStop,
-                Duration = TimeSpan.FromMilliseconds(350),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(animation, target);
-            Storyboard.SetTargetProperty(animation, property);
-            storyboard.Children.Add(animation);
-        }
+        UpdateCoverShade();
     }
 
     private void RestartBoundlessTimer()
@@ -117,56 +78,57 @@ public sealed partial class ExpandedPlayer
         if (_boundlessExpanded && !_overSongInfo) _boundlessHideTimer.Start();
     }
 
-    private void OnBoundlessHideTick(object sender, object e)
+    private void OnBoundlessHideTick(object? sender, EventArgs e)
     {
-        if (_overSongInfo || ApplePlaybackControls?.IsInteracting == true || MoreBtn.Flyout.IsOpen ||
-            VisualTreeHelper.GetOpenPopups(Window.Current).Any(popup => popup.IsLightDismissEnabled)) return;
+        if (_overSongInfo || ApplePlaybackControls.IsInteracting || MoreBtn.Flyout?.IsOpen == true)
+            return;
         SetBoundlessControlsExpanded(false);
     }
 
-    private void SongInfo_PointerEntered(object sender, PointerRoutedEventArgs e)
+    private void SongInfo_PointerEntered(object? sender, PointerEventArgs e)
     {
-        if (!HasBoundlessCover || e.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
+        if (!HasBoundlessCover || e.Pointer.Type != PointerType.Mouse) return;
         _overSongInfo = true;
         RestartBoundlessTimer();
         UpdateExpandHint();
     }
 
-    private void SongInfo_PointerExited(object sender, PointerRoutedEventArgs e)
+    private void SongInfo_PointerExited(object? sender, PointerEventArgs e)
     {
-        if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse) _overSongInfo = false;
+        if (e.Pointer.Type == PointerType.Mouse) _overSongInfo = false;
         RestartBoundlessTimer();
         UpdateExpandHint();
     }
 
-    private void SongInfo_KeyDown(object sender, KeyRoutedEventArgs e) => RestartBoundlessTimer();
+    private void SongInfo_KeyDown(object? sender, KeyEventArgs e) => RestartBoundlessTimer();
 
     private void UpdateExpandHint() => ExpandControlsHint.Opacity = _overSongInfo ? 1 : 0;
 
-    private void EdgeProgress_PointerEntered(object sender, PointerRoutedEventArgs e)
+    private void EdgeProgress_PointerEntered(object? sender, PointerEventArgs e)
     {
         _overProgress = true;
         EdgeProgress_PointerMoved(sender, e);
     }
 
-    private void EdgeProgress_PointerMoved(object sender, PointerRoutedEventArgs e)
+    private void EdgeProgress_PointerMoved(object? sender, PointerEventArgs e)
     {
-        if (EdgeProgress.IsDragging || EdgeProgress.ActualWidth <= 0) return;
-        ShowSeekPreview(Math.Clamp(e.GetCurrentPoint(EdgeProgress).Position.X / EdgeProgress.ActualWidth, 0, 1));
+        if (EdgeProgress.IsDragging || EdgeProgress.Bounds.Width <= 0) return;
+        ShowSeekPreview(Math.Clamp(e.GetPosition(EdgeProgress).X / EdgeProgress.Bounds.Width, 0, 1));
     }
 
-    private void EdgeProgress_PointerExited(object sender, PointerRoutedEventArgs e)
+    private void EdgeProgress_PointerExited(object? sender, PointerEventArgs e)
     {
         _overProgress = false;
-        if (!EdgeProgress.IsDragging) SeekPreview.Visibility = Visibility.Collapsed;
+        if (!EdgeProgress.IsDragging) SeekPreview.IsVisible = false;
     }
 
     private void ShowSeekPreview(double fraction)
     {
         SeekPreviewTime.Text = ExpandedPlaybackControls.FormatTime((long)(fraction * ViewModel.DurationMilliseconds / 1000));
-        SeekPreview.Visibility = Visibility.Visible;
-        var width = EdgeProgress.ActualWidth;
-        var label = SeekPreview.ActualWidth > 0 ? SeekPreview.ActualWidth : 70;
-        SeekPreviewOffset.X = Math.Clamp(fraction * width - label / 2, 0, Math.Max(0, width - label));
+        SeekPreview.IsVisible = true;
+        var width = EdgeProgress.Bounds.Width;
+        var label = SeekPreview.Bounds.Width > 0 ? SeekPreview.Bounds.Width : 70;
+        if (SeekPreview.RenderTransform is TranslateTransform tt)
+            tt.X = Math.Clamp(fraction * width - label / 2, 0, Math.Max(0, width - label));
     }
 }

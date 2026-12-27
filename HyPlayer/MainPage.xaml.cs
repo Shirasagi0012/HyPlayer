@@ -217,11 +217,24 @@ public sealed partial class MainPage : UserControl
 
     private void PresentExpandedSurface()
     {
-        // PORT-TODO(M3): Instantiate and host Shell/ExpandedPlayer once migrated in M3.
-        Ioc.Default.GetRequiredService<INotificationService>()
-            .ShowMessage("全屏播放页待迁移", "ExpandedPlayer 将在 M3 阶段接入。");
-        Dispatcher.UIThread.Post(() =>
-            Ioc.Default.GetRequiredService<IPlaybackSurfaceCoordinator>().Collapse());
+        if (ExpandedPlayer.Content is not Shell.ExpandedPlayer.ExpandedPlayer)
+        {
+            ExpandedPlayer.Content = new Shell.ExpandedPlayer.ExpandedPlayer();
+        }
+
+        if (ExpandedPlayerPositionOffset is { } expandedOffset)
+        {
+            expandedOffset.X = 0;
+            expandedOffset.Y = 0;
+        }
+
+        ExpandedPlayer.IsVisible = true;
+        ExpandedPlayer.IsHitTestVisible = true;
+        MainFrame.IsVisible = false;
+        GridPlayBarMarginBlur.IsVisible = false;
+        GridPlayBar.BorderThickness = new Thickness(0);
+        GridPlayBar.Background = Brushes.Transparent;
+        ApplyPlaybarVisibility(false);
     }
 
     private void RestoreCompactSurface()

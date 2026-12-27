@@ -4,6 +4,7 @@ using HyPlayer.Application.Loading;
 using HyPlayer.Application.Navigation;
 using HyPlayer.Features.Lyrics.Effects;
 using HyPlayer.Platform.Xaml;
+using HyPlayer.Shell.ExpandedPlayer;
 using HyPlayer.Shell.Input;
 using HyPlayer.Shell.Login;
 using HyPlayer.Shell.Navigation;
@@ -61,7 +62,6 @@ internal static partial class HyPlayerComposition
         depository.AddTransient<FavoriteViewModel>();
         depository.AddTransient<AlbumPageViewModel>();
         depository.AddTransient<PlayBarViewModel>();
-
-        // PORT-TODO(M4): Register ExpandedPlayerViewModel when ExpandedPlayer is migrated in M4.
+        depository.AddTransient<ExpandedPlayerViewModel>();
     }
 }

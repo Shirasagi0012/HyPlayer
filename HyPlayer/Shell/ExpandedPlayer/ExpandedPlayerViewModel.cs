@@ -1,11 +1,12 @@
+#nullable enable
 using System;
 using System.ComponentModel;
 using System.Threading.Tasks;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Imaging;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using CommunityToolkit.WinUI.Helpers;
 using HyPlayer.Application.Threading;
 using HyPlayer.Domain.Lyrics;
 using HyPlayer.Domain.Settings;
@@ -20,14 +21,6 @@ namespace HyPlayer.Shell.ExpandedPlayer;
 public partial class ExpandedPlayerViewModel : ObservableObject, IDisposable
 {
     private readonly IAuthService _authService;
-
-    // ── Services ──────────────────────────────────────────────
-    private readonly WeakEventListener<ExpandedPlayerViewModel, object?, SongLikeStatusChangedEventArgs>
-        _songLikeStatusChangedListener;
-
-    private readonly WeakEventListener<ExpandedPlayerViewModel, object?, PropertyChangedEventArgs>
-        _stateChangedListener;
-
     private readonly IUIThreadDispatcher _uiThreadDispatcher;
     private bool _disposedValue;
 
@@ -51,27 +44,20 @@ public partial class ExpandedPlayerViewModel : ObservableObject, IDisposable
         UISettings = uiSettings;
         LyricSettings = lyricSettings;
         _authService = authService;
-        SyncFromState();
-        _stateChangedListener = new WeakEventListener<ExpandedPlayerViewModel, object?, PropertyChangedEventArgs>(this)
-        {
-            OnEventAction = static (instance, _, args) => instance.OnPlaybackStatePropertyChanged(args.PropertyName),
-            OnDetachAction = weakEventListener => { State.PropertyChanged -= weakEventListener.OnEvent; }
-        };
-        State.PropertyChanged += _stateChangedListener.OnEvent;
-        _songLikeStatusChangedListener =
-            new WeakEventListener<ExpandedPlayerViewModel, object?, SongLikeStatusChangedEventArgs>(this)
-            {
-                OnEventAction = static (instance, _, args) =>
-                    instance.RunOnUIThread(() => instance.IsLiked = args.IsLiked),
-                OnDetachAction = weakEventListener =>
-                {
-                    _authService.SongLikeStatusChanged -= weakEventListener.OnEvent;
-                }
-            };
-        _authService.SongLikeStatusChanged += _songLikeStatusChangedListener.OnEvent;
-    }
 
-    // ── Observable properties ─────────────────────────────────
+        try
+        {
+            using var stream = AssetLoader.Open(new Uri("avares://HyPlayer/Assets/icon.png"));
+            Cover = new Bitmap(stream);
+        }
+        catch
+        {
+        }
+
+        SyncFromState();
+        State.PropertyChanged += OnPlaybackStatePropertyChanged;
+        _authService.SongLikeStatusChanged += OnSongLikeStatusChanged;
+    }
 
     [ObservableProperty] public partial SingleSongBase? NowPlayingProviderItem { get; set; }
 
@@ -101,29 +87,17 @@ public partial class ExpandedPlayerViewModel : ObservableObject, IDisposable
     }
 
     [ObservableProperty] public partial double Volume { get; set; }
-
     [ObservableProperty] public partial string ActiveStrategyId { get; set; } = "seq";
-
     [ObservableProperty] public partial HyLyricInfo LyricInfo { get; set; } = new();
-
     [ObservableProperty] public partial int LyricIndex { get; set; }
-
     [ObservableProperty] public partial bool IsInFm { get; set; }
-
     [ObservableProperty] public partial string QualityTag { get; set; } = string.Empty;
-
     [ObservableProperty] public partial bool IsLoadingTrack { get; set; }
-
-    [ObservableProperty] public partial string SongName { get; set; }
-
-    [ObservableProperty] public partial string Album { get; set; }
-
-    [ObservableProperty] public partial string Artist { get; set; }
-
-    [ObservableProperty] public partial BitmapImage Cover { get; set; } = new(new Uri("ms-appx:///Assets/icon.png"));
-
+    [ObservableProperty] public partial string SongName { get; set; } = string.Empty;
+    [ObservableProperty] public partial string Album { get; set; } = string.Empty;
+    [ObservableProperty] public partial string Artist { get; set; } = string.Empty;
+    [ObservableProperty] public partial Bitmap? Cover { get; set; }
     [ObservableProperty] public partial bool IsLiked { get; set; }
-
     [ObservableProperty] public partial bool IsPlaylistVisible { get; set; }
 
     [ObservableProperty]
@@ -132,45 +106,26 @@ public partial class ExpandedPlayerViewModel : ObservableObject, IDisposable
 
     public SolidColorBrush PlaybackAccentBrush => DisplayedTheme.AccentBrush;
 
-    // ── Expose services for code-behind that still needs them ─
     public PlayCoreBase PlayCore { get; }
-
     public IPlaybackControlService Control { get; }
-
     public PlaybackStateService State { get; }
-
     public ILyricService LyricService { get; }
-
     public PlaybackSettings PlaybackSettings { get; }
-
     public UISettings UISettings { get; }
-
     public LyricSettings LyricSettings { get; }
 
-    // ── Commands ──────────────────────────────────────────────
+    [RelayCommand]
+    private void TogglePlayPause() => Control.TogglePlayPause();
 
     [RelayCommand]
-    private void TogglePlayPause()
-    {
-        Control.TogglePlayPause();
-    }
+    private async Task MoveNextAsync() => await Control.MoveNextAndPlayAsync(true);
 
     [RelayCommand]
-    private async Task MoveNextAsync()
-    {
-        await Control.MoveNextAndPlayAsync(true);
-    }
-
-    [RelayCommand]
-    private async Task MovePreviousAsync()
-    {
-        await Control.MovePreviousAndPlayAsync();
-    }
+    private async Task MovePreviousAsync() => await Control.MovePreviousAndPlayAsync();
 
     [RelayCommand]
     private async Task ChangePlayMode()
     {
-        // Cycle: seq → sgl → shn → seq
         var next = ActiveStrategyId switch
         {
             "seq" => "sgl",
@@ -183,10 +138,7 @@ public partial class ExpandedPlayerViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task SeekAsync(TimeSpan position)
-    {
-        await Control.SeekAsync(position);
-    }
+    private async Task SeekAsync(TimeSpan position) => await Control.SeekAsync(position);
 
     [RelayCommand]
     private void LikeSong()
@@ -196,16 +148,18 @@ public partial class ExpandedPlayerViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void TogglePlaylist()
+    private void TogglePlaylist() => IsPlaylistVisible = !IsPlaylistVisible;
+
+    private void OnSongLikeStatusChanged(object? sender, SongLikeStatusChangedEventArgs args)
     {
-        IsPlaylistVisible = !IsPlaylistVisible;
+        RunOnUIThread(() => IsLiked = args.IsLiked);
     }
 
-    private void OnPlaybackStatePropertyChanged(string? propertyName)
+    private void OnPlaybackStatePropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
         RunOnUIThread(() =>
         {
-            switch (propertyName)
+            switch (args.PropertyName)
             {
                 case nameof(PlaybackStateService.NowPlayingProviderItem):
                 case nameof(PlaybackStateService.NowPlayingSnapshot):
@@ -246,10 +200,6 @@ public partial class ExpandedPlayerViewModel : ObservableObject, IDisposable
         });
     }
 
-    /// <summary>
-    ///     Pull current values from PlaybackStateService into ViewModel properties.
-    ///     Called on activation and can be called when navigating to the page.
-    /// </summary>
     public void SyncFromState()
     {
         NowPlayingProviderItem = State.NowPlayingProviderItem ?? PlayCore.CurrentSong;
@@ -279,28 +229,13 @@ public partial class ExpandedPlayerViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void RunOnUIThread(Action action)
-    {
-        _ = _uiThreadDispatcher.TryRunAsync(action);
-    }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (!_disposedValue)
-        {
-            if (disposing)
-            {
-                _stateChangedListener.Detach();
-                _songLikeStatusChangedListener.Detach();
-            }
-
-            _disposedValue = true;
-        }
-    }
+    private void RunOnUIThread(Action action) => _ = _uiThreadDispatcher.TryRunAsync(action);
 
     public void Dispose()
     {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
+        if (_disposedValue) return;
+        _disposedValue = true;
+        State.PropertyChanged -= OnPlaybackStatePropertyChanged;
+        _authService.SongLikeStatusChanged -= OnSongLikeStatusChanged;
     }
 }

@@ -1,18 +1,14 @@
+#nullable enable
 using System;
 using System.ComponentModel;
-using System.Numerics;
-using Windows.System.Profile;
-using Windows.UI.Composition;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Automation;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Hosting;
-using Windows.UI.Xaml.Input;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
+using FluentAvalonia.UI.Controls;
 using HyPlayer.Features.Account.Services;
 using HyPlayer.Features.Playback.Services;
-using HyPlayer.Platform.Xaml;
-using HyPlayer.UI.Controls.Primitives;
 using HyPlayer.UI.Playback.PlayBar;
 
 namespace HyPlayer.Shell.ExpandedPlayer;
@@ -23,19 +19,9 @@ public sealed partial class ExpandedPlaybackControls : UserControl
     private readonly PlaybackStateService _playbackState = Ioc.Default.GetRequiredService<PlaybackStateService>();
     private readonly PlaybackSurfaceStore _surfaceStore = Ioc.Default.GetRequiredService<PlaybackSurfaceStore>();
     private bool _isAttached;
-    private const float IconSwapScale = 0.6f;
-
     private long _lastElapsedSecond = -1;
     private long _lastRemainingSecond = -1;
-    private bool? _qualityHostBright;
-    private int _qualityVersion;
-    private bool _showingTransition;
-    private TextGlowEffect? _textGlow;
-    private readonly Windows.UI.ViewManagement.UISettings _systemSettings = new();
-    private readonly PressSpring _playModeSpring;
-    private readonly PressSpring _previousSpring;
-    private readonly PressSpring _playPauseSpring;
-    private readonly PressSpring _nextSpring;
+    private ExpandedPlayerViewModel? _viewModel;
 
     public ExpandedPlaybackControls()
     {
@@ -44,42 +30,25 @@ public sealed partial class ExpandedPlaybackControls : UserControl
         ProgressBar.ValueCommitted += ProgressBar_ValueCommitted;
         VolumeBar.ValueDragging += VolumeBar_ValueChanged;
         VolumeBar.ValueCommitted += VolumeBar_ValueChanged;
-        _playModeSpring = new PressSpring(BtnPlayMode, AnimationsEnabled);
-        _previousSpring = new PressSpring(BtnPrevious, AnimationsEnabled);
-        _playPauseSpring = new PressSpring(BtnPlayPause, AnimationsEnabled);
-        _nextSpring = new PressSpring(BtnNext, AnimationsEnabled);
-        _ = new PressSpring(BtnMore, AnimationsEnabled);
-        if (AnalyticsInfo.VersionInfo.DeviceFamily == "Windows.Xbox")
-            ItemDesktopLyrics.Visibility = Visibility.Collapsed;
     }
 
     public ExpandedPlayerViewModel? ViewModel
     {
-        get;
+        get => _viewModel;
         set
         {
-            if (ReferenceEquals(field, value)) return;
+            if (ReferenceEquals(_viewModel, value)) return;
             Detach();
-            field = value;
-            Bindings.Update();
+            _viewModel = value;
+            DataContext = value;
             if (IsLoaded) Attach();
         }
     }
 
-    internal bool IsInteracting => ProgressBar.IsDragging || VolumeBar.IsDragging || MoreFlyout.IsOpen;
+    internal bool IsInteracting => ProgressBar.IsDragging || VolumeBar.IsDragging || BtnMore.Flyout?.IsOpen == true;
 
-    private bool AnimationsEnabled() =>
-        ViewModel?.UISettings.ExpandAnimation != false && _systemSettings.AnimationsEnabled;
-
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        Attach();
-    }
-
-    private void OnUnloaded(object sender, RoutedEventArgs e)
-    {
-        Detach();
-    }
+    private void OnLoaded(object? sender, RoutedEventArgs e) => Attach();
+    private void OnUnloaded(object? sender, RoutedEventArgs e) => Detach();
 
     private void Attach()
     {
@@ -101,9 +70,9 @@ public sealed partial class ExpandedPlaybackControls : UserControl
     private void PlaybackState_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(PlaybackStateService.IsTransitioning)) return;
-        _ = this.RunOnUIThreadAsync(() =>
+        Dispatcher.UIThread.Post(() =>
         {
-            if (_isAttached) RefreshQuality(true);
+            if (_isAttached) RefreshQuality();
         });
     }
 
@@ -123,7 +92,7 @@ public sealed partial class ExpandedPlaybackControls : UserControl
                 break;
             case nameof(ExpandedPlayerViewModel.IsLoadingTrack):
                 RefreshPlayState();
-                RefreshQuality(true);
+                RefreshQuality();
                 break;
             case nameof(ExpandedPlayerViewModel.IsInFm):
                 RefreshFmState();
@@ -136,13 +105,17 @@ public sealed partial class ExpandedPlaybackControls : UserControl
                 _lastElapsedSecond = -1;
                 _lastRemainingSecond = -1;
                 RefreshProgress();
-                RefreshQuality(true);
+                RefreshQuality();
                 break;
             case nameof(ExpandedPlayerViewModel.QualityTag):
-                RefreshQuality(true);
+                RefreshQuality();
                 break;
             case nameof(ExpandedPlayerViewModel.Volume):
                 RefreshVolume();
+                break;
+            case nameof(ExpandedPlayerViewModel.DisplayedTheme):
+            case nameof(ExpandedPlayerViewModel.PlaybackAccentBrush):
+                ApplyAccentBrush();
                 break;
         }
     }
@@ -151,12 +124,31 @@ public sealed partial class ExpandedPlaybackControls : UserControl
     {
         _lastElapsedSecond = -1;
         _lastRemainingSecond = -1;
+        ApplyAccentBrush();
         RefreshProgress();
-        RefreshPlayState(false);
+        RefreshPlayState();
         RefreshFmState();
         RefreshPlayMode();
         RefreshVolume();
-        RefreshQuality(false);
+        RefreshQuality();
+    }
+
+    private void ApplyAccentBrush()
+    {
+        if (ViewModel is not { } vm) return;
+        var brush = vm.PlaybackAccentBrush;
+        ProgressBar.BarBrush = brush;
+        VolumeBar.BarBrush = brush;
+        ElapsedText.Foreground = brush;
+        RemainingText.Foreground = brush;
+        QualityText.Foreground = brush;
+        IconPlayMode.Foreground = brush;
+        IconPrevious.Foreground = brush;
+        IconPlayPause.Foreground = brush;
+        IconNext.Foreground = brush;
+        IconMore.Foreground = brush;
+        IconVolLow.Foreground = brush;
+        IconVolHigh.Foreground = brush;
     }
 
     private void RefreshPlayMode()
@@ -171,11 +163,10 @@ public sealed partial class ExpandedPlaybackControls : UserControl
                 _ => ("\uE169", "顺序播放")
             };
         IconPlayMode.Glyph = glyph;
-        ToolTipService.SetToolTip(BtnPlayMode, text);
-        AutomationProperties.SetName(BtnPlayMode, viewModel.IsInFm ? text : "播放顺序");
+        ToolTip.SetTip(BtnPlayMode, text);
     }
 
-    private void RefreshQuality(bool animate)
+    private void RefreshQuality()
     {
         var transitioning = _playbackState.IsTransitioning;
         var text = transitioning
@@ -184,84 +175,24 @@ public sealed partial class ExpandedPlaybackControls : UserControl
                 ? string.Empty
                 : PlayBarViewModel.GetQualityTagText(snapshot, viewModel.QualityTag,
                     viewModel.PlaybackSettings.AudioRate, viewModel.IsLoadingTrack);
-        if (QualityText.Text == text && _showingTransition == transitioning && _qualityHostBright is not null)
-            return;
-        _showingTransition = transitioning;
-        _textGlow ??= new TextGlowEffect(QualityRevealHost, QualityMaskSource, QualityRevealText, QualityBloomHost,
-            QualityFillHost);
+        QualityText.Text = text;
+        QualityText.Opacity = transitioning ? 1.0 : 0.6;
         ProgressBar.IsGlowing = transitioning;
-        AnimateQualityHost(transitioning);
-        if (!transitioning) _textGlow.SetActive(false);
-        var version = ++_qualityVersion;
-        if (!animate || string.IsNullOrEmpty(QualityText.Text))
-        {
-            QualityText.Text = text;
-            QualityText.Opacity = transitioning ? 0 : 1;
-            if (transitioning) _textGlow.SetActive(true);
-            return;
-        }
-
-        var visual = ElementCompositionPreview.GetElementVisual(QualityText);
-        var compositor = visual.Compositor;
-        var fadeOut = compositor.CreateScalarKeyFrameAnimation();
-        fadeOut.InsertKeyFrame(1f, 0f);
-        fadeOut.Duration = TimeSpan.FromMilliseconds(150);
-        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-        visual.StartAnimation("Opacity", fadeOut);
-        batch.End();
-        batch.Completed += (_, _) =>
-        {
-            if (version != _qualityVersion) return;
-            QualityText.Text = text;
-            QualityText.Opacity = transitioning ? 0 : 1;
-            if (transitioning) _textGlow.SetActive(true);
-            var fadeIn = compositor.CreateScalarKeyFrameAnimation();
-            fadeIn.InsertKeyFrame(1f, 1f);
-            fadeIn.Duration = TimeSpan.FromMilliseconds(240);
-            visual.StartAnimation("Opacity", fadeIn);
-        };
     }
 
-    private void AnimateQualityHost(bool bright)
-    {
-        if (_qualityHostBright == bright) return;
-        var visual = ElementCompositionPreview.GetElementVisual(QualityHost);
-        if (_qualityHostBright is null)
-        {
-            visual.Opacity = bright ? 1f : 0.6f;
-            _qualityHostBright = bright;
-            return;
-        }
-
-        _qualityHostBright = bright;
-        var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(1f, bright ? 1f : 0.6f);
-        fade.Duration = TimeSpan.FromMilliseconds(500);
-        visual.StartAnimation("Opacity", fade);
-    }
-
-    private void RefreshPlayState(bool animate = true)
+    private void RefreshPlayState()
     {
         if (ViewModel is not { } viewModel) return;
         var playing = PlayBarViewModel.ShowsPauseAction(viewModel.IsPlaying, viewModel.IsLoadingTrack);
-        var glyph = playing ? "\uF8AE" : "\uF5B0";
-        var changed = IconPlayPause.Glyph != glyph;
-        IconPlayPause.Glyph = glyph;
-        var text = playing ? "暂停" : "播放";
-        AutomationProperties.SetName(BtnPlayPause, text);
-        ToolTipService.SetToolTip(BtnPlayPause, text);
-        if (!changed || !animate || !IsLoaded || !AnimationsEnabled()) return;
-        PressSpring.Start(IconPlayPause, Vector3.One, PressSpring.ReleaseDamping, PressSpring.ReleasePeriod,
-            new Vector3(IconSwapScale, IconSwapScale, 1));
+        IconPlayPause.Glyph = playing ? "\uF8AE" : "\uF5B0";
+        ToolTip.SetTip(BtnPlayPause, playing ? "暂停" : "播放");
     }
 
     private void RefreshFmState()
     {
         if (ViewModel is not { } viewModel) return;
         IconPrevious.Glyph = viewModel.IsInFm ? "\uE7E8" : "\uF8AC";
-        var text = viewModel.IsInFm ? "退出私人 FM" : "上一首";
-        AutomationProperties.SetName(BtnPrevious, text);
-        ToolTipService.SetToolTip(BtnPrevious, text);
+        ToolTip.SetTip(BtnPrevious, viewModel.IsInFm ? "退出私人 FM" : "上一首");
     }
 
     private void RefreshVolume()
@@ -310,10 +241,7 @@ public sealed partial class ExpandedPlaybackControls : UserControl
         UpdateTimeTexts(value * duration, duration);
     }
 
-    private void ProgressBar_ValueCommitted(double value)
-    {
-        ViewModel?.SeekToFraction(value);
-    }
+    private void ProgressBar_ValueCommitted(double value) => ViewModel?.SeekToFraction(value);
 
     private void VolumeBar_ValueChanged(double value)
     {
@@ -321,95 +249,40 @@ public sealed partial class ExpandedPlaybackControls : UserControl
         viewModel.Control.Volume = Math.Round(value * 100) / 100;
     }
 
-    private void BtnPlayMode_Click(object sender, RoutedEventArgs e)
-    {
+    private void BtnPlayMode_Click(object? sender, RoutedEventArgs e) =>
         _surfaceStore.RequestCommand(PlaybackSurfaceCommand.ChangePlayMode);
-        _playModeSpring.Pulse();
-    }
 
-    private void BtnPrevious_Click(object sender, RoutedEventArgs e)
-    {
+    private void BtnPrevious_Click(object? sender, RoutedEventArgs e) =>
         _surfaceStore.RequestCommand(PlaybackSurfaceCommand.MovePrevious);
-        _previousSpring.Pulse();
-        if (AnimationsEnabled()) PressSpring.Nudge(IconPrevious, -1);
-    }
 
-    private void BtnPlayPause_Click(object sender, RoutedEventArgs e)
-    {
+    private void BtnPlayPause_Click(object? sender, RoutedEventArgs e) =>
         _surfaceStore.RequestCommand(PlaybackSurfaceCommand.TogglePlayback);
-        _playPauseSpring.Pulse();
-    }
 
-    private void BtnNext_Click(object sender, RoutedEventArgs e)
-    {
+    private void BtnNext_Click(object? sender, RoutedEventArgs e) =>
         _surfaceStore.RequestCommand(PlaybackSurfaceCommand.MoveNext);
-        _nextSpring.Pulse();
-        if (AnimationsEnabled()) PressSpring.Nudge(IconNext, 1);
-    }
 
-    private void RootGrid_Tapped(object sender, TappedRoutedEventArgs e)
-    {
-        e.Handled = true;
-    }
+    private void RootGrid_Tapped(object? sender, TappedEventArgs e) => e.Handled = true;
+    private void RootGrid_DoubleTapped(object? sender, TappedEventArgs e) => e.Handled = true;
 
-    private void RootGrid_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
-    {
-        e.Handled = true;
-    }
-
-    private void MoreFlyout_Opening(object sender, object e)
+    private void MoreFlyout_Opening(object? sender, EventArgs e)
     {
         var songId = ViewModel?.NowPlayingProviderItem?.ActualId;
         var isNetease = ViewModel?.NowPlayingSnapshot is { IsLocal: false };
         var isLiked = !string.IsNullOrEmpty(songId) && _auth.LikedSongs.Contains(songId);
         ItemLike.Text = isLiked ? "取消喜欢" : "喜欢";
-        ItemLikeIcon.Glyph = isLiked ? "\uE00B" : "\uE006";
-        ItemLike.Visibility = isNetease ? Visibility.Visible : Visibility.Collapsed;
-        ItemSubscribe.Visibility = isNetease ? Visibility.Visible : Visibility.Collapsed;
-        ItemDownload.Visibility = isNetease ? Visibility.Visible : Visibility.Collapsed;
-        ItemShare.Visibility = isNetease ? Visibility.Visible : Visibility.Collapsed;
-        ItemComment.Visibility = isNetease && ViewModel?.UISettings.NotClearMode == true
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        ItemLike.IconSource = new FAFontIconSource { Glyph = isLiked ? "\uE00B" : "\uE006" };
+        ItemLike.IsVisible = isNetease;
+        ItemSubscribe.IsVisible = isNetease;
+        ItemDownload.IsVisible = isNetease;
+        ItemShare.IsVisible = isNetease;
+        ItemComment.IsVisible = isNetease && ViewModel?.UISettings.NotClearMode == true;
     }
 
-    private void ItemLike_Click(object sender, RoutedEventArgs e)
-    {
-        _surfaceStore.RequestCommand(PlaybackSurfaceCommand.ToggleLike);
-    }
-
-    private void ItemPlaylist_Click(object sender, RoutedEventArgs e)
-    {
-        _surfaceStore.RequestCommand(PlaybackSurfaceCommand.ShowQueue, BtnMore);
-    }
-
-    private void ItemDesktopLyrics_Click(object sender, RoutedEventArgs e)
-    {
-        _surfaceStore.RequestCommand(PlaybackSurfaceCommand.OpenDesktopLyrics);
-    }
-
-    private void ItemListenTogether_Click(object sender, RoutedEventArgs e)
-    {
-        _surfaceStore.RequestCommand(PlaybackSurfaceCommand.OpenListenTogether);
-    }
-
-    private void ItemSubscribe_Click(object sender, RoutedEventArgs e)
-    {
-        _surfaceStore.RequestCommand(PlaybackSurfaceCommand.AddToSongList);
-    }
-
-    private void ItemDownload_Click(object sender, RoutedEventArgs e)
-    {
-        _surfaceStore.RequestCommand(PlaybackSurfaceCommand.Download);
-    }
-
-    private void ItemComment_Click(object sender, RoutedEventArgs e)
-    {
-        _surfaceStore.RequestCommand(PlaybackSurfaceCommand.OpenComments);
-    }
-
-    private void ItemShare_Click(object sender, RoutedEventArgs e)
-    {
-        _surfaceStore.RequestCommand(PlaybackSurfaceCommand.Share);
-    }
+    private void ItemLike_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.ToggleLike);
+    private void ItemPlaylist_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.ShowQueue, BtnMore);
+    private void ItemListenTogether_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.OpenListenTogether);
+    private void ItemSubscribe_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.AddToSongList);
+    private void ItemDownload_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.Download);
+    private void ItemComment_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.OpenComments);
+    private void ItemShare_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.Share);
 }

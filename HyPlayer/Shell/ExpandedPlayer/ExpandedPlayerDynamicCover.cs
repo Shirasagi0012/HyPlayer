@@ -1,89 +1,72 @@
+#nullable enable
 using System;
 using System.ComponentModel;
-using System.Numerics;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Threading;
 using HyPlayer.Domain;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Playback.DynamicCover;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using Windows.Foundation;
-using Windows.Media.Core;
-using Windows.Media.Playback;
-using Windows.Storage;
-using Windows.Storage.Streams;
-using Windows.System;
-using Windows.UI.Composition;
-using Windows.UI.Core;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Controls;
-using Windows.UI.Xaml.Hosting;
-using Windows.UI.Xaml.Media;
-using Windows.UI.Xaml.Media.Imaging;
 
 namespace HyPlayer.Shell.ExpandedPlayer;
 
+/// <summary>
+/// Cross-platform dynamic cover player for Avalonia/Linux using ffmpeg to stream
+/// looped BGRA video frames into a WriteableBitmap overlaid on the album cover.
+/// </summary>
 internal sealed class ExpandedPlayerDynamicCover : IDisposable
 {
-    internal const double MaxSurfaceEdge = 1440;
-    internal static readonly TimeSpan CrossfadeDuration = TimeSpan.FromMilliseconds(800);
-    internal static readonly TimeSpan LoopCheckInterval = TimeSpan.FromMilliseconds(100);
-    internal static readonly TimeSpan MinimumCrossfadeLoop = TimeSpan.FromSeconds(3);
-
-    private readonly Control _host;
+    private const int DecodeEdge = 512;
+    private readonly Image _videoTarget;
+    private readonly Border _videoClipHost;
     private readonly IDynamicCoverService _service;
     private readonly PlaybackSettings _settings;
     private readonly IBackgroundTaskRunner _taskRunner;
     private readonly Action _coverChanged;
-    private readonly DispatcherQueue _dispatcher;
-    private readonly Compositor _compositor;
-    private FrameworkElement? _target;
-    private LoadOperation? _loading;
+    private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _decodeCts;
+    private Process? _ffmpegProcess;
+    private WriteableBitmap? _frameBitmap;
     private SingleSongBase? _song;
     private string? _songKey;
     private DynamicCoverVideo? _pendingVideo;
-    private VideoSlot? _active;
-    private VideoSlot? _standby;
-    private CompositionRoundedRectangleGeometry? _clipGeometry;
-    private CompositionGeometricClip? _clip;
-    private SpriteVisual? _visual;
-    private SpriteVisual? _overlay;
-    private DispatcherQueueTimer? _loopTimer;
-    private CompositionScopedBatch? _fadeBatch;
     private int _generation;
-    private bool _crossfade;
-    private bool _videoAttached;
-    private bool _videoShown;
-    private bool _windowVisible;
     private bool _disposed;
 
     public ExpandedPlayerDynamicCover(
-        Control host,
+        Border videoClipHost,
+        Image videoTarget,
         IDynamicCoverService service,
         PlaybackSettings settings,
         IBackgroundTaskRunner taskRunner,
         Action coverChanged)
     {
-        _host = host;
+        _videoClipHost = videoClipHost;
+        _videoTarget = videoTarget;
         _service = service;
         _settings = settings;
         _taskRunner = taskRunner;
         _coverChanged = coverChanged;
-        _dispatcher = DispatcherQueue.GetForCurrentThread();
-        _compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
-        _windowVisible = Window.Current.Visible;
         _settings.PropertyChanged += OnSettingsChanged;
-        Window.Current.VisibilityChanged += OnWindowVisibilityChanged;
     }
 
-    public InMemoryRandomAccessStream? Poster { get; private set; }
+    public byte[]? Poster { get; private set; }
 
     public void Load(SingleSongBase? song, bool forceRefresh = false)
     {
-        if (!_dispatcher.HasThreadAccess)
+        if (!Dispatcher.UIThread.CheckAccess())
         {
-            _dispatcher.TryEnqueue(() => Load(song, forceRefresh));
+            Dispatcher.UIThread.Post(() => Load(song, forceRefresh));
             return;
         }
 
@@ -95,22 +78,19 @@ internal sealed class ExpandedPlayerDynamicCover : IDisposable
         Restart(forceRefresh);
     }
 
-    public void OnCoverDisplayed(object cover, BitmapImage bitmap)
+    public void OnCoverDisplayed(object cover, Bitmap bitmap)
     {
-        if (_disposed || Poster is null || !ReferenceEquals(cover, Poster) || _pendingVideo is not { } video) return;
+        if (_disposed || Poster is null || !ReferenceEquals(cover, Poster) || _pendingVideo is not { } video)
+            return;
         _pendingVideo = null;
-        StartVideo(video, SurfaceSizeFor((uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight));
+        StartVideo(video, bitmap.PixelSize.Width, bitmap.PixelSize.Height);
     }
 
-    public void UpdateLayout()
+    public void UpdateLayout(CornerRadius cornerRadius, Stretch stretch)
     {
-        if (_visual is null || _clipGeometry is null || _target is null) return;
-        var size = new Vector2((float)_target.ActualWidth, (float)_target.ActualHeight);
-        _visual.Size = size;
-        _clipGeometry.Size = size;
-        var border = _host.BorderThickness;
-        var radius = _host.CornerRadius.TopLeft - Math.Max(border.Left, border.Top);
-        _clipGeometry.CornerRadius = new Vector2((float)Math.Clamp(radius, 0, Math.Min(size.X, size.Y) / 2));
+        if (_disposed) return;
+        _videoClipHost.CornerRadius = cornerRadius;
+        _videoTarget.Stretch = stretch;
     }
 
     public void Dispose()
@@ -119,28 +99,8 @@ internal sealed class ExpandedPlayerDynamicCover : IDisposable
         Reset();
         _disposed = true;
         _settings.PropertyChanged -= OnSettingsChanged;
-        Window.Current.VisibilityChanged -= OnWindowVisibilityChanged;
-        if (_target is not null) _target.SizeChanged -= OnTargetSizeChanged;
-        _target = null;
-        if (_loopTimer is not null)
-        {
-            _loopTimer.Stop();
-            _loopTimer.Tick -= OnLoopTimerTick;
-            _loopTimer = null;
-        }
-
-        DisposeSlot(_active);
-        DisposeSlot(_standby);
-        _active = null;
-        _standby = null;
-        _overlay?.Dispose();
-        _visual?.Dispose();
-        _clip?.Dispose();
-        _clipGeometry?.Dispose();
-        _overlay = null;
-        _visual = null;
-        _clip = null;
-        _clipGeometry = null;
+        _frameBitmap?.Dispose();
+        _frameBitmap = null;
     }
 
     private void Restart(bool forceRefresh = false)
@@ -149,9 +109,9 @@ internal sealed class ExpandedPlayerDynamicCover : IDisposable
         var hadPoster = Reset();
         if (_settings.DynamicCoverEnabled && _song is { } song)
         {
-            var loading = new LoadOperation();
-            _loading = loading;
-            _taskRunner.Forget(LoadAsync(song, _settings.DynamicCoverSource, _generation, loading, forceRefresh),
+            var cts = new CancellationTokenSource();
+            _loadCts = cts;
+            _taskRunner.Forget(LoadAsync(song, _settings.DynamicCoverSource, _generation, cts.Token, forceRefresh),
                 "load dynamic cover");
         }
 
@@ -162,38 +122,29 @@ internal sealed class ExpandedPlayerDynamicCover : IDisposable
         SingleSongBase song,
         DynamicCoverSource source,
         int generation,
-        LoadOperation loading,
+        CancellationToken ct,
         bool forceRefresh)
     {
-        InMemoryRandomAccessStream? poster = null;
-        var ct = loading.Token;
         try
         {
             var video = await _service.ResolveAsync(song, source, ct, forceRefresh).ConfigureAwait(false);
             if (video is null) return;
-            poster = await _service.CreatePosterAsync(video, ct).ConfigureAwait(false);
-            if (poster is null) return;
-            var accepted = poster;
-            if (_dispatcher.TryEnqueue(() => Apply(generation, accepted, video))) poster = null;
+            var poster = await _service.CreatePosterAsync(video, ct).ConfigureAwait(false);
+            if (poster is null || poster.Length == 0) return;
+            Dispatcher.UIThread.Post(() => Apply(generation, poster, video));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
         }
-        finally
+        catch (Exception ex)
         {
-            poster?.Dispose();
-            loading.Complete();
+            Debug.WriteLine($"Dynamic cover resolve failed: {ex.Message}");
         }
     }
 
-    private void Apply(int generation, InMemoryRandomAccessStream poster, DynamicCoverVideo video)
+    private void Apply(int generation, byte[] poster, DynamicCoverVideo video)
     {
-        if (_disposed || generation != _generation)
-        {
-            poster.Dispose();
-            return;
-        }
-
+        if (_disposed || generation != _generation) return;
         Poster = poster;
         _pendingVideo = video;
         _coverChanged();
@@ -202,279 +153,133 @@ internal sealed class ExpandedPlayerDynamicCover : IDisposable
     private bool Reset()
     {
         Interlocked.Increment(ref _generation);
-        _loading?.Cancel();
-        _loading = null;
+        try { _loadCts?.Cancel(); } catch { }
+        _loadCts?.Dispose();
+        _loadCts = null;
         StopVideo();
         _pendingVideo = null;
-        var poster = Poster;
+        var hadPoster = Poster is not null;
         Poster = null;
-        poster?.Dispose();
-        return poster is not null;
+        return hadPoster;
     }
 
-    private void StartVideo(DynamicCoverVideo video, Size? posterSize)
+    private void StartVideo(DynamicCoverVideo video, int naturalW, int naturalH)
     {
-        var target = FindTarget();
-        if (target is null) return;
-        EnsureVisuals();
-        _crossfade = _settings.DynamicCoverLoopCrossfade && video.Source == DynamicCoverSource.Netease;
-        _active ??= CreateSlot();
-        _active.Load(video.File, !_crossfade, posterSize);
-        _visual!.Brush = _active.Brush;
-        if (_crossfade)
-        {
-            _standby ??= CreateSlot();
-            _standby.Load(video.File, false, posterSize);
-            _overlay!.StopAnimation("Opacity");
-            _overlay.Opacity = 0;
-            _overlay.Brush = _standby.Brush;
-            EnsureLoopTimer().Start();
-        }
+        StopVideo();
+        if (!File.Exists(video.FilePath)) return;
 
-        _visual.Opacity = 0;
-        _videoShown = false;
-        ElementCompositionPreview.SetElementChildVisual(target, _visual);
-        _videoAttached = true;
-        UpdateLayout();
-        if (_windowVisible) _active.Player.Play();
+        var aspect = naturalW > 0 && naturalH > 0 ? (double)naturalW / naturalH : 1.0;
+        var width = aspect >= 1.0 ? DecodeEdge : Math.Max(64, (int)Math.Round(DecodeEdge * aspect) & ~1);
+        var height = aspect >= 1.0 ? Math.Max(64, (int)Math.Round(DecodeEdge / aspect) & ~1) : DecodeEdge;
+
+        var cts = new CancellationTokenSource();
+        _decodeCts = cts;
+        var generation = _generation;
+
+        _frameBitmap?.Dispose();
+        _frameBitmap = new WriteableBitmap(
+            new PixelSize(width, height),
+            new Vector(96, 96),
+            PixelFormat.Bgra8888,
+            AlphaFormat.Premul);
+        _videoTarget.Source = _frameBitmap;
+        _videoClipHost.IsVisible = false;
+
+        _ = Task.Run(() => DecodeLoopAsync(video.FilePath, width, height, generation, cts.Token), cts.Token);
+    }
+
+    private async Task DecodeLoopAsync(string filePath, int width, int height, int generation, CancellationToken ct)
+    {
+        var frameSize = width * height * 4;
+        var buffer = new byte[frameSize];
+        var shown = false;
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "ffmpeg",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("-v");
+            psi.ArgumentList.Add("error");
+            psi.ArgumentList.Add("-re");
+            psi.ArgumentList.Add("-stream_loop");
+            psi.ArgumentList.Add("-1");
+            psi.ArgumentList.Add("-i");
+            psi.ArgumentList.Add(filePath);
+            psi.ArgumentList.Add("-an");
+            psi.ArgumentList.Add("-vf");
+            psi.ArgumentList.Add($"scale={width}:{height}:flags=bilinear,fps=30");
+            psi.ArgumentList.Add("-pix_fmt");
+            psi.ArgumentList.Add("bgra");
+            psi.ArgumentList.Add("-f");
+            psi.ArgumentList.Add("rawvideo");
+            psi.ArgumentList.Add("-");
+
+            using var process = Process.Start(psi);
+            if (process is null) return;
+            _ffmpegProcess = process;
+
+            using var reg = ct.Register(() =>
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            });
+
+            var stream = process.StandardOutput.BaseStream;
+            while (!ct.IsCancellationRequested && generation == Volatile.Read(ref _generation))
+            {
+                var read = 0;
+                while (read < frameSize)
+                {
+                    var n = await stream.ReadAsync(buffer.AsMemory(read, frameSize - read), ct).ConfigureAwait(false);
+                    if (n <= 0) return;
+                    read += n;
+                }
+
+                var isFirst = !shown;
+                shown = true;
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (_disposed || generation != _generation || _frameBitmap is null) return;
+                    using (var fb = _frameBitmap.Lock())
+                    {
+                        Marshal.Copy(buffer, 0, fb.Address, frameSize);
+                    }
+                    if (isFirst)
+                    {
+                        _videoClipHost.IsVisible = true;
+                        _videoClipHost.Opacity = 1;
+                    }
+                    _videoTarget.InvalidateVisual();
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Dynamic cover ffmpeg loop ended: {ex.Message}");
+        }
+        finally
+        {
+            _ffmpegProcess = null;
+        }
     }
 
     private void StopVideo()
     {
-        _videoShown = false;
-        _loopTimer?.Stop();
-        CancelCrossfade();
-        _crossfade = false;
-        if (_videoAttached && _target is not null)
-            ElementCompositionPreview.SetElementChildVisual(_target, null);
-        _videoAttached = false;
-        _active?.Unload();
-        _standby?.Unload();
-    }
-
-    private void CancelCrossfade()
-    {
-        _fadeBatch?.Dispose();
-        _fadeBatch = null;
-        if (_overlay is null) return;
-        _overlay.StopAnimation("Opacity");
-        _overlay.Opacity = 0;
-    }
-
-    private FrameworkElement? FindTarget()
-    {
-        if (_target is not null) return _target;
-        _target = FindChild(_host, "Image");
-        if (_target is not null) _target.SizeChanged += OnTargetSizeChanged;
-        return _target;
-    }
-
-    private static FrameworkElement? FindChild(DependencyObject parent, string name)
-    {
-        var count = VisualTreeHelper.GetChildrenCount(parent);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is FrameworkElement { Name: var childName } element && childName == name) return element;
-            if (FindChild(child, name) is { } nested) return nested;
-        }
-
-        return null;
-    }
-
-    private void OnTargetSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        UpdateLayout();
-    }
-
-    private void EnsureVisuals()
-    {
-        if (_visual is not null) return;
-        _clipGeometry = _compositor.CreateRoundedRectangleGeometry();
-        _clip = _compositor.CreateGeometricClip(_clipGeometry);
-        _visual = _compositor.CreateSpriteVisual();
-        _visual.Clip = _clip;
-        _overlay = _compositor.CreateSpriteVisual();
-        _overlay.RelativeSizeAdjustment = Vector2.One;
-        _overlay.Opacity = 0;
-        _visual.Children.InsertAtTop(_overlay);
-    }
-
-    private VideoSlot CreateSlot()
-    {
-        var slot = new VideoSlot(_compositor);
-        slot.Player.PlaybackSession.PlaybackStateChanged += OnPlaybackStateChanged;
-        slot.Player.PlaybackSession.NaturalVideoSizeChanged += OnNaturalVideoSizeChanged;
-        slot.Player.MediaOpened += OnMediaOpened;
-        slot.Player.MediaFailed += OnMediaFailed;
-        slot.Player.MediaEnded += OnMediaEnded;
-        return slot;
-    }
-
-    private void DisposeSlot(VideoSlot? slot)
-    {
-        if (slot is null) return;
-        slot.Player.PlaybackSession.PlaybackStateChanged -= OnPlaybackStateChanged;
-        slot.Player.PlaybackSession.NaturalVideoSizeChanged -= OnNaturalVideoSizeChanged;
-        slot.Player.MediaOpened -= OnMediaOpened;
-        slot.Player.MediaFailed -= OnMediaFailed;
-        slot.Player.MediaEnded -= OnMediaEnded;
-        slot.Dispose();
-    }
-
-    private DispatcherQueueTimer EnsureLoopTimer()
-    {
-        if (_loopTimer is not null) return _loopTimer;
-        _loopTimer = _dispatcher.CreateTimer();
-        _loopTimer.Interval = LoopCheckInterval;
-        _loopTimer.IsRepeating = true;
-        _loopTimer.Tick += OnLoopTimerTick;
-        return _loopTimer;
-    }
-
-    private void OnLoopTimerTick(DispatcherQueueTimer sender, object args)
-    {
-        if (_disposed || !_crossfade || _fadeBatch is not null || _active is null || _standby is null ||
-            _overlay is null || !_standby.SurfaceReady)
-            return;
-        var session = _active.Player.PlaybackSession;
-        if (session.PlaybackState != MediaPlaybackState.Playing ||
-            !ShouldStartCrossfade(session.Position, session.NaturalDuration))
-            return;
-        BeginCrossfade(_standby, _overlay);
-    }
-
-    internal static bool ShouldStartCrossfade(TimeSpan position, TimeSpan duration)
-    {
-        return duration >= MinimumCrossfadeLoop &&
-               duration - position <= CrossfadeDuration + LoopCheckInterval;
-    }
-
-    private void BeginCrossfade(VideoSlot standby, SpriteVisual overlay)
-    {
-        standby.Player.PlaybackSession.Position = TimeSpan.Zero;
-        standby.Player.Play();
-        var batch = _compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
-        var fade = _compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(0f, 0f);
-        fade.InsertKeyFrame(1f, 1f);
-        fade.Duration = CrossfadeDuration;
-        overlay.StartAnimation("Opacity", fade);
-        batch.End();
-        _fadeBatch = batch;
-        var generation = _generation;
-        batch.Completed += (_, _) => CompleteCrossfade(generation, batch);
-    }
-
-    private void CompleteCrossfade(int generation, CompositionScopedBatch batch)
-    {
-        if (_disposed || generation != _generation || !ReferenceEquals(batch, _fadeBatch) ||
-            _active is null || _standby is null || _visual is null || _overlay is null)
-            return;
-        _fadeBatch = null;
-        batch.Dispose();
-        (_active, _standby) = (_standby, _active);
-        _visual.Brush = _active.Brush;
-        _overlay.StopAnimation("Opacity");
-        _overlay.Opacity = 0;
-        _overlay.Brush = _standby.Brush;
-        _standby.Player.Pause();
-        _standby.Player.PlaybackSession.Position = TimeSpan.Zero;
-    }
-
-    private void OnPlaybackStateChanged(MediaPlaybackSession sender, object args)
-    {
-        if (sender.PlaybackState != MediaPlaybackState.Playing) return;
-        var generation = Volatile.Read(ref _generation);
-        _dispatcher.TryEnqueue(() => ShowVideo(generation));
-    }
-
-    private void OnNaturalVideoSizeChanged(MediaPlaybackSession sender, object args)
-    {
-        var size = SurfaceSizeFor(sender.NaturalVideoWidth, sender.NaturalVideoHeight);
-        if (size is null) return;
-        var player = sender.MediaPlayer;
-        var generation = Volatile.Read(ref _generation);
-        _dispatcher.TryEnqueue(() => ApplySurfaceSize(generation, player, size));
-    }
-
-    private void OnMediaOpened(MediaPlayer sender, object args)
-    {
-        var session = sender.PlaybackSession;
-        var size = SurfaceSizeFor(session.NaturalVideoWidth, session.NaturalVideoHeight);
-        var generation = Volatile.Read(ref _generation);
-        _dispatcher.TryEnqueue(() => ApplySurfaceSize(generation, sender, size));
-    }
-
-    private void ApplySurfaceSize(int generation, MediaPlayer player, Size? size)
-    {
-        if (_disposed || generation != _generation) return;
-        var slot = ReferenceEquals(_active?.Player, player) ? _active
-            : ReferenceEquals(_standby?.Player, player) ? _standby
-            : null;
-        if (slot?.Source is null || size is not { } surfaceSize) return;
-        slot.SetSurfaceSize(surfaceSize);
-        slot.SurfaceReady = true;
-        ShowVideo(generation);
-    }
-
-    internal static Size? SurfaceSizeFor(uint width, uint height)
-    {
-        if (width == 0 || height == 0) return null;
-        var scale = Math.Min(1, MaxSurfaceEdge / Math.Max(width, height));
-        return new Size(Math.Max(1, Math.Round(width * scale)), Math.Max(1, Math.Round(height * scale)));
-    }
-
-    private void OnMediaEnded(MediaPlayer sender, object args)
-    {
-        var generation = Volatile.Read(ref _generation);
-        _dispatcher.TryEnqueue(() =>
-        {
-            if (_disposed || generation != _generation || !_crossfade || _fadeBatch is not null ||
-                !ReferenceEquals(sender, _active?.Player))
-                return;
-            sender.PlaybackSession.Position = TimeSpan.Zero;
-            if (_windowVisible) sender.Play();
-        });
-    }
-
-    private void ShowVideo(int generation)
-    {
-        if (_disposed || generation != _generation || _videoShown || _visual is null || _active?.Source is null ||
-            !_active.SurfaceReady ||
-            _active.Player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing)
-            return;
-        _videoShown = true;
-        var fade = _compositor.CreateScalarKeyFrameAnimation();
-        fade.InsertKeyFrame(1f, 1f);
-        fade.Duration = TimeSpan.FromMilliseconds(320);
-        _visual.StartAnimation("Opacity", fade);
-    }
-
-    private void OnMediaFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args)
-    {
-        System.Diagnostics.Debug.WriteLine($"Dynamic cover playback failed: {args.Error} {args.ErrorMessage}");
-        var generation = Volatile.Read(ref _generation);
-        _dispatcher.TryEnqueue(() =>
-        {
-            if (!_disposed && generation == _generation) StopVideo();
-        });
-    }
-
-    private void OnWindowVisibilityChanged(object sender, VisibilityChangedEventArgs e)
-    {
-        _windowVisible = e.Visible;
-        if (_active?.Source is null) return;
-        if (e.Visible)
-        {
-            _active.Player.Play();
-            if (_fadeBatch is not null) _standby?.Player.Play();
-        }
-        else
-        {
-            _active.Player.Pause();
-            if (_fadeBatch is not null) _standby?.Player.Pause();
-        }
+        try { _decodeCts?.Cancel(); } catch { }
+        _decodeCts?.Dispose();
+        _decodeCts = null;
+        try { if (_ffmpegProcess is { HasExited: false } p) p.Kill(entireProcessTree: true); } catch { }
+        _ffmpegProcess = null;
+        _videoClipHost.IsVisible = false;
+        _videoTarget.Source = null;
     }
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
@@ -483,99 +288,6 @@ internal sealed class ExpandedPlayerDynamicCover : IDisposable
             or nameof(PlaybackSettings.DynamicCoverSource)
             or nameof(PlaybackSettings.DynamicCoverLoopCrossfade)))
             return;
-        if (_dispatcher.HasThreadAccess) Restart();
-        else _dispatcher.TryEnqueue(() => Restart());
-    }
-
-    private sealed class VideoSlot : IDisposable
-    {
-        public VideoSlot(Compositor compositor)
-        {
-            Player = new MediaPlayer
-            {
-                AutoPlay = false,
-                IsMuted = true
-            };
-            Player.CommandManager.IsEnabled = false;
-            Surface = Player.GetSurface(compositor);
-            Brush = compositor.CreateSurfaceBrush(Surface.CompositionSurface);
-            Brush.Stretch = CompositionStretch.UniformToFill;
-        }
-
-        public MediaPlayer Player { get; }
-        public MediaPlayerSurface Surface { get; }
-        public CompositionSurfaceBrush Brush { get; }
-        public MediaSource? Source { get; private set; }
-        public bool SurfaceReady { get; set; }
-
-        private Size? _surfaceSize;
-
-        public void SetSurfaceSize(Size size)
-        {
-            if (_surfaceSize == size) return;
-            Player.SetSurfaceSize(size);
-            _surfaceSize = size;
-        }
-
-        public void Load(StorageFile file, bool loop, Size? posterSize)
-        {
-            Unload();
-            // The first frame can be queued at the default aspect ratio before MediaOpened.
-            // Prime the surface with the poster, then confirm its size from the video.
-            if (posterSize is { } size) SetSurfaceSize(size);
-            Player.IsLoopingEnabled = loop;
-            Source = MediaSource.CreateFromStorageFile(file);
-            Player.Source = Source;
-        }
-
-        public void Unload()
-        {
-            SurfaceReady = false;
-            _surfaceSize = null;
-            Player.Pause();
-            Player.Source = null;
-            Source?.Dispose();
-            Source = null;
-        }
-
-        public void Dispose()
-        {
-            Unload();
-            Brush.Dispose();
-            Surface.Dispose();
-            Player.Dispose();
-        }
-    }
-
-    private sealed class LoadOperation
-    {
-        private readonly CancellationTokenSource _source = new();
-        private readonly object _gate = new();
-        private bool _completed;
-
-        public LoadOperation()
-        {
-            Token = _source.Token;
-        }
-
-        public CancellationToken Token { get; }
-
-        public void Cancel()
-        {
-            lock (_gate)
-            {
-                if (!_completed) _source.Cancel();
-            }
-        }
-
-        public void Complete()
-        {
-            lock (_gate)
-            {
-                if (_completed) return;
-                _completed = true;
-                _source.Dispose();
-            }
-        }
+        Dispatcher.UIThread.Post(() => Restart());
     }
 }

@@ -1,11 +1,10 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using Windows.Foundation;
-using ComputeSharp.D2D1.Uwp;
+using Avalonia;
 using HyPlayer.Domain;
 using HyPlayer.LyricRenderer;
-using HyPlayer.UI.Effects;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 

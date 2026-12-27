@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -70,6 +71,17 @@ public sealed class BassPlayer : IPlayer, IDisposable
     public PlaybackStatus GlobalPlaybackStatus => globalPlaybackStatus;
 
     public IPlaybackSource? PrimaryPlaybackSource => primaryPlaybackSource;
+
+    public TimeSpan PrimaryDuration
+    {
+        get
+        {
+            lock (syncRoot)
+                return primaryPlaybackSource?.Duration ?? TimeSpan.Zero;
+        }
+    }
+
+    public bool EnableFFTProcessing { get; set; }
 
     public Task InitializePlayer(IAudioSettings settings)
     {
@@ -327,6 +339,79 @@ public sealed class BassPlayer : IPlayer, IDisposable
         var source = GetConnectedSource(playbackSource);
         source.OutputVolume = Math.Clamp(newVolume, 0d, 1d);
         ApplyVolume(source);
+    }
+
+    public void SlidePlaybackSourceVolume(double newVolume, TimeSpan duration, IPlaybackSource playbackSource)
+    {
+        ThrowIfDisposed();
+        var source = GetConnectedSource(playbackSource);
+        source.OutputVolume = Math.Clamp(newVolume, 0d, 1d);
+        var effectiveVolume = muted ? 0f : (float)(volume * source.OutputVolume);
+        var durationMs = Math.Max(0, (int)Math.Round(duration.TotalMilliseconds));
+        if (durationMs <= 1)
+        {
+            Bass.ChannelSetAttribute(source.Handle, ChannelAttribute.Volume, effectiveVolume);
+            return;
+        }
+
+        if (!Bass.ChannelSlideAttribute(source.Handle, ChannelAttribute.Volume, effectiveVolume, durationMs))
+            Bass.ChannelSetAttribute(source.Handle, ChannelAttribute.Volume, effectiveVolume);
+    }
+
+    public bool TryGetPrimaryClock(out long timestamp, out TimeSpan position, out double speed)
+    {
+        lock (syncRoot)
+        {
+            var source = primaryPlaybackSource;
+            if (!initialized || disposed || source is null || source.Handle == 0)
+            {
+                timestamp = 0;
+                position = TimeSpan.Zero;
+                speed = 1d;
+                return false;
+            }
+
+            var bytePosition = Bass.ChannelGetPosition(source.Handle);
+            if (bytePosition < 0)
+            {
+                timestamp = 0;
+                position = TimeSpan.Zero;
+                speed = 1d;
+                return false;
+            }
+
+            var seconds = Bass.ChannelBytes2Seconds(source.Handle, bytePosition);
+            if (seconds < 0 || !double.IsFinite(seconds))
+            {
+                timestamp = 0;
+                position = TimeSpan.Zero;
+                speed = 1d;
+                return false;
+            }
+
+            timestamp = Stopwatch.GetTimestamp();
+            position = TimeSpan.FromSeconds(seconds);
+            speed = source.Speed;
+            return true;
+        }
+    }
+
+    public bool TryReadPrimaryFft(float[] fft512, out int sampleRate)
+    {
+        sampleRate = 48000;
+        if (fft512 is null || fft512.Length < 512) return false;
+        lock (syncRoot)
+        {
+            var source = primaryPlaybackSource;
+            if (!initialized || disposed || globalPlaybackStatus != PlaybackStatus.Playing ||
+                source is null || source.Handle == 0)
+                return false;
+
+            var read = Bass.ChannelGetData(source.Handle, fft512, (int)DataFlags.FFT1024);
+            if (read <= 0) return false;
+            sampleRate = source.BaseFrequency > 0 ? source.BaseFrequency : 48000;
+            return true;
+        }
     }
 
     public double GetPlaybackSourceOutputVolume(IPlaybackSource playbackSource)

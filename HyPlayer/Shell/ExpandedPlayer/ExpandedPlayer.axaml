@@ -1,0 +1,454 @@
+<UserControl
+    x:Class="HyPlayer.Shell.ExpandedPlayer.ExpandedPlayer"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:FluentAvalonia.UI.Controls"
+    xmlns:local="using:HyPlayer.Shell.ExpandedPlayer"
+    xmlns:primitives="using:HyPlayer.UI.Controls.Primitives"
+    xmlns:skia="using:HyPlayer.LyricRenderer.Skia"
+    x:DataType="local:ExpandedPlayerViewModel"
+    Loaded="Page_Loaded"
+    Unloaded="Page_Unloaded"
+    SizeChanged="Page_SizeChanged">
+    <UserControl.Styles>
+        <Style Selector="Button.expanded-ghost">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.expanded-ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#1EFFFFFF" />
+        </Style>
+        <Style Selector="Button.expanded-link">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.expanded-link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#18FFFFFF" />
+        </Style>
+    </UserControl.Styles>
+    <Grid x:Name="PageContainer" RowDefinitions="30,*,30" Background="#FF18181C">
+        <!-- CoverBlur background image -->
+        <Image
+            x:Name="CoverBlurImage"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            Stretch="UniformToFill"
+            IsHitTestVisible="False"
+            IsVisible="False">
+            <Image.Effect>
+                <BlurEffect Radius="64" />
+            </Image.Effect>
+        </Image>
+
+        <!-- Animated 3x3 rotating color grid background -->
+        <Grid
+            x:Name="LuminousBackgroundContainer"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            RowDefinitions="*,*,*"
+            ColumnDefinitions="*,*,*"
+            RenderTransformOrigin="50%,50%"
+            IsHitTestVisible="False"
+            IsVisible="False">
+            <Grid.Effect>
+                <BlurEffect Radius="120" />
+            </Grid.Effect>
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <RotateTransform Angle="0" />
+                    <ScaleTransform ScaleX="1.6" ScaleY="1.6" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+            <Border x:Name="BgRect00" Grid.Row="0" Grid.Column="0" />
+            <Border x:Name="BgRect01" Grid.Row="0" Grid.Column="1" />
+            <Border x:Name="BgRect02" Grid.Row="0" Grid.Column="2" />
+            <Border x:Name="BgRect10" Grid.Row="1" Grid.Column="0" />
+            <Border x:Name="BgRect11" Grid.Row="1" Grid.Column="1" />
+            <Border x:Name="BgRect12" Grid.Row="1" Grid.Column="2" />
+            <Border x:Name="BgRect20" Grid.Row="2" Grid.Column="0" />
+            <Border x:Name="BgRect21" Grid.Row="2" Grid.Column="1" />
+            <Border x:Name="BgRect22" Grid.Row="2" Grid.Column="2" />
+        </Grid>
+
+        <!-- CoverBlur / Animated scrim masks -->
+        <Border
+            x:Name="AcrylicCover"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            Background="#88141418"
+            IsHitTestVisible="False" />
+        <Border
+            x:Name="BlackCover"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            IsHitTestVisible="False"
+            Opacity="0" />
+        <Border
+            x:Name="BrightDimmer"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            Background="Black"
+            Opacity="0"
+            IsHitTestVisible="False" />
+
+        <!-- Shared SkiaSharp GPU canvas (Isolation / LikeApple / Spectrum / Lyrics / DebugOverlay) -->
+        <skia:SkiaCanvasControl
+            x:Name="LuminousBackground"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            CreateResources="LuminousBackground_CreateResources"
+            UpdateFrame="LuminousBackground_Update"
+            DrawFrame="LuminousBackground_Draw"
+            SizeChanged="LuminousBackground_SizeChanged"
+            Unloaded="LuminousBackground_OnUnloaded"
+            PointerMoved="LyricView_OnPointerMoved"
+            PointerExited="LyricView_OnPointerExited"
+            PointerPressed="LyricView_OnPointerPressed"
+            PointerReleased="LyricView_PointerReleased"
+            PointerWheelChanged="LyricBoxContainer_OnPointerWheelChanged"
+            Tapped="LyricBox_Tapped"
+            DoubleTapped="LyricView_DoubleTapped" />
+
+        <!-- Boundless mode left edge-to-edge cover host -->
+        <Grid
+            x:Name="BoundlessLeft"
+            Grid.Row="0"
+            Grid.RowSpan="3"
+            HorizontalAlignment="Left"
+            Background="Transparent"
+            Tapped="LeftPanel_Tapped"
+            IsVisible="False">
+            <local:BoundlessCoverView
+                x:Name="BoundlessCover"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Stretch">
+                <Grid x:Name="BoundlessArtwork">
+                    <Border x:Name="CoverShadeBorder" IsHitTestVisible="False" ZIndex="2">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                <GradientStop Offset="0.28" Color="#00000000" />
+                                <GradientStop Offset="0.7" Color="#99000000" />
+                                <GradientStop Offset="1" Color="#D9000000" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                </Grid>
+            </local:BoundlessCoverView>
+        </Grid>
+
+        <!-- Main content grid -->
+        <Grid x:Name="MainGrid" Grid.Row="1" Margin="0,0,0,80" ColumnDefinitions="*,*">
+            <Grid
+                x:Name="LeftPanel"
+                Grid.Column="0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Center"
+                RowDefinitions="2*,1*"
+                Tapped="LeftPanel_Tapped">
+                <Border
+                    x:Name="ImageAlbumHost"
+                    Grid.Row="0"
+                    Margin="20"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    CornerRadius="16"
+                    ClipToBounds="True"
+                    BorderBrush="Black"
+                    BorderThickness="0"
+                    BoxShadow="0 8 36 0 #66000000"
+                    RenderTransformOrigin="50%,50%"
+                    SizeChanged="ImageAlbum_SizeChanged">
+                    <Border.RenderTransform>
+                        <RotateTransform Angle="0" />
+                    </Border.RenderTransform>
+                    <Border.ContextFlyout>
+                        <ui:FAMenuFlyout>
+                            <ui:FAMenuFlyoutItem Click="SaveAlbumImage_Click" Text="保存图片">
+                                <ui:FAMenuFlyoutItem.IconSource>
+                                    <ui:FAFontIconSource Glyph="&#xE74E;" />
+                                </ui:FAMenuFlyoutItem.IconSource>
+                            </ui:FAMenuFlyoutItem>
+                            <ui:FAMenuFlyoutItem Click="CopySongName_Click" Text="复制歌名">
+                                <ui:FAMenuFlyoutItem.IconSource>
+                                    <ui:FAFontIconSource Glyph="&#xE8C8;" />
+                                </ui:FAMenuFlyoutItem.IconSource>
+                            </ui:FAMenuFlyoutItem>
+                        </ui:FAMenuFlyout>
+                    </Border.ContextFlyout>
+                    <Grid>
+                        <Image
+                            x:Name="ImageAlbum"
+                            Source="{Binding Cover}"
+                            Stretch="Uniform" />
+                        <Border
+                            x:Name="DynamicCoverHost"
+                            CornerRadius="16"
+                            ClipToBounds="True"
+                            IsVisible="False"
+                            IsHitTestVisible="False">
+                            <Image
+                                x:Name="DynamicCoverImage"
+                                Stretch="UniformToFill" />
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <Grid
+                    x:Name="SongInfo"
+                    Grid.Row="1"
+                    Margin="20,0,20,20"
+                    RowDefinitions="Auto,Auto,Auto"
+                    PointerEntered="SongInfo_PointerEntered"
+                    PointerExited="SongInfo_PointerExited"
+                    KeyDown="SongInfo_KeyDown"
+                    SizeChanged="SongInfo_SizeChanged">
+                    <Grid Grid.Row="0">
+                        <TextBlock
+                            x:Name="TextBlockSongTitle"
+                            FontSize="46"
+                            FontWeight="Bold"
+                            Foreground="{Binding PlaybackAccentBrush}"
+                            TextAlignment="Center"
+                            TextTrimming="CharacterEllipsis"
+                            Text="{Binding SongName}" />
+                        <ui:FAFontIcon
+                            x:Name="ExpandControlsHint"
+                            Margin="0,0,10,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            FontSize="16"
+                            Foreground="{Binding PlaybackAccentBrush}"
+                            Glyph="&#xE70E;"
+                            IsHitTestVisible="False"
+                            Opacity="0"
+                            IsVisible="False" />
+                    </Grid>
+
+                    <WrapPanel
+                        x:Name="SongDetails"
+                        Grid.Row="1"
+                        Margin="0,4,0,0"
+                        HorizontalAlignment="Center"
+                        Orientation="Horizontal">
+                        <Button
+                            x:Name="SingerHyperlinkBtn"
+                            Classes="expanded-link"
+                            Click="TextBlockSinger_OnTapped">
+                            <TextBlock
+                                x:Name="SingerTextBlock"
+                                FontSize="20"
+                                Foreground="{Binding PlaybackAccentBrush}"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{Binding Artist}" />
+                        </Button>
+                        <TextBlock
+                            x:Name="SongDetailsSeparator"
+                            Margin="6,0"
+                            VerticalAlignment="Center"
+                            FontSize="15"
+                            Foreground="{Binding PlaybackAccentBrush}"
+                            Text="·"
+                            IsVisible="False" />
+                        <Button
+                            x:Name="AlbumHyperlinkBtn"
+                            Classes="expanded-link"
+                            Click="AlbumHyperlinkBtn_OnTapped">
+                            <TextBlock
+                                x:Name="AlbumTextBlock"
+                                FontSize="20"
+                                Foreground="{Binding PlaybackAccentBrush}"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{Binding Album}" />
+                        </Button>
+                    </WrapPanel>
+
+                    <local:ExpandedPlaybackControls
+                        x:Name="ApplePlaybackControls"
+                        Grid.Row="2"
+                        MinWidth="280"
+                        Margin="0,16,0,0"
+                        HorizontalAlignment="Stretch"
+                        IsVisible="False" />
+                </Grid>
+            </Grid>
+
+            <!-- Layout anchor for LyricsLayer viewport -->
+            <Grid
+                x:Name="RightPanel"
+                Grid.Column="1"
+                IsHitTestVisible="False"
+                SizeChanged="RightPanel_SizeChanged" />
+
+            <!-- More menu button -->
+            <Button
+                x:Name="MoreBtn"
+                Grid.Column="0"
+                Grid.ColumnSpan="2"
+                Width="40"
+                Height="40"
+                Margin="0,0,30,50"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                Classes="expanded-ghost"
+                CornerRadius="20"
+                ZIndex="3"
+                ToolTip.Tip="更多">
+                <ui:FAFontIcon Foreground="{Binding PlaybackAccentBrush}" FontSize="18" Glyph="&#xEDE3;" />
+                <Button.Flyout>
+                    <ui:FAMenuFlyout Opening="MoreFlyout_Opening">
+                        <ui:FAToggleMenuFlyoutItem x:Name="ToggleButtonTranslation" Click="ToggleButtonTranslation_OnClick" Text="显示翻译" IsChecked="True">
+                            <ui:FAToggleMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE982;" />
+                            </ui:FAToggleMenuFlyoutItem.IconSource>
+                        </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAToggleMenuFlyoutItem x:Name="ToggleButtonSound" Click="ToggleButtonSound_OnClick" Text="转罗马字" IsChecked="True">
+                            <ui:FAToggleMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE986;" />
+                            </ui:FAToggleMenuFlyoutItem.IconSource>
+                        </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAMenuFlyoutSeparator />
+                        <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleFullScreen" Click="BtnToggleFullScreen_Checked" Text="全屏模式">
+                            <ui:FAToggleMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE1D9;" />
+                            </ui:FAToggleMenuFlyoutItem.IconSource>
+                        </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAMenuFlyoutSeparator />
+                        <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleAlbum" Click="BtnToggleWindowsMode_Checked" Text="专辑封面" IsChecked="True">
+                            <ui:FAToggleMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE15A;" />
+                            </ui:FAToggleMenuFlyoutItem.IconSource>
+                        </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleLyric" Click="BtnToggleWindowsMode_Checked" Text="歌词界面" IsChecked="True">
+                            <ui:FAToggleMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE1A1;" />
+                            </ui:FAToggleMenuFlyoutItem.IconSource>
+                        </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleBoundless" Click="BtnToggleBoundless_Click" Text="无界模式">
+                            <ui:FAToggleMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE91B;" />
+                            </ui:FAToggleMenuFlyoutItem.IconSource>
+                        </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleImmersive" Click="BtnToggleImmersive_Click" Text="沉浸模式">
+                            <ui:FAToggleMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE740;" />
+                            </ui:FAToggleMenuFlyoutItem.IconSource>
+                        </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAMenuFlyoutSeparator />
+                        <ui:FAMenuFlyoutItem x:Name="ReloadCoverItem" Click="ReloadCover_Click" Text="重载封面与背景渲染" />
+                        <ui:FAMenuFlyoutItem x:Name="ReloadLyricsItem" Click="ReloadLyrics_Click" Text="重载歌词" />
+                        <ui:FAMenuFlyoutSeparator />
+                        <ui:FAMenuFlyoutItem Click="BtnCopyLyricClicked" Text="复制歌词" />
+                        <ui:FAMenuFlyoutItem Click="BtnLoadLocalLyric" Text="加载本地歌词" />
+                        <ui:FAMenuFlyoutSubItem x:Name="LyricSourceMenu" Text="歌词来源">
+                            <ui:FAMenuFlyoutSubItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE8D6;" />
+                            </ui:FAMenuFlyoutSubItem.IconSource>
+                            <ui:FARadioMenuFlyoutItem x:Name="LyricSourceAuto" Click="LyricSource_Click" GroupName="LyricSource" Tag="Auto" Text="自动" />
+                            <ui:FAMenuFlyoutSeparator />
+                            <ui:FARadioMenuFlyoutItem x:Name="LyricSourceOwn" Click="LyricSource_Click" GroupName="LyricSource" Tag="Own" Text="网易云" />
+                            <ui:FARadioMenuFlyoutItem x:Name="LyricSourceAmll" Click="LyricSource_Click" GroupName="LyricSource" Tag="Amll" Text="AMLL TTML Database" />
+                            <ui:FARadioMenuFlyoutItem x:Name="LyricSourceKugou" Click="LyricSource_Click" GroupName="LyricSource" Tag="Kugou" Text="酷狗音乐" />
+                            <ui:FARadioMenuFlyoutItem x:Name="LyricSourceLrclib" Click="LyricSource_Click" GroupName="LyricSource" Tag="Lrclib" Text="LRCLIB" />
+                        </ui:FAMenuFlyoutSubItem>
+                        <ui:FAMenuFlyoutSeparator />
+                        <ui:FAMenuFlyoutItem x:Name="ItemSpeedDisplay" IsEnabled="False" Text="播放速度: x1" />
+                        <ui:FAMenuFlyoutItem Click="BtnSpeedMinusClick" Text="减速 (-0.1x)" />
+                        <ui:FAMenuFlyoutItem Click="TbNowSpeed_OnTapped" Text="恢复 x1" />
+                        <ui:FAMenuFlyoutItem Click="BtnSpeedPlusClick" Text="加速 (+0.1x)" />
+                        <ui:FAToggleMenuFlyoutItem x:Name="ToggleSpeedChangesPitch" Click="SpeedChangesPitch_Click" Text="变调" />
+                        <ui:FAMenuFlyoutSeparator />
+                        <ui:FAMenuFlyoutItem Click="BtnCollapsePage_Click" Text="收起播放页">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource Glyph="&#xE70D;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
+                    </ui:FAMenuFlyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
+
+        <!-- Collapse button (top-center chevron) -->
+        <Button
+            x:Name="BtnCollapsePage"
+            Grid.Row="1"
+            Width="48"
+            Height="24"
+            Margin="0,2,0,0"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Classes="expanded-ghost"
+            ZIndex="4"
+            Click="BtnCollapsePage_Click"
+            CornerRadius="12"
+            IsHitTestVisible="False"
+            Opacity="0"
+            ToolTip.Tip="收起">
+            <ui:FAFontIcon FontSize="16" Foreground="{Binding PlaybackAccentBrush}" Glyph="&#xE70D;" />
+        </Button>
+
+        <!-- Floating hints -->
+        <Border
+            x:Name="ImmersiveHint"
+            Grid.Row="1"
+            Margin="0,24,0,0"
+            Padding="18,10"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Background="#B3000000"
+            ZIndex="5"
+            CornerRadius="10"
+            IsHitTestVisible="False"
+            Opacity="0">
+            <TextBlock FontSize="14" Foreground="White" Text="已进入沉浸模式，按 Esc 退出" />
+        </Border>
+        <Border
+            x:Name="LyricPreviewHint"
+            Grid.Row="1"
+            Margin="0,24,0,0"
+            Padding="18,10"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            Background="#B3000000"
+            ZIndex="5"
+            CornerRadius="10"
+            IsHitTestVisible="False"
+            Opacity="0">
+            <TextBlock FontSize="14" Foreground="White" Text="当前正在预览歌词，按下鼠标右键或 Esc 以快速复位" />
+        </Border>
+
+        <!-- Boundless bottom edge seek bar -->
+        <Grid
+            x:Name="BoundlessSeek"
+            Grid.Row="2"
+            VerticalAlignment="Bottom"
+            ZIndex="3"
+            IsVisible="False">
+            <primitives:FluidBar
+                x:Name="EdgeProgress"
+                VerticalAlignment="Bottom"
+                BarBrush="{Binding PlaybackAccentBrush}"
+                Value="{Binding Progress}"
+                PointerEntered="EdgeProgress_PointerEntered"
+                PointerExited="EdgeProgress_PointerExited" />
+            <Border
+                x:Name="SeekPreview"
+                Padding="8,4"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Bottom"
+                Background="#D9000000"
+                CornerRadius="5"
+                IsHitTestVisible="False"
+                IsVisible="False">
+                <Border.RenderTransform>
+                    <TranslateTransform Y="-18" />
+                </Border.RenderTransform>
+                <TextBlock x:Name="SeekPreviewTime" FontSize="13" Foreground="White" />
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

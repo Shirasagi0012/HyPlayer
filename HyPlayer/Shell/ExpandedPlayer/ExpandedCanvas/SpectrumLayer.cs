@@ -1,55 +1,49 @@
+#nullable enable
 using System;
 using System.Numerics;
-using Windows.UI;
+using Avalonia.Media;
+using HyPlayer.LyricRenderer.Skia;
+using HyPlayer.Platform.Playback;
+using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
-using HyPlayer.UWP.Chopin.Utils;
-using Microsoft.Graphics.Canvas;
-using Microsoft.Graphics.Canvas.Geometry;
-using Microsoft.Graphics.Canvas.UI;
-using Microsoft.Graphics.Canvas.UI.Xaml;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 
-/// <summary>
-///     Win2D composable layer that renders an FFT spectrum visualization.
-/// </summary>
 public sealed class SpectrumLayer : IExpandedCanvasLayer
 {
     private static readonly Color _darkSpectrumColor = Color.FromArgb(32, 0, 0, 0);
     private static readonly Color _lightSpectrumColor = Color.FromArgb(32, 255, 255, 255);
-    private readonly AudioGraphPlayer _player;
+    private readonly IPlayer _player;
+    private readonly FFTProcessor _fft;
     private readonly ExpandedCanvasState _state;
     private readonly float[] _displayData = new float[FFTProcessor.DisplayBandCount];
     private readonly Vector2[] _points = new Vector2[FFTProcessor.DisplayBandCount];
     private float _visibility;
 
-    public SpectrumLayer(ExpandedCanvasState state, AudioGraphPlayer player)
+    public SpectrumLayer(ExpandedCanvasState state, IPlayer player, FFTProcessor fft)
     {
         _state = state;
         _player = player;
+        _fft = fft;
     }
 
     public string LayerName => "Spectrum";
     public int Order => 10;
-    public bool NeedsFrames => _state.ShowSpectrum && _visibility > 0f;
+    public bool NeedsFrames => _state.ShowSpectrum && (_player.GlobalPlaybackStatus == PlaybackStatus.Playing || _visibility > 0f);
 
-    /// <inheritdoc />
-    public void CreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
+    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device)
     {
     }
 
-    /// <inheritdoc />
-    public void Update(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
+    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
     {
     }
 
-    /// <inheritdoc />
-    public void Draw(ICanvasAnimatedControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
         if (!_state.ShowSpectrum) return;
 
-        var fft = _player.FFTProcessor;
-        var hasData = fft is not null && fft.TryCopyDisplayData(_displayData);
+        var hasData = _fft.TryCopyDisplayData(_displayData);
         var target = hasData && _player.GlobalPlaybackStatus == PlaybackStatus.Playing ? 1f : 0f;
         var step = Math.Clamp((float)timing.ElapsedTime.TotalSeconds * 8f, 0f, 1f);
         _visibility += (target - _visibility) * step;
@@ -59,7 +53,7 @@ public sealed class SpectrumLayer : IExpandedCanvasLayer
             return;
         }
 
-        var size = _state.Viewport(sender.Size);
+        var size = _state.Viewport(sender.CanvasSize);
         var width = (float)size.Width;
         var height = (float)size.Height / 2f;
         var remainHeight = (float)size.Height - height;
@@ -103,7 +97,6 @@ public sealed class SpectrumLayer : IExpandedCanvasLayer
         if (index == 0 || index == points.Length - 1) return 0;
         var before = points[index].Y - points[index - 1].Y;
         var after = points[index + 1].Y - points[index].Y;
-        // Monotone tangents keep the curve inside the neighboring peaks and the baseline.
         return before * after <= 0 ? 0 : 2f * before * after / (before + after);
     }
 }

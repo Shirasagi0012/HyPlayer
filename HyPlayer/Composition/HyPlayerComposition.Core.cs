@@ -15,12 +15,14 @@ using HyPlayer.Features.History.Services;
 using HyPlayer.Features.ListenTogether;
 using HyPlayer.Features.Lyrics.Services;
 using HyPlayer.Features.Lyrics.Services.ThirdParty;
+using HyPlayer.Features.Playback.DynamicCover;
 using HyPlayer.Features.Playback.QueueProviders;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Features.Playback.Transitions;
 using HyPlayer.Features.Radio.Services;
 using HyPlayer.Features.Settings.Services;
 using HyPlayer.Platform.Network;
+using HyPlayer.Platform.Playback;
 using HyPlayer.Platform.Playback.AudioServices;
 using HyPlayer.Platform.Playback.LocalProvider;
 using HyPlayer.Platform.Playback.MediaSources;
@@ -134,6 +136,7 @@ internal static partial class HyPlayerComposition
             DependencyLifetime.Singleton,
             implementationFactory: dep => dep.Resolve<MediaSourceService>());
 
+        depository.AddSingleton<FFTProcessor>();
         depository.AddSingleton<BassPlayer>();
         depository.Add(
             typeof(IPlayer),
@@ -249,8 +252,9 @@ internal static partial class HyPlayerComposition
         depository.AddSingleton<IQueueSourceProvider, SingleSongQueueSourceProvider>();
         depository.AddSingleton<ILocalFileImportService, LocalFileImportService>();
         depository.AddSingleton<ITrackTransition, DirectTransition>();
-        // PORT-TODO(M4): Re-register GaplessTransition, CrossFadeTransition, FadeTransition, AutoMixTransition,
-        // audio analyzers, ModelManager, DynamicCoverService, and ToastLyricService when M4 features are restored.
+        depository.AddSingleton<IDynamicCoverService, DynamicCoverService>();
+        // PORT-TODO(M4-C): Re-register GaplessTransition, CrossFadeTransition, FadeTransition, AutoMixTransition,
+        // audio analyzers, and ModelManager in M4-C.
         depository.AddSingleton<IListenTogetherPrompt, ListenTogetherPrompt>();
         depository.AddSingleton<IListenTogetherService, ListenTogetherService>();
         depository.AddSingleton<IPlaybackControlService, PlaybackControlService>();

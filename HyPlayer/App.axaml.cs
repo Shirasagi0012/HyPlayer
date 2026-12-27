@@ -16,6 +16,7 @@ using HyPlayer.Domain;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.History.Services;
 using HyPlayer.Features.ListenTogether;
+using HyPlayer.Features.Lyrics.Effects;
 using HyPlayer.Features.Lyrics.Services;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Features.Settings.Services;
@@ -60,6 +61,7 @@ public sealed partial class App : Avalonia.Application
         InitializeServices();
         InitializeCommonServices();
         AppDepository.Resolve<IHistoryService>().InitializeHistoryTrack();
+        _ = AppDepository.Resolve<ILyricRenderSettingsService>().InitializeAsync();
         _ = AppDepository.Resolve<IPlaybackMemoryService>().InitializeAsync();
         DownloadedTrackIndex.ScheduleScan(TimeSpan.FromSeconds(40));
         StorageMaintenance.ScheduleTrim(TimeSpan.FromSeconds(30));

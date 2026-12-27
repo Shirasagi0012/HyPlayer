@@ -18,6 +18,8 @@ public interface IPlayer
     int ConnectedPlaybackSourceCount { get; }
     PlaybackStatus GlobalPlaybackStatus { get; }
     IPlaybackSource? PrimaryPlaybackSource { get; }
+    TimeSpan PrimaryDuration { get; }
+    bool EnableFFTProcessing { get; set; }
 
     Task InitializePlayer(IAudioSettings settings);
     IPlaybackSource CreatePlaybackSource(PlaybackMediaSource mediaSource);
@@ -33,7 +35,10 @@ public interface IPlayer
     double GetPlaybackSourceSpeed(IPlaybackSource playbackSource);
     void SetOutputVolume(double volume);
     void SetPlaybackSourceOutputVolume(double volume, IPlaybackSource playbackSource);
+    void SlidePlaybackSourceVolume(double volume, TimeSpan duration, IPlaybackSource playbackSource);
     double GetPlaybackSourceOutputVolume(IPlaybackSource playbackSource);
     void SetPrimaryPlaybackSource(IPlaybackSource playbackSource);
+    bool TryGetPrimaryClock(out long timestamp, out TimeSpan position, out double speed);
+    bool TryReadPrimaryFft(float[] fft512, out int sampleRate);
     Task ChangePlayerServiceImplementation(IAudioSettings settings);
 }

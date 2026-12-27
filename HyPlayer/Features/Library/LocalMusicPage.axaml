@@ -20,7 +20,7 @@
 
         <TabControl Grid.Row="1" Margin="16,0,24,0">
             <TabItem Header="下载管理">
-                <fa:FAFrame x:Name="DownloadPageFrame" />
+                <fa:FAFrame x:Name="DownloadPageFrame" CacheSize="0" />
             </TabItem>
 
             <TabItem Header="本地歌曲">

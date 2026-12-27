@@ -102,6 +102,7 @@
                 <Grid>
                     <fa:FAFrame
                         x:Name="BaseFrame"
+                        CacheSize="0"
                         Navigated="BaseFrame_Navigated" />
                 </Grid>
             </fa:FANavigationView>

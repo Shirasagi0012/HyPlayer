@@ -16,7 +16,8 @@
     <Grid>
         <fa:FAFrame
             x:Name="MainFrame"
-            x:FieldModifier="public" />
+            x:FieldModifier="public"
+            CacheSize="0" />
 
         <ContentControl
             x:Name="ExpandedPlayer"

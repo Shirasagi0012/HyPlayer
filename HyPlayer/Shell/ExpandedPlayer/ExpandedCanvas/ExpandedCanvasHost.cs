@@ -21,19 +21,19 @@ public class ExpandedCanvasHost : IExpandedCanvasHost
 
     public void RemoveLayer(IExpandedCanvasLayer layer) => _layers.Remove(layer);
 
-    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device)
+    public void CreateResources(ISkiaCanvasHost sender, CanvasDevice device)
     {
         foreach (var layer in _layers)
             layer.CreateResources(sender, device);
     }
 
-    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
+    public void Update(ISkiaCanvasHost sender, CanvasTimingInformation timing)
     {
         foreach (var layer in _layers)
             layer.Update(sender, timing);
     }
 
-    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(ISkiaCanvasHost sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
         foreach (var layer in _layers)
             layer.Draw(sender, session, timing);

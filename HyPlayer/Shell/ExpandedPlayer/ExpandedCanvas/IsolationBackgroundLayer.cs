@@ -51,7 +51,7 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
         _state.BackgroundType == BackgroundType.Isolation &&
         (_state.IsPlaying || _dimProgress != _dimTarget || Volatile.Read(ref _colorBlendStart) != 0);
 
-    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device)
+    public void CreateResources(ISkiaCanvasHost sender, CanvasDevice device)
     {
         _effect = new IsolationEffect
         {
@@ -63,7 +63,7 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
         };
     }
 
-    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
+    public void Update(ISkiaCanvasHost sender, CanvasTimingInformation timing)
     {
         if (_dimProgress != _dimTarget)
         {
@@ -87,7 +87,7 @@ public sealed class IsolationBackgroundLayer : IExpandedCanvasLayer
         }
     }
 
-    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(ISkiaCanvasHost sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
         if (_state.BackgroundType != BackgroundType.Isolation) return;
         _effect ??= new IsolationEffect

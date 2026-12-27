@@ -8,9 +8,9 @@ public interface IExpandedCanvasHost
 {
     void AddLayer(IExpandedCanvasLayer layer);
     void RemoveLayer(IExpandedCanvasLayer layer);
-    void CreateResources(SkiaCanvasControl sender, CanvasDevice device);
-    void Update(SkiaCanvasControl sender, CanvasTimingInformation timing);
-    void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing);
+    void CreateResources(ISkiaCanvasHost sender, CanvasDevice device);
+    void Update(ISkiaCanvasHost sender, CanvasTimingInformation timing);
+    void Draw(ISkiaCanvasHost sender, CanvasDrawingSession session, CanvasTimingInformation timing);
     bool TryHandlePointer(PointerEventArgs args);
     bool NeedsFrames { get; }
 }
@@ -21,9 +21,9 @@ public interface IExpandedCanvasLayer
     int Order { get; }
     bool NeedsFrames { get; }
 
-    void CreateResources(SkiaCanvasControl sender, CanvasDevice device);
-    void Update(SkiaCanvasControl sender, CanvasTimingInformation timing);
-    void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing);
+    void CreateResources(ISkiaCanvasHost sender, CanvasDevice device);
+    void Update(ISkiaCanvasHost sender, CanvasTimingInformation timing);
+    void Draw(ISkiaCanvasHost sender, CanvasDrawingSession session, CanvasTimingInformation timing);
 
     bool TryHandlePointer(PointerEventArgs args) => false;
 }

@@ -46,7 +46,7 @@ public sealed class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDisposable
     public int Order => 0;
     public bool NeedsFrames => _state.BackgroundType == BackgroundType.LikeApple;
 
-    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device)
+    public void CreateResources(ISkiaCanvasHost sender, CanvasDevice device)
     {
         lock (_lifetimeGate)
         {
@@ -74,7 +74,7 @@ public sealed class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDisposable
         }
     }
 
-    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
+    public void Update(ISkiaCanvasHost sender, CanvasTimingInformation timing)
     {
         LikeAppleBackgroundRenderer? renderer;
         lock (_lifetimeGate)
@@ -136,7 +136,7 @@ public sealed class LikeAppleBackgroundLayer : IExpandedCanvasLayer, IDisposable
             _frame = renderer.Render(_renderWidth, _renderHeight, _state.IsPlaying);
     }
 
-    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(ISkiaCanvasHost sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
         var frame = _frame;
         if (_state.BackgroundType != BackgroundType.LikeApple || frame is null) return;

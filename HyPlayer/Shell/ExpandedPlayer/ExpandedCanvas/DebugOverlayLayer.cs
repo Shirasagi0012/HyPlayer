@@ -48,13 +48,13 @@ public sealed class DebugOverlayLayer : IExpandedCanvasLayer, IDisposable
     public int Order => int.MaxValue;
     public bool NeedsFrames => false;
 
-    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device) => ReleaseTextLayout();
+    public void CreateResources(ISkiaCanvasHost sender, CanvasDevice device) => ReleaseTextLayout();
 
-    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
+    public void Update(ISkiaCanvasHost sender, CanvasTimingInformation timing)
     {
     }
 
-    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(ISkiaCanvasHost sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
         if (!_state.ShowDebugOverlay)
         {
@@ -114,7 +114,7 @@ public sealed class DebugOverlayLayer : IExpandedCanvasLayer, IDisposable
         _allocatedBytes = GC.GetAllocatedBytesForCurrentThread();
     }
 
-    private string Describe(SkiaCanvasControl sender, CanvasTimingInformation timing)
+    private string Describe(ISkiaCanvasHost sender, CanvasTimingInformation timing)
     {
         var pacer = _state.FramePacer;
         var timingMode = pacer.Mode switch

@@ -25,7 +25,7 @@ public sealed class SkiaCanvasDrawEventArgs(CanvasDrawingSession session, Canvas
 /// CompositionCustomVisualHandler (compositor-thread VSync loop with zero UI-thread
 /// InvalidateVisual / CompositionBatch churn), mirroring Win2D CanvasAnimatedControl semantics.
 /// </summary>
-public class SkiaCanvasControl : Control, ICustomHitTest
+public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
 {
     private static readonly object StartMessage = new();
     private static readonly object StopMessage = new();

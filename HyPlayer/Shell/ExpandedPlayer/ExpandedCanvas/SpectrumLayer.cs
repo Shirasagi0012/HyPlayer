@@ -43,15 +43,15 @@ public sealed class SpectrumLayer : IExpandedCanvasLayer
     public int Order => 10;
     public bool NeedsFrames => _state.ShowSpectrum && (_player.GlobalPlaybackStatus == PlaybackStatus.Playing || _visibility > 0f);
 
-    public void CreateResources(SkiaCanvasControl sender, CanvasDevice device)
+    public void CreateResources(ISkiaCanvasHost sender, CanvasDevice device)
     {
     }
 
-    public void Update(SkiaCanvasControl sender, CanvasTimingInformation timing)
+    public void Update(ISkiaCanvasHost sender, CanvasTimingInformation timing)
     {
     }
 
-    public void Draw(SkiaCanvasControl sender, CanvasDrawingSession session, CanvasTimingInformation timing)
+    public void Draw(ISkiaCanvasHost sender, CanvasDrawingSession session, CanvasTimingInformation timing)
     {
         if (!_state.ShowSpectrum) return;
 

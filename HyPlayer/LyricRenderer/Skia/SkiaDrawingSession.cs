@@ -59,9 +59,22 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
         _canvas.Clear(color.A == 0 ? SKColors.Transparent : ToSKColor(color));
     }
 
+    [ThreadStatic]
+    private static SKPaint? _sharedPaint;
+
+    private static SKPaint GetScratchPaint(SKPaintStyle style = SKPaintStyle.Fill)
+    {
+        var paint = _sharedPaint ??= new SKPaint();
+        paint.Reset();
+        paint.IsAntialias = true;
+        paint.Style = style;
+        return paint;
+    }
+
     public void FillRectangle(float x, float y, float width, float height, Color color)
     {
-        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = ToSKColor(color) };
+        var paint = GetScratchPaint(SKPaintStyle.Fill);
+        paint.Color = ToSKColor(color);
         _canvas.DrawRect(x, y, width, height, paint);
     }
 
@@ -70,19 +83,16 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
 
     public void DrawRectangle(float x, float y, float width, float height, Color color, float strokeWidth = 1f)
     {
-        using var paint = new SKPaint
-        {
-            IsAntialias = true,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = strokeWidth,
-            Color = ToSKColor(color)
-        };
+        var paint = GetScratchPaint(SKPaintStyle.Stroke);
+        paint.StrokeWidth = strokeWidth;
+        paint.Color = ToSKColor(color);
         _canvas.DrawRect(x, y, width, height, paint);
     }
 
     public void FillRoundedRectangle(float x, float y, float width, float height, float radiusX, float radiusY, Color color)
     {
-        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = ToSKColor(color) };
+        var paint = GetScratchPaint(SKPaintStyle.Fill);
+        paint.Color = ToSKColor(color);
         _canvas.DrawRoundRect(new SKRect(x, y, x + width, y + height), radiusX, radiusY, paint);
     }
 
@@ -91,20 +101,16 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
 
     public void FillRoundedRectangle(Rect rect, float radiusX, float radiusY, ICanvasBrush brush)
     {
-        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill };
+        var paint = GetScratchPaint(SKPaintStyle.Fill);
         brush.ApplyToPaint(paint);
         _canvas.DrawRoundRect(new SKRect((float)rect.X, (float)rect.Y, (float)rect.Right, (float)rect.Bottom), radiusX, radiusY, paint);
     }
 
     public void DrawLine(float x0, float y0, float x1, float y1, Color color, float strokeWidth = 1f)
     {
-        using var paint = new SKPaint
-        {
-            IsAntialias = true,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = strokeWidth,
-            Color = ToSKColor(color)
-        };
+        var paint = GetScratchPaint(SKPaintStyle.Stroke);
+        paint.StrokeWidth = strokeWidth;
+        paint.Color = ToSKColor(color);
         _canvas.DrawLine(x0, y0, x1, y1, paint);
     }
 
@@ -112,14 +118,16 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
     {
         if (string.IsNullOrEmpty(text)) return;
         var face = CanvasFontFace.Resolve(null, FontWeight.Normal, FontStyle.Normal);
-        using var font = face.CreateSkFont(13f);
-        using var paint = new SKPaint { IsAntialias = true, Color = ToSKColor(color) };
+        var font = face.GetCachedSkFont(13f);
+        var paint = GetScratchPaint(SKPaintStyle.Fill);
+        paint.Color = ToSKColor(color);
         _canvas.DrawText(text, x, y - font.Metrics.Ascent, font, paint);
     }
 
     public void DrawTextLayout(CanvasTextLayout layout, float x, float y, Color color)
     {
-        using var paint = new SKPaint { IsAntialias = true, Color = ToSKColor(color) };
+        var paint = GetScratchPaint(SKPaintStyle.Fill);
+        paint.Color = ToSKColor(color);
         layout.Draw(_canvas, x, y, paint);
     }
 
@@ -134,14 +142,15 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
         CanvasTextMeasuringMode measuringMode)
     {
         if (glyphs.Length == 0) return;
-        using var paint = new SKPaint { IsAntialias = true };
+        var paint = GetScratchPaint(SKPaintStyle.Fill);
         brush.ApplyToPaint(paint);
         CanvasTextLayout.DrawRun(_canvas, fontFace, fontSize, glyphs, origin, paint);
     }
 
     public void FillGeometry(CanvasGeometry geometry, Color color)
     {
-        using var paint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = ToSKColor(color) };
+        var paint = GetScratchPaint(SKPaintStyle.Fill);
+        paint.Color = ToSKColor(color);
         _canvas.DrawPath(geometry.Path, paint);
     }
 

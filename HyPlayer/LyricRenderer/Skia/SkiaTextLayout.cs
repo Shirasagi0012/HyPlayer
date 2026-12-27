@@ -193,6 +193,14 @@ public sealed class CanvasFontFace
         });
     }
 
+    private readonly ConcurrentDictionary<int, SKFont> _fontCache = new();
+
+    public SKFont GetCachedSkFont(float fontSize)
+    {
+        var key = (int)MathF.Round(Math.Clamp(fontSize, 1f, 512f) * 16f);
+        return _fontCache.GetOrAdd(key, k => CreateSkFont(k / 16f));
+    }
+
     public SKFont CreateSkFont(float fontSize) =>
         new(Typeface, fontSize)
         {
@@ -278,15 +286,26 @@ public sealed class CanvasTextLayout : IDisposable
         CanvasGlyph[] Glyphs,
         float Advance);
 
-    private sealed record VisualRun(
-        int LineIndex,
-        Vector2 BaselineOrigin,
-        CanvasFontFace FontFace,
-        CanvasGlyph[] Glyphs,
-        string TextString,
-        int[] ClusterMap,
-        int CharacterIndex,
-        float Width);
+    private sealed class VisualRun(
+        int lineIndex,
+        Vector2 baselineOrigin,
+        CanvasFontFace fontFace,
+        CanvasGlyph[] glyphs,
+        string textString,
+        int[] clusterMap,
+        int characterIndex,
+        float width)
+    {
+        public int LineIndex { get; } = lineIndex;
+        public Vector2 BaselineOrigin { get; } = baselineOrigin;
+        public CanvasFontFace FontFace { get; } = fontFace;
+        public CanvasGlyph[] Glyphs { get; } = glyphs;
+        public string TextString { get; } = textString;
+        public int[] ClusterMap { get; } = clusterMap;
+        public int CharacterIndex { get; } = characterIndex;
+        public float Width { get; } = width;
+        public SKTextBlob? CachedBlob;
+    }
 
     private sealed record VisualLineInfo(
         int CharStart,
@@ -484,6 +503,9 @@ public sealed class CanvasTextLayout : IDisposable
         }
     }
 
+    [ThreadStatic]
+    private static SKTextBlobBuilder? _sharedBlobBuilder;
+
     internal void Draw(SKCanvas canvas, float offsetX, float offsetY, SKPaint paint)
     {
         for (var lineIdx = 0; lineIdx < _lines.Count; lineIdx++)
@@ -492,8 +514,9 @@ public sealed class CanvasTextLayout : IDisposable
             for (var runIdx = 0; runIdx < runs.Count; runIdx++)
             {
                 var run = runs[runIdx];
-                DrawRun(canvas, run.FontFace, _fontSize, run.Glyphs,
-                    new Vector2(run.BaselineOrigin.X + offsetX, run.BaselineOrigin.Y + offsetY), paint);
+                var blob = run.CachedBlob ??= BuildTextBlob(run.FontFace, _fontSize, run.Glyphs, run.BaselineOrigin);
+                if (blob is not null)
+                    canvas.DrawText(blob, offsetX, offsetY, paint);
             }
         }
     }
@@ -502,8 +525,16 @@ public sealed class CanvasTextLayout : IDisposable
         Vector2 origin, SKPaint paint)
     {
         if (glyphs.Length == 0) return;
-        using var font = fontFace.CreateSkFont(fontSize);
-        using var builder = new SKTextBlobBuilder();
+        using var blob = BuildTextBlob(fontFace, fontSize, glyphs, origin);
+        if (blob is not null)
+            canvas.DrawText(blob, 0, 0, paint);
+    }
+
+    private static SKTextBlob? BuildTextBlob(CanvasFontFace fontFace, float fontSize, CanvasGlyph[] glyphs, Vector2 origin)
+    {
+        if (glyphs.Length == 0) return null;
+        var font = fontFace.GetCachedSkFont(fontSize);
+        var builder = _sharedBlobBuilder ??= new SKTextBlobBuilder();
         var buffer = builder.AllocatePositionedRun(font, glyphs.Length);
         var glyphSpan = buffer.Glyphs;
         var posSpan = buffer.Positions;
@@ -515,9 +546,7 @@ public sealed class CanvasTextLayout : IDisposable
             posSpan[i] = new SKPoint(x + glyphs[i].AdvanceOffset, y - glyphs[i].AscenderOffset);
             x += glyphs[i].Advance;
         }
-        using var blob = builder.Build();
-        if (blob is not null)
-            canvas.DrawText(blob, 0, 0, paint);
+        return builder.Build();
     }
 
     internal SKPath CreateOutlinePath()
@@ -758,5 +787,14 @@ public sealed class CanvasTextLayout : IDisposable
 
     public void Dispose()
     {
+        for (var i = 0; i < _lines.Count; i++)
+        {
+            var runs = _lines[i].Runs;
+            for (var j = 0; j < runs.Count; j++)
+            {
+                runs[j].CachedBlob?.Dispose();
+                runs[j].CachedBlob = null;
+            }
+        }
     }
 }

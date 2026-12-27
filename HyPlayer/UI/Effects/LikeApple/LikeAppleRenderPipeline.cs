@@ -71,6 +71,14 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
     private ushort[] _meshIndices;
     private SKPoint[] _vertexPositions = [];
     private SKPoint[] _vertexTexCoords = [];
+    private readonly SKPaint _artworkPaint = new() { IsAntialias = true };
+    private readonly SKPaint _blurPaint = new() { IsAntialias = true };
+    private readonly SKPaint _compositePaint = new() { IsAntialias = false };
+    private SKImageFilter? _cachedBlurFilter;
+    private float _cachedSigmaX = -1f;
+    private float _cachedSigmaY = -1f;
+    private SKRuntimeEffectUniforms? _treatedUniforms;
+    private SKRuntimeEffectChildren? _treatedChildren;
 
     public LikeAppleRenderPipeline(LikeApplePinchVertex[] meshVertices, ushort[] meshIndices)
     {
@@ -143,13 +151,17 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
         blurCanvas.Clear(SKColors.Transparent);
         var sigmaX = MathF.Max(0.1f, 42.5f * constants.BlurScale.X);
         var sigmaY = MathF.Max(0.1f, 42.5f * constants.BlurScale.Y);
-        using var blurFilter = SKImageFilter.CreateBlur(sigmaX, sigmaY, SKShaderTileMode.Decal);
-        using var blurPaint = new SKPaint
+        if (_cachedBlurFilter is null ||
+            MathF.Abs(sigmaX - _cachedSigmaX) > 0.05f ||
+            MathF.Abs(sigmaY - _cachedSigmaY) > 0.05f)
         {
-            IsAntialias = true,
-            ImageFilter = blurFilter
-        };
-        blurCanvas.DrawImage(rotSnapshot, 0, 0, sampling, blurPaint);
+            _cachedBlurFilter?.Dispose();
+            _cachedBlurFilter = SKImageFilter.CreateBlur(sigmaX, sigmaY, SKShaderTileMode.Decal);
+            _cachedSigmaX = sigmaX;
+            _cachedSigmaY = sigmaY;
+        }
+        _blurPaint.ImageFilter = _cachedBlurFilter;
+        blurCanvas.DrawImage(rotSnapshot, 0, 0, sampling, _blurPaint);
         blurCanvas.Flush();
     }
 
@@ -183,7 +195,7 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
         canvas.Flush();
     }
 
-    private static void DrawArtworkFill(
+    private void DrawArtworkFill(
         SKCanvas canvas,
         SKImage current,
         SKImage? previous,
@@ -205,7 +217,7 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
         DrawBlendedArtwork(canvas, current, previous, mix, dest, sampling);
     }
 
-    private static void DrawRotatingInstance(
+    private void DrawRotatingInstance(
         SKCanvas canvas,
         SKImage current,
         SKImage? previous,
@@ -281,7 +293,7 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
         return new Vector2(c * v.X - s * v.Y, s * v.X + c * v.Y);
     }
 
-    private static void DrawBlendedArtwork(
+    private void DrawBlendedArtwork(
         SKCanvas canvas,
         SKImage current,
         SKImage? previous,
@@ -291,27 +303,23 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
     {
         if (previous is not null && mix < 0.9999f)
         {
-            using var prevPaint = new SKPaint { IsAntialias = true };
-            canvas.DrawImage(previous, new SKRect(0, 0, previous.Width, previous.Height), dest, sampling, prevPaint);
+            _artworkPaint.Color = SKColors.White;
+            canvas.DrawImage(previous, new SKRect(0, 0, previous.Width, previous.Height), dest, sampling, _artworkPaint);
 
             if (mix > 0.0001f)
             {
-                using var curPaint = new SKPaint
-                {
-                    IsAntialias = true,
-                    Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(mix * 255f), 0, 255))
-                };
-                canvas.DrawImage(current, new SKRect(0, 0, current.Width, current.Height), dest, sampling, curPaint);
+                _artworkPaint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(mix * 255f), 0, 255));
+                canvas.DrawImage(current, new SKRect(0, 0, current.Width, current.Height), dest, sampling, _artworkPaint);
             }
         }
         else
         {
-            using var curPaint = new SKPaint { IsAntialias = true };
-            canvas.DrawImage(current, new SKRect(0, 0, current.Width, current.Height), dest, sampling, curPaint);
+            _artworkPaint.Color = SKColors.White;
+            canvas.DrawImage(current, new SKRect(0, 0, current.Width, current.Height), dest, sampling, _artworkPaint);
         }
     }
 
-    private static void DrawOrdinaryPass(
+    private void DrawOrdinaryPass(
         SKCanvas canvas,
         SKImage blurredImage,
         int outputWidth,
@@ -327,28 +335,23 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
 
         if (effect is null)
         {
-            using var fb = new SKPaint { Color = new SKColor(255, 255, 255, (byte)(opacity * 255f)) };
-            canvas.DrawImage(blurredImage, new SKRect(0, 0, outputWidth, outputHeight), sampling, fb);
+            _compositePaint.Shader = null;
+            _compositePaint.Color = new SKColor(255, 255, 255, (byte)(opacity * 255f));
+            canvas.DrawImage(blurredImage, new SKRect(0, 0, outputWidth, outputHeight), sampling, _compositePaint);
             return;
         }
 
         using var imgShader = blurredImage.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, sampling, imgMatrix);
-        var uniforms = new SKRuntimeEffectUniforms(effect)
-        {
-            ["blackScrimAlpha"] = constants.BlackScrimAlpha,
-            ["outputDitherStrength"] = constants.OutputDitherStrength
-        };
-        var children = new SKRuntimeEffectChildren(effect)
-        {
-            ["sourceTex"] = imgShader
-        };
+        var uniforms = _treatedUniforms ??= new SKRuntimeEffectUniforms(effect);
+        uniforms["blackScrimAlpha"] = constants.BlackScrimAlpha;
+        uniforms["outputDitherStrength"] = constants.OutputDitherStrength;
+        var children = _treatedChildren ??= new SKRuntimeEffectChildren(effect);
+        children["sourceTex"] = imgShader;
         using var shader = effect.ToShader(uniforms, children);
-        using var paint = new SKPaint
-        {
-            Shader = shader,
-            Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-        };
-        canvas.DrawRect(0, 0, outputWidth, outputHeight, paint);
+        _compositePaint.Shader = shader;
+        _compositePaint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
+        canvas.DrawRect(0, 0, outputWidth, outputHeight, _compositePaint);
+        _compositePaint.Shader = null;
     }
 
     private void DrawPinchPass(
@@ -389,39 +392,37 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
         {
             if (effect is not null)
             {
-                var uniforms = new SKRuntimeEffectUniforms(effect)
-                {
-                    ["blackScrimAlpha"] = constants.BlackScrimAlpha,
-                    ["outputDitherStrength"] = constants.OutputDitherStrength
-                };
-                var children = new SKRuntimeEffectChildren(effect)
-                {
-                    ["sourceTex"] = imgShader
-                };
+                var uniforms = _treatedUniforms ??= new SKRuntimeEffectUniforms(effect);
+                uniforms["blackScrimAlpha"] = constants.BlackScrimAlpha;
+                uniforms["outputDitherStrength"] = constants.OutputDitherStrength;
+                var children = _treatedChildren ??= new SKRuntimeEffectChildren(effect);
+                children["sourceTex"] = imgShader;
                 finalShader = effect.ToShader(uniforms, children);
             }
 
-            using var paint = new SKPaint
-            {
-                IsAntialias = false,
-                Shader = finalShader ?? imgShader,
-                Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-            };
+            _compositePaint.Shader = finalShader ?? imgShader;
+            _compositePaint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
             using var skVertices = SKVertices.CreateCopy(
                 SKVertexMode.Triangles,
                 _vertexPositions,
                 _vertexTexCoords,
                 null,
                 _meshIndices);
-            canvas.DrawVertices(skVertices, SKBlendMode.Dst, paint);
+            canvas.DrawVertices(skVertices, SKBlendMode.Dst, _compositePaint);
         }
         finally
         {
+            _compositePaint.Shader = null;
             finalShader?.Dispose();
         }
     }
 
     public void Dispose()
     {
+        _cachedBlurFilter?.Dispose();
+        _cachedBlurFilter = null;
+        _artworkPaint.Dispose();
+        _blurPaint.Dispose();
+        _compositePaint.Dispose();
     }
 }

@@ -293,6 +293,18 @@ public sealed class CanvasBitmap : ICanvasImage
         return new CanvasBitmap(device, image, dpi, ownsImage: true);
     }
 
+    [ThreadStatic]
+    private static SKPaint? _sharedImagePaint;
+
+    internal static SKPaint GetSharedImagePaint(float opacity)
+    {
+        var paint = _sharedImagePaint ??= new SKPaint();
+        paint.Reset();
+        paint.IsAntialias = true;
+        paint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
+        return paint;
+    }
+
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
         CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
     {
@@ -305,12 +317,7 @@ public sealed class CanvasBitmap : ICanvasImage
             ? new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom)
             : new SKRect(0, 0, (float)Size.Width, (float)Size.Height);
         var sampling = ToSampling(interpolation);
-        using var paint = new SKPaint
-        {
-            IsAntialias = true,
-            Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-        };
-        canvas.DrawImage(_image, src, dst, sampling, paint);
+        canvas.DrawImage(_image, src, dst, sampling, GetSharedImagePaint(opacity));
     }
 
     internal static SKSamplingOptions ToSampling(CanvasImageInterpolation interpolation) =>
@@ -419,12 +426,7 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
         var dst = destRect is { } dr
             ? new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom)
             : new SKRect(0, 0, (float)Size.Width, (float)Size.Height);
-        using var paint = new SKPaint
-        {
-            IsAntialias = true,
-            Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-        };
-        canvas.DrawImage(image, src, dst, CanvasBitmap.ToSampling(interpolation), paint);
+        canvas.DrawImage(image, src, dst, CanvasBitmap.ToSampling(interpolation), CanvasBitmap.GetSharedImagePaint(opacity));
     }
 
     public void Dispose()
@@ -481,11 +483,7 @@ public sealed class CanvasCommandList : ICanvasImage, ICanvasResourceCreator
 
             if (opacity < 0.9999f)
             {
-                using var layerPaint = new SKPaint
-                {
-                    Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-                };
-                canvas.SaveLayer(layerPaint);
+                canvas.SaveLayer(CanvasBitmap.GetSharedImagePaint(opacity));
                 canvas.DrawPicture(_picture);
                 canvas.Restore();
             }

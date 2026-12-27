@@ -238,6 +238,14 @@ public sealed class IsolationEffect : ICanvasImage
     public bool EnableLightWave { get; set; }
     public bool EnableDithering { get; set; } = true;
 
+    private SKRuntimeEffectUniforms? _uniforms;
+    private readonly SKPaint _paint = new();
+    private readonly float[] _resBuf = new float[2];
+    private readonly float[] _c1Buf = new float[3];
+    private readonly float[] _c2Buf = new float[3];
+    private readonly float[] _c3Buf = new float[3];
+    private readonly float[] _c4Buf = new float[3];
+
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
         CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
     {
@@ -251,53 +259,54 @@ public sealed class IsolationEffect : ICanvasImage
         var effect = SharedEffect.Value;
         if (effect is null)
         {
-            using var fallback = new SKPaint
-            {
-                Color = new SKColor(
-                    (byte)Math.Clamp(Color1.X * 255f, 0, 255),
-                    (byte)Math.Clamp(Color1.Y * 255f, 0, 255),
-                    (byte)Math.Clamp(Color1.Z * 255f, 0, 255),
-                    (byte)Math.Clamp(opacity * 255f, 0, 255))
-            };
-            canvas.DrawRect(x, y, width, height, fallback);
+            _paint.Shader = null;
+            _paint.Color = new SKColor(
+                (byte)Math.Clamp(Color1.X * 255f, 0, 255),
+                (byte)Math.Clamp(Color1.Y * 255f, 0, 255),
+                (byte)Math.Clamp(Color1.Z * 255f, 0, 255),
+                (byte)Math.Clamp(opacity * 255f, 0, 255));
+            canvas.DrawRect(x, y, width, height, _paint);
             return;
         }
 
-        var uniforms = new SKRuntimeEffectUniforms(effect)
-        {
-            ["resolution"] = new[] { width, height },
-            ["dpiScale"] = DpiScale > 0 ? DpiScale : 1f,
-            ["time"] = Time,
-            ["color1"] = new[] { Color1.X, Color1.Y, Color1.Z },
-            ["color2"] = new[] { Color2.X, Color2.Y, Color2.Z },
-            ["color3"] = new[] { Color3.X, Color3.Y, Color3.Z },
-            ["color4"] = new[] { Color4.X, Color4.Y, Color4.Z },
-            ["randomValue1"] = RandomValue1,
-            ["randomValue2"] = RandomValue2,
-            ["randomValue3"] = RandomValue3,
-            ["enableLightWave"] = EnableLightWave ? 1f : 0f,
-            ["enableDithering"] = EnableDithering ? 1f : 0f
-        };
+        _resBuf[0] = width; _resBuf[1] = height;
+        _c1Buf[0] = Color1.X; _c1Buf[1] = Color1.Y; _c1Buf[2] = Color1.Z;
+        _c2Buf[0] = Color2.X; _c2Buf[1] = Color2.Y; _c2Buf[2] = Color2.Z;
+        _c3Buf[0] = Color3.X; _c3Buf[1] = Color3.Y; _c3Buf[2] = Color3.Z;
+        _c4Buf[0] = Color4.X; _c4Buf[1] = Color4.Y; _c4Buf[2] = Color4.Z;
+
+        var uniforms = _uniforms ??= new SKRuntimeEffectUniforms(effect);
+        uniforms["resolution"] = _resBuf;
+        uniforms["dpiScale"] = DpiScale > 0 ? DpiScale : 1f;
+        uniforms["time"] = Time;
+        uniforms["color1"] = _c1Buf;
+        uniforms["color2"] = _c2Buf;
+        uniforms["color3"] = _c3Buf;
+        uniforms["color4"] = _c4Buf;
+        uniforms["randomValue1"] = RandomValue1;
+        uniforms["randomValue2"] = RandomValue2;
+        uniforms["randomValue3"] = RandomValue3;
+        uniforms["enableLightWave"] = EnableLightWave ? 1f : 0f;
+        uniforms["enableDithering"] = EnableDithering ? 1f : 0f;
 
         using var shader = effect.ToShader(uniforms);
-        using var paint = new SKPaint
-        {
-            Shader = shader,
-            Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255))
-        };
+        _paint.Shader = shader;
+        _paint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
         var save = canvas.Save();
         try
         {
             if (x != 0f || y != 0f) canvas.Translate(x, y);
-            canvas.DrawRect(0, 0, width, height, paint);
+            canvas.DrawRect(0, 0, width, height, _paint);
         }
         finally
         {
+            _paint.Shader = null;
             canvas.RestoreToCount(save);
         }
     }
 
     public void Dispose()
     {
+        _paint.Dispose();
     }
 }

@@ -1,11 +1,14 @@
 #nullable enable
 using System;
 using System.Diagnostics;
+using System.Numerics;
+using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
-using Avalonia.Rendering.SceneGraph;
+using Avalonia.Rendering;
+using Avalonia.Rendering.Composition;
 using Avalonia.Skia;
 using SkiaSharp;
 
@@ -18,33 +21,35 @@ public sealed class SkiaCanvasDrawEventArgs(CanvasDrawingSession session, Canvas
 }
 
 /// <summary>
-/// Cross-platform Avalonia Control hosting an accelerated SkiaSharp SKCanvas via ICustomDrawOperation
-/// and TopLevel.RequestAnimationFrame, mirroring Win2D CanvasAnimatedControl semantics.
+/// Cross-platform Avalonia Control hosting an accelerated SkiaSharp SKCanvas via
+/// CompositionCustomVisualHandler (compositor-thread VSync loop with zero UI-thread
+/// InvalidateVisual / CompositionBatch churn), mirroring Win2D CanvasAnimatedControl semantics.
 /// </summary>
-public class SkiaCanvasControl : Control
+public class SkiaCanvasControl : Control, ICustomHitTest
 {
+    private static readonly object StartMessage = new();
+    private static readonly object StopMessage = new();
+    private static readonly object FrameMessage = new();
+
     private readonly CanvasDevice _device = new();
     private readonly Stopwatch _totalClock = new();
+    private CompositionCustomVisual? _customVisual;
+    private TopLevel? _topLevel;
     private long _lastRenderTicks;
     private long _updateCount;
-    private bool _frameScheduled;
-    private bool _paused;
-    private bool _attached;
+    private volatile bool _paused;
+    private volatile bool _attached;
     private bool _resourcesCreated;
+    private volatile float _dpi = 96f;
+    private double _cachedWidth;
+    private double _cachedHeight;
     private TimeSpan _targetElapsedTime = TimeSpan.FromSeconds(1.0 / 60.0);
 
     public CanvasDevice Device => _device;
 
-    public float Dpi
-    {
-        get
-        {
-            var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
-            return (float)(96.0 * Math.Max(0.5, scale));
-        }
-    }
+    public float Dpi => _dpi;
 
-    public Size CanvasSize => Bounds.Size;
+    public Size CanvasSize => new(Volatile.Read(ref _cachedWidth), Volatile.Read(ref _cachedHeight));
 
     public bool Paused
     {
@@ -53,11 +58,16 @@ public class SkiaCanvasControl : Control
         {
             if (_paused == value) return;
             _paused = value;
-            if (!_paused && _attached)
+            if (!_attached || _customVisual is null) return;
+
+            if (value)
             {
-                _lastRenderTicks = Stopwatch.GetTimestamp();
-                InvalidateVisual();
-                ScheduleNextFrame();
+                _customVisual.SendHandlerMessage(StopMessage);
+            }
+            else
+            {
+                Volatile.Write(ref _lastRenderTicks, Stopwatch.GetTimestamp());
+                _customVisual.SendHandlerMessage(StartMessage);
             }
         }
     }
@@ -72,9 +82,12 @@ public class SkiaCanvasControl : Control
     public event EventHandler<CanvasTimingInformation>? UpdateFrame;
     public event EventHandler<SkiaCanvasDrawEventArgs>? DrawFrame;
 
+    public bool HitTest(Point point) =>
+        point.X >= 0 && point.Y >= 0 && point.X <= Bounds.Width && point.Y <= Bounds.Height;
+
     public int ConvertDipsToPixels(float dips, CanvasDpiRounding rounding = CanvasDpiRounding.Round)
     {
-        var raw = dips * Dpi / 96f;
+        var raw = dips * _dpi / 96f;
         return rounding switch
         {
             CanvasDpiRounding.Floor => (int)MathF.Floor(raw),
@@ -86,9 +99,7 @@ public class SkiaCanvasControl : Control
     public void RequestFrame()
     {
         if (!_attached) return;
-        InvalidateVisual();
-        if (!_paused)
-            ScheduleNextFrame();
+        _customVisual?.SendHandlerMessage(_paused ? FrameMessage : StartMessage);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -96,11 +107,30 @@ public class SkiaCanvasControl : Control
         base.OnAttachedToVisualTree(e);
         _attached = true;
         _totalClock.Start();
-        _lastRenderTicks = Stopwatch.GetTimestamp();
-        if (!_paused)
+        Volatile.Write(ref _lastRenderTicks, Stopwatch.GetTimestamp());
+
+        _topLevel = TopLevel.GetTopLevel(this);
+        if (_topLevel is not null)
         {
-            InvalidateVisual();
-            ScheduleNextFrame();
+            UpdateDpi(_topLevel.RenderScaling);
+            _topLevel.ScalingChanged += OnTopLevelScalingChanged;
+        }
+
+        UpdateCachedBounds(Bounds.Size);
+
+        var selfVisual = ElementComposition.GetElementVisual(this);
+        if (selfVisual is not null)
+        {
+            var compositor = selfVisual.Compositor;
+            var customVisual = compositor.CreateCustomVisual(new SkiaVisualHandler(this));
+            customVisual.Size = new Vector2((float)Bounds.Width, (float)Bounds.Height);
+            ElementComposition.SetElementChildVisual(this, customVisual);
+            _customVisual = customVisual;
+
+            if (!_paused)
+                customVisual.SendHandlerMessage(StartMessage);
+            else
+                customVisual.SendHandlerMessage(FrameMessage);
         }
     }
 
@@ -108,54 +138,77 @@ public class SkiaCanvasControl : Control
     {
         base.OnDetachedFromVisualTree(e);
         _attached = false;
-        _frameScheduled = false;
         _totalClock.Stop();
+
+        if (_topLevel is not null)
+        {
+            _topLevel.ScalingChanged -= OnTopLevelScalingChanged;
+            _topLevel = null;
+        }
+
+        if (_customVisual is not null)
+        {
+            _customVisual.SendHandlerMessage(StopMessage);
+            ElementComposition.SetElementChildVisual(this, null);
+            _customVisual = null;
+        }
     }
 
-    private void ScheduleNextFrame()
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        if (_frameScheduled || !_attached || _paused) return;
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel is null) return;
-        _frameScheduled = true;
-        topLevel.RequestAnimationFrame(OnAnimationFrame);
+        base.OnPropertyChanged(change);
+        if (change.Property == BoundsProperty)
+        {
+            var size = Bounds.Size;
+            UpdateCachedBounds(size);
+            if (_customVisual is not null)
+            {
+                _customVisual.Size = new Vector2((float)size.Width, (float)size.Height);
+                _customVisual.SendHandlerMessage(FrameMessage);
+            }
+        }
     }
 
-    private void OnAnimationFrame(TimeSpan _)
+    private void OnTopLevelScalingChanged(object? sender, EventArgs e)
     {
-        _frameScheduled = false;
-        if (!_attached || _paused) return;
-
-        // Always invalidate on animation frame so Wayland wl_surface_frame
-        // continues receiving commits and never stalls the render loop.
-        InvalidateVisual();
-        ScheduleNextFrame();
+        if (_topLevel is not null)
+            UpdateDpi(_topLevel.RenderScaling);
     }
 
-    public override void Render(DrawingContext context)
+    private void UpdateDpi(double renderScaling)
     {
-        base.Render(context);
-        var bounds = new Rect(0, 0, Bounds.Width, Bounds.Height);
-        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        _dpi = (float)(96.0 * Math.Max(0.5, renderScaling));
+    }
+
+    private void UpdateCachedBounds(Size size)
+    {
+        Volatile.Write(ref _cachedWidth, Math.Max(0, size.Width));
+        Volatile.Write(ref _cachedHeight, Math.Max(0, size.Height));
+    }
+
+    private void RenderOnCompositor(ImmediateDrawingContext context, Vector2 visualSize)
+    {
+        if (!_attached || visualSize.X <= 0 || visualSize.Y <= 0) return;
+
+        var leaseFeature = context.TryGetFeature<ISkiaSharpApiLeaseFeature>();
+        if (leaseFeature is null) return;
 
         var now = Stopwatch.GetTimestamp();
-        var elapsed = _lastRenderTicks == 0
-            ? TargetElapsedTime
-            : Stopwatch.GetElapsedTime(_lastRenderTicks, now);
-        _lastRenderTicks = now;
+        var prev = Volatile.Read(ref _lastRenderTicks);
+        Volatile.Write(ref _lastRenderTicks, now);
+        var elapsed = prev == 0
+            ? _targetElapsedTime
+            : Stopwatch.GetElapsedTime(prev, now);
         if (elapsed <= TimeSpan.Zero || elapsed > TimeSpan.FromMilliseconds(250))
-            elapsed = TargetElapsedTime;
+            elapsed = _targetElapsedTime;
 
-        var timing = new CanvasTimingInformation(elapsed, _totalClock.Elapsed, ++_updateCount, false);
-        context.Custom(new SkiaDrawOp(this, bounds, timing));
+        var updateCount = Interlocked.Increment(ref _updateCount);
+        var timing = new CanvasTimingInformation(elapsed, _totalClock.Elapsed, updateCount, false);
 
-        if (!_paused && _attached && !_frameScheduled)
-            ScheduleNextFrame();
-    }
+        using var lease = leaseFeature.Lease();
+        var canvas = lease.SkCanvas;
+        _device.GrContext = lease.GrContext;
 
-    private void RenderOnSkia(SKCanvas canvas, GRContext? grContext, Rect bounds, CanvasTimingInformation timing)
-    {
-        _device.GrContext = grContext;
         if (!_resourcesCreated)
         {
             _resourcesCreated = true;
@@ -167,8 +220,8 @@ public class SkiaCanvasControl : Control
         var save = canvas.Save();
         try
         {
-            canvas.ClipRect(new SKRect(0, 0, (float)bounds.Width, (float)bounds.Height));
-            using var session = new CanvasDrawingSession(canvas, _device, Dpi);
+            canvas.ClipRect(new SKRect(0, 0, visualSize.X, visualSize.Y));
+            using var session = new CanvasDrawingSession(canvas, _device, _dpi);
             DrawFrame?.Invoke(this, new SkiaCanvasDrawEventArgs(session, timing));
         }
         finally
@@ -177,25 +230,46 @@ public class SkiaCanvasControl : Control
         }
     }
 
-    private sealed class SkiaDrawOp(SkiaCanvasControl owner, Rect bounds, CanvasTimingInformation timing)
-        : ICustomDrawOperation
+    private sealed class SkiaVisualHandler(SkiaCanvasControl owner) : CompositionCustomVisualHandler
     {
-        public Rect Bounds { get; } = bounds;
+        private bool _running;
 
-        public void Dispose()
+        public override void OnMessage(object message)
         {
+            if (ReferenceEquals(message, StartMessage))
+            {
+                if (!_running)
+                {
+                    _running = true;
+                    RegisterForNextAnimationFrameUpdate();
+                }
+                Invalidate();
+            }
+            else if (ReferenceEquals(message, StopMessage))
+            {
+                _running = false;
+            }
+            else if (ReferenceEquals(message, FrameMessage))
+            {
+                Invalidate();
+            }
         }
 
-        public bool Equals(ICustomDrawOperation? other) => false;
-
-        public bool HitTest(Point p) => Bounds.Contains(p);
-
-        public void Render(ImmediateDrawingContext context)
+        public override void OnAnimationFrameUpdate()
         {
-            var leaseFeature = context.TryGetFeature<ISkiaSharpApiLeaseFeature>();
-            if (leaseFeature is null) return;
-            using var lease = leaseFeature.Lease();
-            owner.RenderOnSkia(lease.SkCanvas, lease.GrContext, Bounds, timing);
+            if (!_running || owner._paused || !owner._attached)
+            {
+                _running = false;
+                return;
+            }
+
+            Invalidate();
+            RegisterForNextAnimationFrameUpdate();
+        }
+
+        public override void OnRender(ImmediateDrawingContext drawingContext)
+        {
+            owner.RenderOnCompositor(drawingContext, new Vector2((float)EffectiveSize.X, (float)EffectiveSize.Y));
         }
     }
 }

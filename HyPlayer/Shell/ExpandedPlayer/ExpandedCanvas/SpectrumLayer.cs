@@ -6,6 +6,7 @@ using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.Platform.Playback;
 using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 using HyPlayer.UWP.Chopin.Abstractions.Models;
+using SkiaSharp;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 
@@ -18,6 +19,8 @@ public sealed class SpectrumLayer : IExpandedCanvasLayer
     private readonly ExpandedCanvasState _state;
     private readonly float[] _displayData = new float[FFTProcessor.DisplayBandCount];
     private readonly Vector2[] _points = new Vector2[FFTProcessor.DisplayBandCount];
+    private readonly SKPath _path = new();
+    private readonly SKPaint _paint = new() { IsAntialias = true, Style = SKPaintStyle.Fill };
     private float _visibility;
 
     public SpectrumLayer(ExpandedCanvasState state, IPlayer player, FFTProcessor fft)
@@ -68,8 +71,25 @@ public sealed class SpectrumLayer : IExpandedCanvasLayer
             _points[i] = new Vector2(i * bandSpacing, remainHeight + height - barHeight);
         }
 
-        using var geometry = CreateGeometry(session, _points, (float)size.Height);
-        session.FillGeometry(geometry, color);
+        _path.Rewind();
+        var bottom = (float)size.Height;
+        _path.MoveTo(_points[0].X, bottom);
+        _path.LineTo(_points[0].X, _points[0].Y);
+        for (var i = 0; i < _points.Length - 1; i++)
+        {
+            var start = _points[i];
+            var end = _points[i + 1];
+            var stepX = (end.X - start.X) / 3f;
+            _path.CubicTo(
+                start.X + stepX, start.Y + Tangent(_points, i) / 3f,
+                end.X - stepX, end.Y - Tangent(_points, i + 1) / 3f,
+                end.X, end.Y);
+        }
+        _path.LineTo(_points[^1].X, bottom);
+        _path.Close();
+
+        _paint.Color = new SKColor(color.R, color.G, color.B, color.A);
+        session.SkCanvas.DrawPath(_path, _paint);
     }
 
     internal static CanvasGeometry CreateGeometry(ICanvasResourceCreator creator, ReadOnlySpan<Vector2> points,

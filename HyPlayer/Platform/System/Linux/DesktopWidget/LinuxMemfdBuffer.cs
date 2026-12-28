@@ -176,18 +176,17 @@ internal static unsafe partial class LinuxMemfdInterop
 }
 
 /// <summary>
-/// Double-buffered BGRA8888 Linux memfd shared-memory frame surface.
+/// Single-buffered BGRA8888 Linux memfd shared-memory frame surface.
+/// Pull-based request/response framing guarantees exclusive ownership per frame.
 /// </summary>
-internal sealed class LinuxMemfdDoubleBuffer : IDisposable
+internal sealed class LinuxMemfdBuffer : IDisposable
 {
-    public const int SlotCount = 2;
-
     private int _fd;
     private nint _baseAddress;
     private nuint _totalBytes;
     private bool _disposed;
 
-    private LinuxMemfdDoubleBuffer(
+    private LinuxMemfdBuffer(
         int fd,
         nint baseAddress,
         nuint totalBytes,
@@ -202,25 +201,31 @@ internal sealed class LinuxMemfdDoubleBuffer : IDisposable
         PixelWidth = pixelWidth;
         PixelHeight = pixelHeight;
         Stride = stride;
-        FrameBytes = checked(stride * pixelHeight);
         Generation = generation;
     }
 
     public int Fd => _fd;
+    public IntPtr Address
+    {
+        get
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return (IntPtr)_baseAddress;
+        }
+    }
+
     public int PixelWidth { get; }
     public int PixelHeight { get; }
     public int Stride { get; }
-    public int FrameBytes { get; }
     public uint Generation { get; }
 
-    public static LinuxMemfdDoubleBuffer? TryCreate(int pixelWidth, int pixelHeight, uint generation)
+    public static LinuxMemfdBuffer? TryCreate(int pixelWidth, int pixelHeight, uint generation)
     {
         if (pixelWidth <= 0 || pixelHeight <= 0)
             return null;
 
         var stride = checked(pixelWidth * 4);
-        var frameBytes = checked((long)stride * pixelHeight);
-        var totalBytes = checked(frameBytes * SlotCount);
+        var totalBytes = checked((long)stride * pixelHeight);
         var fd = LinuxMemfdInterop.CreateMemfd(totalBytes);
         if (fd < 0)
             return null;
@@ -232,15 +237,7 @@ internal sealed class LinuxMemfdDoubleBuffer : IDisposable
             return null;
         }
 
-        return new LinuxMemfdDoubleBuffer(fd, ptr, (nuint)totalBytes, pixelWidth, pixelHeight, stride, generation);
-    }
-
-    public IntPtr GetSlotPointer(int slotIndex)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if ((uint)slotIndex >= SlotCount)
-            throw new ArgumentOutOfRangeException(nameof(slotIndex));
-        return (IntPtr)(_baseAddress + (nint)FrameBytes * slotIndex);
+        return new LinuxMemfdBuffer(fd, ptr, (nuint)totalBytes, pixelWidth, pixelHeight, stride, generation);
     }
 
     public void Dispose()

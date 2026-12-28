@@ -1,6 +1,7 @@
 #include "hyplayer_canvas_item.h"
 
 #include <QImage>
+#include <QMetaObject>
 #include <QQuickWindow>
 #include <QSGSimpleTextureNode>
 
@@ -16,18 +17,24 @@
 namespace {
 
 constexpr uint32_t kMagic = 0x57594831u; // "1HYW"
-constexpr uint32_t kVersion = 1u;
+constexpr uint32_t kVersion = 3u;
+
 constexpr uint32_t kMsgBufferAllocated = 1u;
 constexpr uint32_t kMsgFrameReady = 2u;
+constexpr uint32_t kMsgInvalidate = 3u;
 
-constexpr uint32_t kConfigFlagVisible = 1u << 0;
-constexpr uint32_t kConfigFlagBoundless = 1u << 1;
-constexpr uint32_t kConfigFlagShowLyrics = 1u << 2;
+constexpr uint32_t kRequestFlagBoundless = 1u << 0;
+constexpr uint32_t kRequestFlagShowLyrics = 1u << 1;
+constexpr uint32_t kRequestFlagShowTranslation = 1u << 2;
+constexpr uint32_t kRequestFlagShowTransliteration = 1u << 3;
 
 constexpr uint32_t kFrameFlagBrightTheme = 1u << 0;
+constexpr uint32_t kFrameFlagNeedsMoreFrames = 1u << 2;
+
+constexpr qint64 kMinContinuousFrameIntervalMs = 15; // ~60fps cap on high-refresh displays
 
 #pragma pack(push, 1)
-struct WidgetConfigPacket {
+struct WidgetFrameRequestPacket {
     uint32_t magic;
     uint32_t version;
     uint32_t pixelWidth;
@@ -36,6 +43,10 @@ struct WidgetConfigPacket {
     float lyricOffsetX;
     float lyricWidth;
     uint32_t flags;
+    float lyricFontSize;
+    float translationFontSize;
+    float transliterationFontSize;
+    float lyricFontScale;
 };
 
 struct WidgetServerPacket {
@@ -48,7 +59,7 @@ struct WidgetServerPacket {
 };
 #pragma pack(pop)
 
-static_assert(sizeof(WidgetConfigPacket) == 32);
+static_assert(sizeof(WidgetFrameRequestPacket) == 48);
 static_assert(sizeof(WidgetServerPacket) == 24);
 
 } // namespace
@@ -62,9 +73,19 @@ HyPlayerCanvasItem::HyPlayerCanvasItem(QQuickItem *parent)
     m_reconnectTimer.setSingleShot(false);
     connect(&m_reconnectTimer, &QTimer::timeout, this, &HyPlayerCanvasItem::tryConnect);
 
-    m_configDebounceTimer.setInterval(60);
-    m_configDebounceTimer.setSingleShot(true);
-    connect(&m_configDebounceTimer, &QTimer::timeout, this, &HyPlayerCanvasItem::sendConfigNow);
+    m_resizeDebounceTimer.setInterval(50);
+    m_resizeDebounceTimer.setSingleShot(true);
+    connect(&m_resizeDebounceTimer, &QTimer::timeout, this, [this]() {
+        {
+            QMutexLocker locker(&m_frameMutex);
+            m_dirty = true;
+        }
+        update();
+    });
+
+    // Only nudges update() so frame requests remain strictly gated by updatePaintNode() / compositor VSync.
+    m_frameThrottleTimer.setSingleShot(true);
+    connect(&m_frameThrottleTimer, &QTimer::timeout, this, &QQuickItem::update);
 
     tryConnect();
     if (!m_connected) {
@@ -85,7 +106,7 @@ void HyPlayerCanvasItem::setLyricOffsetX(qreal value)
         return;
     m_lyricOffsetX = value;
     emit lyricOffsetXChanged();
-    scheduleConfigSend();
+    markDirtyAndUpdate();
 }
 
 void HyPlayerCanvasItem::setLyricWidth(qreal value)
@@ -94,7 +115,43 @@ void HyPlayerCanvasItem::setLyricWidth(qreal value)
         return;
     m_lyricWidth = value;
     emit lyricWidthChanged();
-    scheduleConfigSend();
+    markDirtyAndUpdate();
+}
+
+void HyPlayerCanvasItem::setLyricFontSize(qreal value)
+{
+    if (qFuzzyCompare(m_lyricFontSize, value))
+        return;
+    m_lyricFontSize = value;
+    emit lyricFontSizeChanged();
+    markDirtyAndUpdate();
+}
+
+void HyPlayerCanvasItem::setTranslationFontSize(qreal value)
+{
+    if (qFuzzyCompare(m_translationFontSize, value))
+        return;
+    m_translationFontSize = value;
+    emit translationFontSizeChanged();
+    markDirtyAndUpdate();
+}
+
+void HyPlayerCanvasItem::setTransliterationFontSize(qreal value)
+{
+    if (qFuzzyCompare(m_transliterationFontSize, value))
+        return;
+    m_transliterationFontSize = value;
+    emit transliterationFontSizeChanged();
+    markDirtyAndUpdate();
+}
+
+void HyPlayerCanvasItem::setLyricFontScale(qreal value)
+{
+    if (qFuzzyCompare(m_lyricFontScale, value))
+        return;
+    m_lyricFontScale = value;
+    emit lyricFontScaleChanged();
+    markDirtyAndUpdate();
 }
 
 void HyPlayerCanvasItem::setBoundlessMode(bool value)
@@ -103,7 +160,7 @@ void HyPlayerCanvasItem::setBoundlessMode(bool value)
         return;
     m_boundlessMode = value;
     emit boundlessModeChanged();
-    scheduleConfigSend();
+    markDirtyAndUpdate();
 }
 
 void HyPlayerCanvasItem::setShowLyrics(bool value)
@@ -112,7 +169,25 @@ void HyPlayerCanvasItem::setShowLyrics(bool value)
         return;
     m_showLyrics = value;
     emit showLyricsChanged();
-    scheduleConfigSend();
+    markDirtyAndUpdate();
+}
+
+void HyPlayerCanvasItem::setShowTranslation(bool value)
+{
+    if (m_showTranslation == value)
+        return;
+    m_showTranslation = value;
+    emit showTranslationChanged();
+    markDirtyAndUpdate();
+}
+
+void HyPlayerCanvasItem::setShowTransliteration(bool value)
+{
+    if (m_showTransliteration == value)
+        return;
+    m_showTransliteration = value;
+    emit showTransliterationChanged();
+    markDirtyAndUpdate();
 }
 
 void HyPlayerCanvasItem::setActive(bool value)
@@ -121,15 +196,14 @@ void HyPlayerCanvasItem::setActive(bool value)
         return;
     m_active = value;
     emit activeChanged();
-    scheduleConfigSend();
+    markDirtyAndUpdate();
 }
 
 void HyPlayerCanvasItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
-        scheduleConfigSend();
-        update();
+        markDirtyAndUpdate(/*debounceResize=*/m_hasFrame);
     }
 }
 
@@ -138,17 +212,41 @@ void HyPlayerCanvasItem::itemChange(ItemChange change, const ItemChangeData &val
     QQuickItem::itemChange(change, value);
     if (change == ItemSceneChange) {
         if (value.window) {
-            connect(value.window, &QQuickWindow::visibleChanged, this, [this]() {
-                scheduleConfigSend();
-            }, Qt::UniqueConnection);
-            connect(value.window, &QQuickWindow::screenChanged, this, [this]() {
-                scheduleConfigSend();
-            }, Qt::UniqueConnection);
+            connect(value.window, &QQuickWindow::visibleChanged,
+                    this, &HyPlayerCanvasItem::onWindowStateChanged, Qt::UniqueConnection);
+            connect(value.window, &QQuickWindow::screenChanged,
+                    this, &HyPlayerCanvasItem::onWindowStateChanged, Qt::UniqueConnection);
         }
-        scheduleConfigSend();
+        markDirtyAndUpdate();
     } else if (change == ItemVisibleHasChanged) {
-        scheduleConfigSend();
+        markDirtyAndUpdate();
     }
+}
+
+void HyPlayerCanvasItem::onWindowStateChanged()
+{
+    markDirtyAndUpdate();
+}
+
+bool HyPlayerCanvasItem::isEffectivelyVisible() const
+{
+    return m_active && isVisible() && window() && window()->isVisible();
+}
+
+void HyPlayerCanvasItem::markDirtyAndUpdate(bool debounceResize)
+{
+    if (debounceResize) {
+        m_resizeDebounceTimer.start();
+        update();
+        return;
+    }
+
+    m_resizeDebounceTimer.stop();
+    {
+        QMutexLocker locker(&m_frameMutex);
+        m_dirty = true;
+    }
+    update();
 }
 
 QString HyPlayerCanvasItem::resolveSocketPath() const
@@ -190,16 +288,27 @@ void HyPlayerCanvasItem::tryConnect()
     connect(m_readNotifier, &QSocketNotifier::activated, this, &HyPlayerCanvasItem::onSocketReadable);
 
     m_reconnectTimer.stop();
+    {
+        QMutexLocker locker(&m_frameMutex);
+        m_requestInFlight = false;
+        m_nextRequestQueued = false;
+        m_needsMoreFrames = false;
+        m_dirty = true;
+    }
+
     if (!m_connected) {
         m_connected = true;
         emit connectedChanged();
     }
 
-    sendConfigNow();
+    update();
 }
 
 void HyPlayerCanvasItem::disconnectSocket()
 {
+    m_resizeDebounceTimer.stop();
+    m_frameThrottleTimer.stop();
+
     if (m_readNotifier) {
         m_readNotifier->setEnabled(false);
         m_readNotifier->deleteLater();
@@ -217,6 +326,10 @@ void HyPlayerCanvasItem::disconnectSocket()
         QMutexLocker locker(&m_frameMutex);
         unmapSharedBufferLocked();
         m_frameSerial++;
+        m_requestInFlight = false;
+        m_nextRequestQueued = false;
+        m_needsMoreFrames = false;
+        m_dirty = true;
     }
 
     if (m_hasFrame) {
@@ -234,30 +347,55 @@ void HyPlayerCanvasItem::disconnectSocket()
     }
 }
 
-void HyPlayerCanvasItem::scheduleConfigSend()
+void HyPlayerCanvasItem::triggerQueuedFrameRequest()
 {
-    if (m_socketFd < 0)
+    bool dirty = false;
+    bool needsMore = false;
+    {
+        QMutexLocker locker(&m_frameMutex);
+        m_nextRequestQueued = false;
+        if (m_requestInFlight)
+            return;
+        dirty = m_dirty;
+        needsMore = m_needsMoreFrames;
+    }
+
+    if (m_socketFd < 0 || !isEffectivelyVisible() || m_resizeDebounceTimer.isActive())
         return;
-    m_configDebounceTimer.start();
+
+    if (!dirty && !needsMore)
+        return;
+
+    if (!dirty && m_lastRequestClock.isValid()) {
+        const qint64 elapsed = m_lastRequestClock.elapsed();
+        if (elapsed < kMinContinuousFrameIntervalMs) {
+            m_frameThrottleTimer.start(static_cast<int>(kMinContinuousFrameIntervalMs - elapsed));
+            return;
+        }
+    }
+
+    sendFrameRequestNow();
 }
 
-void HyPlayerCanvasItem::sendConfigNow()
+void HyPlayerCanvasItem::sendFrameRequestNow()
 {
-    if (m_socketFd < 0)
+    m_frameThrottleTimer.stop();
+    if (m_socketFd < 0 || !isEffectivelyVisible())
         return;
 
     const qreal dpr = window() ? std::max<qreal>(0.5, window()->effectiveDevicePixelRatio()) : 1.0;
-    const bool effectivelyVisible = m_active && isVisible() && (!window() || window()->isVisible());
-
     const uint32_t pixelW = width() > 0 ? static_cast<uint32_t>(std::lround(width() * dpr)) : 0u;
     const uint32_t pixelH = height() > 0 ? static_cast<uint32_t>(std::lround(height() * dpr)) : 0u;
+    if (pixelW == 0 || pixelH == 0)
+        return;
 
     uint32_t flags = 0;
-    if (effectivelyVisible) flags |= kConfigFlagVisible;
-    if (m_boundlessMode) flags |= kConfigFlagBoundless;
-    if (m_showLyrics) flags |= kConfigFlagShowLyrics;
+    if (m_boundlessMode) flags |= kRequestFlagBoundless;
+    if (m_showLyrics) flags |= kRequestFlagShowLyrics;
+    if (m_showTranslation) flags |= kRequestFlagShowTranslation;
+    if (m_showTransliteration) flags |= kRequestFlagShowTransliteration;
 
-    WidgetConfigPacket packet {};
+    WidgetFrameRequestPacket packet {};
     packet.magic = kMagic;
     packet.version = kVersion;
     packet.pixelWidth = std::min(pixelW, 4096u);
@@ -266,6 +404,16 @@ void HyPlayerCanvasItem::sendConfigNow()
     packet.lyricOffsetX = static_cast<float>(std::max<qreal>(0.0, m_lyricOffsetX));
     packet.lyricWidth = static_cast<float>(std::max<qreal>(0.0, m_lyricWidth));
     packet.flags = flags;
+    packet.lyricFontSize = static_cast<float>(std::max<qreal>(0.0, m_lyricFontSize));
+    packet.translationFontSize = static_cast<float>(std::max<qreal>(0.0, m_translationFontSize));
+    packet.transliterationFontSize = static_cast<float>(std::max<qreal>(0.0, m_transliterationFontSize));
+    packet.lyricFontScale = static_cast<float>(std::max<qreal>(0.0, m_lyricFontScale));
+
+    {
+        QMutexLocker locker(&m_frameMutex);
+        m_dirty = false;
+        m_requestInFlight = true;
+    }
 
     const auto *raw = reinterpret_cast<const uint8_t *>(&packet);
     size_t sentTotal = 0;
@@ -274,8 +422,15 @@ void HyPlayerCanvasItem::sendConfigNow()
         if (n < 0) {
             if (errno == EINTR)
                 continue;
-            if (errno == EAGAIN || errno == EWOULDBLOCK)
+            if ((errno == EAGAIN || errno == EWOULDBLOCK) && sentTotal == 0) {
+                {
+                    QMutexLocker locker(&m_frameMutex);
+                    m_requestInFlight = false;
+                    m_dirty = true;
+                }
+                m_frameThrottleTimer.start(30);
                 return;
+            }
             disconnectSocket();
             return;
         }
@@ -285,6 +440,8 @@ void HyPlayerCanvasItem::sendConfigNow()
         }
         sentTotal += static_cast<size_t>(n);
     }
+
+    m_lastRequestClock.restart();
 }
 
 void HyPlayerCanvasItem::onSocketReadable()
@@ -292,7 +449,7 @@ void HyPlayerCanvasItem::onSocketReadable()
     if (m_socketFd < 0)
         return;
 
-    bool gotFrame = false;
+    bool shouldUpdate = false;
 
     while (m_socketFd >= 0) {
         struct iovec iov {};
@@ -366,14 +523,16 @@ void HyPlayerCanvasItem::onSocketReadable()
             if (receivedFd >= 0)
                 ::close(receivedFd);
 
-            const bool bright = (packet.field3 & kFrameFlagBrightTheme) != 0;
+            const bool bright = (packet.field2 & kFrameFlagBrightTheme) != 0;
+            const bool needsMore = (packet.field2 & kFrameFlagNeedsMoreFrames) != 0;
             bool becameReady = false;
             {
                 QMutexLocker locker(&m_frameMutex);
-                if (m_mappedPtr && packet.field1 == m_generation && packet.field2 < 2u) {
-                    m_currentSlot = packet.field2;
+                m_requestInFlight = false;
+                m_needsMoreFrames = needsMore;
+                if (m_mappedPtr && packet.field1 == m_generation) {
                     m_frameSerial++;
-                    gotFrame = true;
+                    shouldUpdate = true;
                     if (!m_hasFrame) {
                         m_hasFrame = true;
                         becameReady = true;
@@ -388,13 +547,21 @@ void HyPlayerCanvasItem::onSocketReadable()
                 m_isBrightTheme = bright;
                 emit isBrightThemeChanged();
             }
+        } else if (packet.type == kMsgInvalidate) {
+            if (receivedFd >= 0)
+                ::close(receivedFd);
+            {
+                QMutexLocker locker(&m_frameMutex);
+                m_dirty = true;
+            }
+            shouldUpdate = true;
         } else {
             if (receivedFd >= 0)
                 ::close(receivedFd);
         }
     }
 
-    if (gotFrame) {
+    if (shouldUpdate) {
         update();
     }
 }
@@ -406,8 +573,7 @@ void HyPlayerCanvasItem::mapSharedBuffer(int fd, uint32_t width, uint32_t height
         return;
     }
 
-    const size_t frameBytes = static_cast<size_t>(stride) * static_cast<size_t>(height);
-    const size_t totalBytes = frameBytes * 2u;
+    const size_t totalBytes = static_cast<size_t>(stride) * static_cast<size_t>(height);
     void *ptr = ::mmap(nullptr, totalBytes, PROT_READ, MAP_SHARED, fd, 0);
     ::close(fd);
 
@@ -422,7 +588,6 @@ void HyPlayerCanvasItem::mapSharedBuffer(int fd, uint32_t width, uint32_t height
     m_pixelHeight = height;
     m_stride = stride;
     m_generation = generation;
-    m_currentSlot = 0;
 }
 
 void HyPlayerCanvasItem::unmapSharedBufferLocked()
@@ -436,7 +601,6 @@ void HyPlayerCanvasItem::unmapSharedBufferLocked()
     m_pixelHeight = 0;
     m_stride = 0;
     m_generation = 0;
-    m_currentSlot = 0;
 }
 
 QSGNode *HyPlayerCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
@@ -445,16 +609,36 @@ QSGNode *HyPlayerCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeDa
     if (!window())
         return node;
 
+    bool shouldQueueNextRequest = false;
+
     QMutexLocker locker(&m_frameMutex);
     if (!m_mappedPtr || !m_hasFrame || m_pixelWidth == 0 || m_pixelHeight == 0) {
+        if (m_connected && isEffectivelyVisible() && width() > 0 && height() > 0 &&
+            !m_requestInFlight && !m_nextRequestQueued && (m_dirty || m_needsMoreFrames)) {
+            m_nextRequestQueued = true;
+            shouldQueueNextRequest = true;
+        }
+        locker.unlock();
+
+        if (shouldQueueNextRequest) {
+            QMetaObject::invokeMethod(this, &HyPlayerCanvasItem::triggerQueuedFrameRequest, Qt::QueuedConnection);
+        }
+
         delete node;
         return nullptr;
     }
 
-    const bool needsUpload = (node == nullptr) ||
-                             (m_uploadedSerial != m_frameSerial) ||
-                             (m_uploadedWidth != m_pixelWidth) ||
-                             (m_uploadedHeight != m_pixelHeight);
+    // Single-buffered memfd is owned exclusively by the server while m_requestInFlight is true.
+    const bool canReadBuffer = !m_requestInFlight;
+    const bool needsUpload = canReadBuffer &&
+                             ((node == nullptr) ||
+                              (m_uploadedSerial != m_frameSerial) ||
+                              (m_uploadedWidth != m_pixelWidth) ||
+                              (m_uploadedHeight != m_pixelHeight));
+
+    if (!node && !canReadBuffer) {
+        return nullptr;
+    }
 
     if (!node) {
         node = new QSGSimpleTextureNode();
@@ -462,37 +646,53 @@ QSGNode *HyPlayerCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeDa
         node->setFiltering(QSGTexture::Linear);
     }
 
-    if (needsUpload) {
-        const uint64_t serial = m_frameSerial;
-        const uint32_t w = m_pixelWidth;
-        const uint32_t h = m_pixelHeight;
-        const size_t frameBytes = static_cast<size_t>(m_stride) * static_cast<size_t>(h);
-        const uint8_t *slotPtr = m_mappedPtr + frameBytes * m_currentSlot;
+    QImage ownedImage;
+    uint64_t uploadSerial = 0;
+    uint32_t uploadW = 0;
+    uint32_t uploadH = 0;
 
-        // Deep-copy into an owning QImage before releasing m_frameMutex: Qt6 RHI defers
-        // texture upload until QRhi::endFrame(), by which time a resize could munmap m_mappedPtr.
-        QImage ownedImage(static_cast<int>(w),
-                          static_cast<int>(h),
-                          QImage::Format_ARGB32_Premultiplied);
+    if (needsUpload) {
+        uploadSerial = m_frameSerial;
+        uploadW = m_pixelWidth;
+        uploadH = m_pixelHeight;
+
+        // Deep-copy into an owning QImage before unlocking m_frameMutex and before requesting
+        // the next frame so the server can safely overwrite the single-buffered memfd.
+        ownedImage = QImage(static_cast<int>(uploadW),
+                            static_cast<int>(uploadH),
+                            QImage::Format_ARGB32_Premultiplied);
         if (!ownedImage.isNull()) {
             const size_t copyBytesPerRow = std::min<size_t>(
                 static_cast<size_t>(m_stride),
                 static_cast<size_t>(ownedImage.bytesPerLine()));
-            for (uint32_t y = 0; y < h; ++y) {
+            for (uint32_t y = 0; y < uploadH; ++y) {
                 std::memcpy(ownedImage.scanLine(static_cast<int>(y)),
-                            slotPtr + static_cast<size_t>(y) * m_stride,
+                            m_mappedPtr + static_cast<size_t>(y) * m_stride,
                             copyBytesPerRow);
             }
-            locker.unlock();
-
-            QSGTexture *texture = window()->createTextureFromImage(ownedImage, QQuickWindow::TextureHasAlphaChannel);
-            if (texture) {
-                node->setTexture(texture);
-                m_uploadedSerial = serial;
-                m_uploadedWidth = w;
-                m_uploadedHeight = h;
-            }
         }
+    }
+
+    if (m_connected && isEffectivelyVisible() && width() > 0 && height() > 0 &&
+        !m_requestInFlight && !m_nextRequestQueued && (m_dirty || m_needsMoreFrames)) {
+        m_nextRequestQueued = true;
+        shouldQueueNextRequest = true;
+    }
+
+    locker.unlock();
+
+    if (!ownedImage.isNull()) {
+        QSGTexture *texture = window()->createTextureFromImage(ownedImage, QQuickWindow::TextureHasAlphaChannel);
+        if (texture) {
+            node->setTexture(texture);
+            m_uploadedSerial = uploadSerial;
+            m_uploadedWidth = uploadW;
+            m_uploadedHeight = uploadH;
+        }
+    }
+
+    if (shouldQueueNextRequest) {
+        QMetaObject::invokeMethod(this, &HyPlayerCanvasItem::triggerQueuedFrameRequest, Qt::QueuedConnection);
     }
 
     node->setRect(boundingRect());

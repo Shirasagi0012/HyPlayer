@@ -9,17 +9,20 @@ namespace HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
 internal static class DesktopWidgetProtocol
 {
     public const uint Magic = 0x57594831u; // "1HYW"
-    public const uint Version = 1u;
+    public const uint Version = 3u;
 
     public const uint MessageBufferAllocated = 1u;
     public const uint MessageFrameReady = 2u;
+    public const uint MessageInvalidate = 3u;
 
-    public const uint ConfigFlagVisible = 1u << 0;
-    public const uint ConfigFlagBoundless = 1u << 1;
-    public const uint ConfigFlagShowLyrics = 1u << 2;
+    public const uint RequestFlagBoundless = 1u << 0;
+    public const uint RequestFlagShowLyrics = 1u << 1;
+    public const uint RequestFlagShowTranslation = 1u << 2;
+    public const uint RequestFlagShowTransliteration = 1u << 3;
 
     public const uint FrameFlagBrightTheme = 1u << 0;
     public const uint FrameFlagPlaying = 1u << 1;
+    public const uint FrameFlagNeedsMoreFrames = 1u << 2;
 
     public const int MaxDimension = 4096;
 
@@ -34,7 +37,7 @@ internal static class DesktopWidgetProtocol
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
-internal struct WidgetConfigPacket
+internal struct WidgetFrameRequestPacket
 {
     public uint Magic;
     public uint Version;
@@ -44,11 +47,19 @@ internal struct WidgetConfigPacket
     public float LyricOffsetX;
     public float LyricWidth;
     public uint Flags;
+    public float LyricFontSize;
+    public float TranslationFontSize;
+    public float TransliterationFontSize;
+    public float LyricFontScale;
 
-    public readonly bool IsValid => Magic == DesktopWidgetProtocol.Magic && Version == DesktopWidgetProtocol.Version;
-    public readonly bool IsVisible => (Flags & DesktopWidgetProtocol.ConfigFlagVisible) != 0;
-    public readonly bool BoundlessMode => (Flags & DesktopWidgetProtocol.ConfigFlagBoundless) != 0;
-    public readonly bool ShowLyrics => (Flags & DesktopWidgetProtocol.ConfigFlagShowLyrics) != 0;
+    public readonly bool IsValid =>
+        Magic == DesktopWidgetProtocol.Magic &&
+        Version == DesktopWidgetProtocol.Version;
+
+    public readonly bool BoundlessMode => (Flags & DesktopWidgetProtocol.RequestFlagBoundless) != 0;
+    public readonly bool ShowLyrics => (Flags & DesktopWidgetProtocol.RequestFlagShowLyrics) != 0;
+    public readonly bool ShowTranslation => (Flags & DesktopWidgetProtocol.RequestFlagShowTranslation) != 0;
+    public readonly bool ShowTransliteration => (Flags & DesktopWidgetProtocol.RequestFlagShowTransliteration) != 0;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -68,8 +79,19 @@ internal struct WidgetFrameReadyPacket
     public uint Magic;
     public uint Type;
     public uint Generation;
-    public uint SlotIndex;
     public uint Flags;
-    public uint Reserved;
+    public uint Reserved1;
+    public uint Reserved2;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+internal struct WidgetInvalidatePacket
+{
+    public uint Magic;
+    public uint Type;
+    public uint Reserved1;
+    public uint Reserved2;
+    public uint Reserved3;
+    public uint Reserved4;
 }
 #endif

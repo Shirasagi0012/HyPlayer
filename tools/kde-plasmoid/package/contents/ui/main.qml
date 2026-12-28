@@ -196,8 +196,14 @@ PlasmoidItem {
                 active: root.visible
                 boundlessMode: cardRoot.wideBoundless
                 showLyrics: true
+                showTranslation: Plasmoid.configuration.showTranslation
+                showTransliteration: Plasmoid.configuration.showTransliteration
                 lyricOffsetX: cardRoot.lyricAreaOffsetX
                 lyricWidth: cardRoot.lyricAreaWidth
+                lyricFontSize: Plasmoid.configuration.lyricFontSize
+                translationFontSize: Plasmoid.configuration.translationFontSize
+                transliterationFontSize: Plasmoid.configuration.transliterationFontSize
+                lyricFontScale: Plasmoid.configuration.lyricFontScale / 100.0
             }
 
             // Layer 1 (left): Boundless cover with exact sine right-edge fade shader + bottom shade.

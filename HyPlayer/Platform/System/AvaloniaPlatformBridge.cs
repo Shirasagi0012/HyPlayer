@@ -14,6 +14,18 @@ namespace HyPlayer.Platform.SystemServices;
 /// </summary>
 public static class AvaloniaPlatformBridge
 {
+    private static WeakReference<Control>? _activityView;
+
+    internal static void TrackActivityView(Control view)
+    {
+        view.AttachedToVisualTree += (_, _) => _activityView = new(view);
+        view.DetachedFromVisualTree += (_, _) =>
+        {
+            if (_activityView?.TryGetTarget(out var current) == true && ReferenceEquals(current, view))
+                _activityView = null;
+        };
+    }
+
     public static TopLevel? TryGetMainTopLevel()
     {
         if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -23,7 +35,7 @@ public static class AvaloniaPlatformBridge
                 return TopLevel.GetTopLevel(window);
         }
 
-        return null;
+        return _activityView?.TryGetTarget(out var view) == true ? TopLevel.GetTopLevel(view) : null;
     }
 
     public static async Task<bool> TryCopyTextAsync(string text)

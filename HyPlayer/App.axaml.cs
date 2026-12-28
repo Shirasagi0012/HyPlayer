@@ -28,6 +28,7 @@ using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.Platform.Xaml;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.PlayCore.Abstraction;
 using HyPlayer.Shell.Playback;
 using HyPlayer.UI.Playback.PlayBar;
@@ -102,6 +103,7 @@ public sealed partial class App : Avalonia.Application
             activity.MainViewFactory = () =>
             {
                 var page = new MainPage();
+                AvaloniaPlatformBridge.TrackActivityView(page);
                 page.Loaded += (_, _) =>
                 {
                     AppDepository.Resolve<IBackgroundTaskRunner>()

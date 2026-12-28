@@ -37,8 +37,9 @@ internal static partial class ErrorNotification
                 return;
             }
         }
-        catch (Exception)
+        catch (Exception error)
         {
+            System.Diagnostics.Debug.WriteLine($"Clipboard write failed: {error.GetType().Name}");
         }
 
         notification.ShowMessage("复制错误详情失败", "无法写入剪贴板，请稍后重试");

@@ -33,10 +33,6 @@ using HyPlayer.Platform.Runtime;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.SystemServices;
-#if HYPLAYER_LINUX
-using HyPlayer.Platform.SystemServices.Linux;
-using HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
-#endif
 using HyPlayer.Platform.Xaml;
 using HyPlayer.PlayCore;
 using HyPlayer.PlayCore.Abstraction;
@@ -53,6 +49,8 @@ namespace HyPlayer.Composition;
 
 internal static partial class HyPlayerComposition
 {
+    internal static System.Action<IDepository>? RegisterSystemServices { get; set; }
+
     public static void ConfigureCoreServices(IDepository depository)
     {
         var playbackSettings = new PlaybackSettings();
@@ -324,13 +322,13 @@ internal static partial class HyPlayerComposition
         depository.AddSingleton<IPlaylistCollectionChangeNotifier, PlaylistCollectionChangeNotifier>();
         depository.AddSingleton<IPodcastLibraryService, PodcastLibraryService>();
 
-#if HYPLAYER_LINUX
-        depository.AddSingleton<ISystemMediaSessionService, LinuxMprisMediaSessionService>();
-        depository.AddSingleton<ISystemNotificationService, LinuxSystemNotificationService>();
-        depository.AddSingleton<LinuxDesktopWidgetService>();
-#else
+        if (RegisterSystemServices is { } register)
+        {
+            register(depository);
+            return;
+        }
+
         depository.AddSingleton<ISystemMediaSessionService, UnsupportedSystemMediaSessionService>();
         depository.AddSingleton<ISystemNotificationService, UnsupportedSystemNotificationService>();
-#endif
     }
 }

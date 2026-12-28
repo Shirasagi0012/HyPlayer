@@ -1,3 +1,9 @@
+using Depository.Extensions;
+using HyPlayer.Application;
+using HyPlayer.Composition;
+using HyPlayer.Platform.SystemServices;
+using HyPlayer.Platform.SystemServices.Linux;
+using HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
 using System;
 using System.Globalization;
 using Avalonia;
@@ -14,6 +20,14 @@ internal static class Program
         CultureInfo.CurrentUICulture = new CultureInfo("zh-CN");
 
         AppData.Initialize(FileSystemAppDataService.CreateDefault("HyPlayer"));
+        HyPlayerComposition.RegisterSystemServices = depository =>
+        {
+            depository.AddSingleton<ISystemMediaSessionService, LinuxMprisMediaSessionService>();
+            depository.AddSingleton<ISystemNotificationService, LinuxSystemNotificationService>();
+            depository.AddSingleton<LinuxDesktopWidgetService>();
+        };
+        App.DesktopStarted = () => AppDepository.Resolve<LinuxDesktopWidgetService>().Start();
+        App.DesktopStopping = () => AppDepository.Resolve<LinuxDesktopWidgetService>().Dispose();
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
@@ -23,10 +37,8 @@ internal static class Program
             .WithDeveloperTools()
             .UsePlatformDetect();
 
-#if HYPLAYER_LINUX
         // Prefer Wayland when a usable compositor is available and fall back to X11 otherwise.
         builder = builder.UseWaylandWithFallback();
-#endif
 
         return builder;
     }

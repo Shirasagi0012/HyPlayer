@@ -18,31 +18,4 @@
         <Compile Include="..\HyPlayer.UWP.Chopin\Dsp\PitchPreservingSpeed.cs" Link="Dsp\PitchPreservingSpeed.cs" />
         <Compile Include="..\HyPlayer.UWP.Chopin\Dsp\Signalsmith\*.cs" Link="Dsp\Signalsmith\%(Filename)%(Extension)" />
     </ItemGroup>
-
-    <PropertyGroup>
-        <NativeAudioSourceDir>$(MSBuildThisFileDirectory)..\HyPlayer.Native\audio</NativeAudioSourceDir>
-        <NativeAudioOutDir>$(MSBuildProjectDirectory)/obj/native</NativeAudioOutDir>
-        <NativeAudioLibraryPath>$(NativeAudioOutDir)/libhyplayer_audio.so</NativeAudioLibraryPath>
-    </PropertyGroup>
-
-    <Target Name="BuildNativeAudioLibrary"
-            BeforeTargets="AssignTargetPaths;ResolveAssemblyReferences"
-            Condition="$([MSBuild]::IsOSPlatform('Linux'))"
-            Inputs="$(MSBuildProjectFullPath);$(NativeAudioSourceDir)/hyplayer_audio.c;$(NativeAudioSourceDir)/hyplayer_audio.h;$(NativeAudioSourceDir)/third_party/miniaudio.h"
-            Outputs="$(NativeAudioLibraryPath)">
-        <MakeDir Directories="$(NativeAudioOutDir)" />
-        <Exec Command="cc -O2 -Wall -Wextra -fPIC -shared -Wl,--no-undefined &quot;$(NativeAudioSourceDir)/hyplayer_audio.c&quot; -o &quot;$(NativeAudioLibraryPath)&quot; `pkg-config --cflags --libs libavformat libavcodec libswresample libavutil` -lpthread -lm -ldl" />
-    </Target>
-
-    <Target Name="IncludeNativeAudioLibrary"
-            BeforeTargets="AssignTargetPaths"
-            DependsOnTargets="BuildNativeAudioLibrary"
-            Condition="$([MSBuild]::IsOSPlatform('Linux'))">
-        <ItemGroup>
-            <ContentWithTargetPath Include="$(NativeAudioLibraryPath)"
-                                   TargetPath="libhyplayer_audio.so"
-                                   CopyToOutputDirectory="PreserveNewest"
-                                   CopyToPublishDirectory="PreserveNewest" />
-        </ItemGroup>
-    </Target>
 </Project>

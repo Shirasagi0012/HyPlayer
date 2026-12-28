@@ -1,30 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <OutputType>WinExe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>annotations</Nullable>
         <DefaultLanguage>zh-CN</DefaultLanguage>
         <LangVersion>preview</LangVersion>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <PublishAot>true</PublishAot>
         <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
         <NoWarn>IL2026;IL3050</NoWarn>
         <Platforms>x64;ARM64</Platforms>
-        <RuntimeIdentifiers>linux-x64;linux-arm64;linux-arm;linux-x86</RuntimeIdentifiers>
-    </PropertyGroup>
-
-    <!-- RuntimeIdentifier is set by publish commands. For an unqualified
-         build/run, use the SDK host RID so Linux dotnet run also gets Linux
-         resources without requiring -r linux-x64. -->
-    <PropertyGroup>
-        <HyPlayerRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</HyPlayerRuntimeIdentifier>
-        <HyPlayerRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</HyPlayerRuntimeIdentifier>
-        <IsLinuxBuild Condition="$([System.String]::Copy('$(HyPlayerRuntimeIdentifier)').StartsWith('linux'))">true</IsLinuxBuild>
-        <IsLinuxTarget Condition="'$(TargetFramework)' == 'net10.0' and '$(IsLinuxBuild)' == 'true'">true</IsLinuxTarget>
-        <DefineConstants Condition="'$(IsLinuxTarget)' == 'true'">$(DefineConstants);HYPLAYER_LINUX</DefineConstants>
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="HyPlayer.Linux" />
         <AvaloniaResource Include="Assets\**" Exclude="Assets\PattleCNN.onnx" />
         <None Include="Assets\PattleCNN.onnx">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -32,25 +19,13 @@
         </None>
     </ItemGroup>
 
-    <!-- Linux-only Avalonia backend and DBus integration. -->
-    <ItemGroup Condition="'$(IsLinuxTarget)' == 'true'">
-        <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />
-        <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
-        <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
-        <PackageReference Include="Tmds.DBus.Generator" Version="0.95.2" PrivateAssets="all" />
-
-        <AdditionalFiles Include="Platform\System\Linux\DBus\org.mpris.MediaPlayer2.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Handler" />
-        <AdditionalFiles Include="Platform\System\Linux\DBus\org.mpris.MediaPlayer2.Player.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Handler" />
-        <AdditionalFiles Include="Platform\System\Linux\DBus\org.freedesktop.Notifications.xml" Namespace="HyPlayer.Platform.SystemServices.Linux.DBus" DBusGeneratorMode="Proxy" />
-    </ItemGroup>
-
     <ItemGroup>
         <PackageReference Include="ALRC.Abstraction" Version="1.3.0" />
         <PackageReference Include="ALRC.Converters" Version="1.3.2" />
         <PackageReference Include="AsyncAwaitBestPractices" Version="10.0.0" />
         <PackageReference Include="Avalonia" Version="12.2.2" />
-        <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
-        <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
+        <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
+        <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.32.0" />
         <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
         <PackageReference Include="Depository" Version="4.0.1" />
         <PackageReference Include="Depository.Extensions.DependencyInjection" Version="4.0.1" />

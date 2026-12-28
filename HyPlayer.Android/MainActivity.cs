@@ -23,7 +23,7 @@ public sealed class AndroidApp(IntPtr handle, JniHandleOwnership transfer)
 }
 
 [Activity(Label = "HyPlayer", MainLauncher = true, Exported = true,
-    Theme = "@android:style/Theme.Material.Light.NoActionBar",
+    Theme = "@style/Theme.AppCompat.Light.NoActionBar",
     ScreenOrientation = ScreenOrientation.SensorLandscape,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
 public sealed class MainActivity : AvaloniaMainActivity

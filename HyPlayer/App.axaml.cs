@@ -97,6 +97,20 @@ public sealed partial class App : Avalonia.Application
                     .Forget(HandleStartupAsync(mainPage, desktop.Args), "handle desktop startup");
         }
 
+        else if (ApplicationLifetime is IActivityApplicationLifetime activity)
+        {
+            activity.MainViewFactory = () =>
+            {
+                var page = new MainPage();
+                page.Loaded += (_, _) =>
+                {
+                    AppDepository.Resolve<IBackgroundTaskRunner>()
+                        .Forget(HandleStartupAsync(page, null), "handle activity startup");
+                };
+                return page;
+            };
+        }
+
         base.OnFrameworkInitializationCompleted();
     }
 

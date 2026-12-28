@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
+    <RootNamespace>HyPlayer.Mobile</RootNamespace>
+    <ApplicationId>io.shirasagi.hyplayer</ApplicationId>
+    <ApplicationTitle>HyPlayer</ApplicationTitle>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../HyPlayer/HyPlayer.csproj" />
+    <PackageReference Include="Avalonia.Android" Version="12.2.2" />
+    <AndroidNativeLibrary Include="obj/audio/libhyplayer_audio.so" Abi="arm64-v8a" />
+  </ItemGroup>
+  <Target Name="BuildAndroidAudio" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="build-audio.sh;../HyPlayer.Native/audio/hyplayer_audio.c;../HyPlayer.Native/audio/hyplayer_audio.h;../HyPlayer.Native/audio/third_party/miniaudio.h"
+          Outputs="obj/audio/libhyplayer_audio.so">
+    <Exec Command="bash build-audio.sh" />
+  </Target>
+</Project>

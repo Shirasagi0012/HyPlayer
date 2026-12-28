@@ -270,7 +270,11 @@ public sealed partial class ExpandedPlaybackControls : UserControl
         var isNetease = ViewModel?.NowPlayingSnapshot is { IsLocal: false };
         var isLiked = !string.IsNullOrEmpty(songId) && _auth.LikedSongs.Contains(songId);
         ItemLike.Text = isLiked ? "取消喜欢" : "喜欢";
-        ItemLike.IconSource = new FAFontIconSource { Glyph = isLiked ? "\uEB52" : "\uEB51" };
+        ItemLike.IconSource = new FAFontIconSource
+        {
+            FontFamily = new Avalonia.Media.FontFamily("avares://FluentAvalonia/Fonts#Symbols"),
+            Glyph = isLiked ? "\uEB52" : "\uEB51"
+        };
         ItemLike.IsVisible = isNetease;
         ItemSubscribe.IsVisible = isNetease;
         ItemDownload.IsVisible = isNetease;

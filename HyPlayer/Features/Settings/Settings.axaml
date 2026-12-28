@@ -26,7 +26,7 @@
                     <StackPanel Margin="12,12,12,150" Spacing="12">
                         <fa:FASettingsExpander Header="罗马字设置" Description="日语歌词罗马字注音来源与资源管理" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE8C1;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8C1;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem x:Name="RomajiStatus" Content="获取中...">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -50,7 +50,7 @@
 
                         <fa:FASettingsExpander Header="歌词大小" Description="设置歌词、翻译和音译字号（0 为自动）">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE8D2;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8D2;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="歌词大小" Description="0 为自动">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -71,7 +71,7 @@
 
                         <fa:FASettingsExpander Header="歌词显示" Description="逐字歌词、歌词源、字体与排版" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE8D3;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8D3;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="使用逐字歌词" Description="关闭后网易云逐字歌词按逐行显示，下次加载歌词时生效">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -162,7 +162,7 @@
                     <StackPanel Margin="12,12,12,150" Spacing="12">
                         <fa:FASettingsExpander Header="音质设置" Description="在线试听与下载的默认音质" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE8D6;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8D6;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="在线播放音质">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -196,7 +196,7 @@
 
                         <fa:FASettingsExpander Header="切歌过渡与音频" Description="切歌过渡方式与播放恢复" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE8AB;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8AB;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="过渡方式">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -245,7 +245,7 @@
 
                         <fa:FASettingsExpander Header="一起听与跳过 VIP" Description="一起听自动恢复及试听歌曲处理">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE716;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE716;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="自动恢复一起听">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -276,7 +276,7 @@
 
                         <fa:FASettingsExpander Header="快捷键" Description="自定义应用内全局播放快捷键">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE765;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE765;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpander.Footer>
                                 <Button Click="ShortcutResetAll_Click" Content="恢复默认" />
@@ -314,7 +314,7 @@
                     <StackPanel Margin="12,12,12,150" Spacing="12">
                         <fa:FASettingsExpander Header="外观与个性化" Description="主题、字体与自定义背景图" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE790;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE790;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="应用主题" Description="立即生效">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -389,7 +389,7 @@
 
                         <fa:FASettingsExpander Header="展开播放页与背景" Description="ExpandedPlayer 布局、动态背景与封面效果">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE7F4;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE7F4;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="背景显示模式">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -446,7 +446,7 @@
 
                         <fa:FASettingsExpander Header="侧边栏自定义" Description="控制导航分组及条目的显示状态">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE700;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE700;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpander.Footer>
                                 <Button Click="SidebarReset_Click" Content="恢复默认" />
@@ -480,7 +480,7 @@
                     <StackPanel Margin="12,12,12,150" Spacing="12">
                         <fa:FASettingsExpander Header="目录与缓存" Description="管理下载目录、本地扫描目录与缓存空间" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE8B7;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8B7;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="下载路径" Description="{Binding Download.DownloadDirectory}">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -518,7 +518,7 @@
 
                         <fa:FASettingsExpander Header="下载选项" Description="下载命名、歌词与标签写入">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE896;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE896;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="同时下载歌词">
                                 <fa:FASettingsExpanderItem.Footer>
@@ -551,7 +551,7 @@
                     <StackPanel Margin="12,12,12,150" Spacing="12">
                         <fa:FASettingsExpander Header="网络与高级选项" Description="代理、请求协议、缓存与调试开关" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
-                                <fa:FAFontIconSource Glyph="&#xE90F;" />
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE90F;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="X-Real-IP" Description="置空不设置">
                                 <fa:FASettingsExpanderItem.Footer>

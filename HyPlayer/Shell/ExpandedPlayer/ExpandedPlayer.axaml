@@ -170,12 +170,12 @@
                         <ui:FAMenuFlyout>
                             <ui:FAMenuFlyoutItem Click="SaveAlbumImage_Click" Text="保存图片">
                                 <ui:FAMenuFlyoutItem.IconSource>
-                                    <ui:FAFontIconSource Glyph="&#xE74E;" />
+                                    <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE74E;" />
                                 </ui:FAMenuFlyoutItem.IconSource>
                             </ui:FAMenuFlyoutItem>
                             <ui:FAMenuFlyoutItem Click="CopySongName_Click" Text="复制歌名">
                                 <ui:FAMenuFlyoutItem.IconSource>
-                                    <ui:FAFontIconSource Glyph="&#xE8C8;" />
+                                    <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8C8;" />
                                 </ui:FAMenuFlyoutItem.IconSource>
                             </ui:FAMenuFlyoutItem>
                         </ui:FAMenuFlyout>
@@ -304,39 +304,39 @@
                     <ui:FAMenuFlyout Opening="MoreFlyout_Opening">
                         <ui:FAToggleMenuFlyoutItem x:Name="ToggleButtonTranslation" Click="ToggleButtonTranslation_OnClick" Text="显示翻译" IsChecked="True">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE12B;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE12B;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAToggleMenuFlyoutItem x:Name="ToggleButtonSound" Click="ToggleButtonSound_OnClick" Text="转罗马字" IsChecked="True">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE185;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE185;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAMenuFlyoutSeparator />
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleFullScreen" Click="BtnToggleFullScreen_Checked" Text="全屏模式">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE1D9;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE1D9;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAMenuFlyoutSeparator />
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleAlbum" Click="BtnToggleWindowsMode_Checked" Text="专辑封面" IsChecked="True">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE8B9;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8B9;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleLyric" Click="BtnToggleWindowsMode_Checked" Text="歌词界面" IsChecked="True">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE1A1;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE1A1;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleBoundless" Click="BtnToggleBoundless_Click" Text="无界模式">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE1D9;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE1D9;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleImmersive" Click="BtnToggleImmersive_Click" Text="沉浸模式">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE740;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE740;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAMenuFlyoutSeparator />
@@ -347,7 +347,7 @@
                         <ui:FAMenuFlyoutItem Click="BtnLoadLocalLyric" Text="加载本地歌词" />
                         <ui:FAMenuFlyoutSubItem x:Name="LyricSourceMenu" Text="歌词来源">
                             <ui:FAMenuFlyoutSubItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE8D6;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8D6;" />
                             </ui:FAMenuFlyoutSubItem.IconSource>
                             <ui:FARadioMenuFlyoutItem x:Name="LyricSourceAuto" Click="LyricSource_Click" GroupName="LyricSource" Tag="Auto" Text="自动" />
                             <ui:FAMenuFlyoutSeparator />
@@ -365,7 +365,7 @@
                         <ui:FAMenuFlyoutSeparator />
                         <ui:FAMenuFlyoutItem Click="BtnCollapsePage_Click" Text="收起播放页">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE70D;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE70D;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                     </ui:FAMenuFlyout>

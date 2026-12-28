@@ -118,38 +118,38 @@
                         Placement="Top">
                         <ui:FAMenuFlyoutItem x:Name="ItemLike" Click="ItemLike_Click" Text="喜欢">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xEB51;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xEB51;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutItem Click="ItemPlaylist_Click" Text="播放列表">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE8FD;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8FD;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutItem Click="ItemListenTogether_Click" Text="一起听">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE716;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE716;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutSeparator />
                         <ui:FAMenuFlyoutItem x:Name="ItemSubscribe" Click="ItemSubscribe_Click" Text="收藏到歌单">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE1DA;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE1DA;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutItem x:Name="ItemDownload" Click="ItemDownload_Click" Text="下载">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE118;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE118;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutItem x:Name="ItemComment" Click="ItemComment_Click" Text="评论">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE8F2;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8F2;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutItem x:Name="ItemShare" Click="ItemShare_Click" Text="分享">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE72D;" />
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE72D;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                     </ui:FAMenuFlyout>

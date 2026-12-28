@@ -50,6 +50,9 @@ public sealed class CachedNeteaseProvider : IMediaSourceProvider, IMediaPrefetch
         if (resource.Uri is not { } playUri)
             return null;
 
+        if (OperatingSystem.IsAndroid())
+            return PlaybackMediaSource.FromMemory(await _httpClient.GetByteArrayAsync(playUri, ct).ConfigureAwait(false));
+
         if (_playbackSettings.EnableCache)
             StartBackgroundCache(song, resource, playUri);
 

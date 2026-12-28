@@ -1,7 +1,9 @@
 #nullable enable
 using System;
+using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
+using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 
 namespace HyPlayer.Platform.Playback;
 
@@ -23,6 +25,9 @@ public sealed class FFTProcessor
     private readonly float[] _previousDisplayData = new float[DisplayBandCount];
 
     private readonly Lock _bufferLock = new();
+    private readonly Lock _processLock = new();
+    private readonly float[] _playerPcmScratch = new float[FftSize];
+    private long _lastPlayerFeedTimestamp;
     private int _sampleRate = 48000;
     private long _version;
 
@@ -42,7 +47,38 @@ public sealed class FFTProcessor
         return processed;
     }
 
+    public bool TryUpdateFromPlayer(IPlayer player, int minIntervalMs = 8)
+    {
+        if (!player.EnableFFTProcessing)
+            return false;
+
+        var now = Stopwatch.GetTimestamp();
+        var minTicks = minIntervalMs * TimeSpan.TicksPerMillisecond;
+        lock (_processLock)
+        {
+            if (_lastPlayerFeedTimestamp != 0 &&
+                Stopwatch.GetElapsedTime(_lastPlayerFeedTimestamp, now).Ticks < minTicks)
+            {
+                return false;
+            }
+
+            if (!player.TryReadPrimaryPcm(_playerPcmScratch, out var sampleRate))
+                return false;
+
+            _lastPlayerFeedTimestamp = now;
+            return ProcessFFTCore(_playerPcmScratch, sampleRate);
+        }
+    }
+
     public bool ProcessFFT(ReadOnlySpan<float> samples, int sampleRate = 48000)
+    {
+        lock (_processLock)
+        {
+            return ProcessFFTCore(samples, sampleRate);
+        }
+    }
+
+    private bool ProcessFFTCore(ReadOnlySpan<float> samples, int sampleRate)
     {
         var safeProcessingLimit = Math.Min(FftSize, samples.Length);
         CurrentFftSize = safeProcessingLimit;
@@ -85,13 +121,17 @@ public sealed class FFTProcessor
 
     public void Reset()
     {
-        lock (_bufferLock)
+        lock (_processLock)
         {
-            Array.Clear(_fftMagnitudes);
-            Array.Clear(_linearMagnitudes);
-            Array.Clear(DisplayData);
-            Array.Clear(_previousDisplayData);
-            _version = 0;
+            _lastPlayerFeedTimestamp = 0;
+            lock (_bufferLock)
+            {
+                Array.Clear(_fftMagnitudes);
+                Array.Clear(_linearMagnitudes);
+                Array.Clear(DisplayData);
+                Array.Clear(_previousDisplayData);
+                _version = 0;
+            }
         }
     }
 

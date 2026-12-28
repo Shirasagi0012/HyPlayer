@@ -86,6 +86,16 @@ public partial class PlaybackStateService : ObservableObject
     [ObservableProperty]
     public partial byte[]? CoverBytes { get; set; }
 
+    /// <summary>当前封面的配色提取结果。</summary>
+    [ObservableProperty]
+    public partial CoverColorSnapshot? CoverColors { get; set; }
+
+    partial void OnCoverBytesChanged(byte[]? value)
+    {
+        if (CoverColors is not null && !ReferenceEquals(CoverColors.SourceCoverBytes, value))
+            CoverColors = null;
+    }
+
     /// <summary>
     ///     Updates the mirrored now-playing state. Provider item is the canonical metadata path.
     /// </summary>

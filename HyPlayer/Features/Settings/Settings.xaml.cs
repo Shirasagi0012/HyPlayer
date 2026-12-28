@@ -313,27 +313,34 @@ public sealed partial class Settings : UserControl
             Content = "HyPlayer 支持使用：\n• 网易云音乐：网易云提供的罗马字歌词\n• Kawazu：内置日语罗马字转换器（需下载资源包）\n• 自动选择：优先使用网易云提供的罗马字；如没有则使用 Kawazu",
             CloseButtonText = "好的"
         };
-        await dialog.ShowAsync();
+        await ShowSettingsDialogAsync(dialog);
     }
 
     private async void OpenThirdPartyLyricSources_Click(object? sender, RoutedEventArgs e)
     {
-        await new ThirdPartyLyricSourcesDialog().ShowAsync();
+        await ShowSettingsDialogAsync(new ThirdPartyLyricSourcesDialog());
+    }
+
+    private async Task ShowSettingsDialogAsync(FAContentDialog dialog)
+    {
+        // Android creates a view per Activity, so the lifetime may have no MainView.
+        if (TopLevel.GetTopLevel(this) is { } owner)
+            await dialog.ShowAsync(owner);
     }
 
     private async void OpenLyricEffectSettings_Click(object? sender, RoutedEventArgs e)
     {
-        await new LyricEffectSettingsDialog().ShowAsync();
+        await ShowSettingsDialogAsync(new LyricEffectSettingsDialog());
     }
 
     private async void OpenFocusedLyricEffectSettings_Click(object? sender, RoutedEventArgs e)
     {
-        await new FocusedLyricEffectSettingsDialog().ShowAsync();
+        await ShowSettingsDialogAsync(new FocusedLyricEffectSettingsDialog());
     }
 
     private async void OpenAutoMixSettings_Click(object? sender, RoutedEventArgs e)
     {
-        await new AutoMixSettingsDialog().ShowAsync();
+        await ShowSettingsDialogAsync(new AutoMixSettingsDialog());
     }
 
     private async void ButtonDownloadSelect_OnClick(object? sender, RoutedEventArgs e)

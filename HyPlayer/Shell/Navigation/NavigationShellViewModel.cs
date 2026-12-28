@@ -37,12 +37,12 @@ public partial class NavigationShellViewModel : ObservableObject
     private readonly IPodcastLibraryService _podcastLibrary;
     private readonly NavigationNode _podcastLikedNode;
     private readonly NavigationNode _podcastStatusNode;
-    private static readonly FontFamily IconFontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    private static readonly FontFamily IconFontFamily = new("avares://FluentAvalonia/Fonts#Symbols");
 
     private readonly FAFontIconSource _statusLoadingIcon = CreateFontIcon("\uE895");
     private readonly FAFontIconSource _statusRetryIcon = CreateFontIcon("\uE72C");
     // AppNavigator clones these templates when it realizes a visible menu item.
-    private readonly FAFontIconSource _playlistIcon = CreateFontIcon("\uE142");
+    private readonly FAFontIconSource _playlistIcon = CreateFontIcon("\uE8FD");
     private readonly FAFontIconSource _podcastIcon = CreateFontIcon("\uE720");
     private readonly NavigationNode _podcastSubscribedNode;
 
@@ -114,7 +114,7 @@ public partial class NavigationShellViewModel : ObservableObject
         };
         _podcastSubscribedNode = new NavigationNode
         {
-            Key = "podcast-subscribed", Title = "我收藏的播客", Icon = CreateFontIcon("\uEC05"),
+            Key = "podcast-subscribed", Title = "我收藏的播客", Icon = CreateFontIcon("\uE1D6"),
             SelectsOnInvoked = false, IsVisible = false, IsExpanded = true
         };
 
@@ -557,7 +557,7 @@ public partial class NavigationShellViewModel : ObservableObject
             Key = key,
             Title = isLikedSongs ? "我喜欢的音乐" : item.Name,
             Route = route,
-            Icon = isLikedSongs ? CreateFontIcon("\uE006") : _playlistIcon
+            Icon = isLikedSongs ? CreateFontIcon("\uEB51") : _playlistIcon
         };
     }
 

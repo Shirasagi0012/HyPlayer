@@ -273,7 +273,7 @@
                             ClipToBounds="True"
                             CornerRadius="6">
                             <Grid>
-                                <fa:FAFontIcon FontSize="24" Glyph="&#xE90B;" />
+                                <fa:FAFontIcon FontSize="24" Glyph="&#xEC4F;" />
                                 <frieren:ImageEx
                                     x:Name="AlbumImage"
                                     IsCacheEnabled="False"
@@ -390,7 +390,7 @@
                             x:Name="IconPlayType"
                             FontSize="16"
                             Foreground="{Binding #Root.ViewModel.PlaybackAccentBrush}"
-                            Glyph="&#xE169;" />
+                            Glyph="&#xE14C;" />
                     </Button>
                     <Button
                         x:Name="BtnPreviousSong"
@@ -639,7 +639,7 @@
                             </StackPanel>
                         </Flyout>
                     </Button.Flyout>
-                    <fa:FAFontIcon Foreground="{Binding #Root.ViewModel.PlaybackAccentBrush}" Glyph="&#xE142;" />
+                    <fa:FAFontIcon Foreground="{Binding #Root.ViewModel.PlaybackAccentBrush}" Glyph="&#xE8FD;" />
                 </Button>
             </UniformGrid>
 
@@ -698,7 +698,7 @@
                             <MenuItem Header="{Binding #TbSingerName.Content}" IsEnabled="False" />
                             <Separator />
                             <MenuItem Click="BtnLike_OnClick" Header="喜欢歌曲">
-                                <MenuItem.Icon><fa:FAFontIcon x:Name="FlyoutLiked" Glyph="&#xE00B;" /></MenuItem.Icon>
+                                <MenuItem.Icon><fa:FAFontIcon x:Name="FlyoutLiked" Glyph="&#xEB52;" /></MenuItem.Icon>
                             </MenuItem>
                             <MenuItem x:Name="FlyoutPlayRollType" Click="BtnPlayRollType_OnClick" Header="顺序播放">
                                 <MenuItem.Icon><fa:FAFontIcon Glyph="{Binding #IconPlayType.Glyph}" /></MenuItem.Icon>

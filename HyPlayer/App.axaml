@@ -17,7 +17,7 @@
                 <ResourceInclude Source="avares://HyPlayer/UI/Controls/PersonPicture/PersonPicture.axaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <FontFamily x:Key="HyPlayerIconFontFamily">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+            <FontFamily x:Key="HyPlayerIconFontFamily">avares://FluentAvalonia/Fonts#Symbols</FontFamily>
             <FontFamily x:Key="ContentControlThemeFontFamily">$Default</FontFamily>
             <Color x:Key="SubtleFillColorTertiary">#0AFFFFFF</Color>
             <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="{StaticResource SubtleFillColorTertiary}" />

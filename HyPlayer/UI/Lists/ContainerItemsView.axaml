@@ -55,7 +55,7 @@
                                 x:Name="FocusingCurrent"
                                 Click="FocusingCurrent_Click"
                                 ToolTip.Tip="跳转到当前播放">
-                                <fa:FAFontIcon Glyph="&#xE819;" />
+                                <fa:FAFontIcon Glyph="&#xE1D2;" />
                             </Button>
                             <ToggleButton
                                 IsChecked="{Binding #Root.State.MultiSelect, Mode=TwoWay}"
@@ -91,7 +91,7 @@
                                 <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE716;" /></MenuItem.Icon>
                             </MenuItem>
                             <MenuItem x:Name="FlyoutItemAlbum" Click="FlyoutItemAlbum_Click" Header="专辑">
-                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE93C;" /></MenuItem.Icon>
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE158;" /></MenuItem.Icon>
                             </MenuItem>
                             <Separator />
                             <MenuItem x:Name="FlyoutItemComments" Click="FlyoutItemComments_Click" Header="评论">

@@ -114,7 +114,7 @@
                                     Command="{Binding ViewModel.EnterIntelligencePlayCommand}"
                                     IsVisible="{Binding ViewModel.IntelligenceModeVisible}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <fa:FAFontIcon FontSize="14" Glyph="&#xE00B;" />
+                                        <fa:FAFontIcon FontSize="14" Glyph="&#xEB52;" />
                                         <TextBlock Text="心动模式" />
                                     </StackPanel>
                                 </Button>

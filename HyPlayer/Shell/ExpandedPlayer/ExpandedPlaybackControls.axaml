@@ -66,7 +66,7 @@
                 Click="BtnPlayMode_Click"
                 CornerRadius="18"
                 ToolTip.Tip="顺序播放">
-                <ui:FAFontIcon x:Name="IconPlayMode" FontSize="16" Glyph="&#xE169;" />
+                <ui:FAFontIcon x:Name="IconPlayMode" FontSize="16" Glyph="&#xE14C;" />
             </Button>
             <Button
                 x:Name="BtnPrevious"
@@ -118,12 +118,12 @@
                         Placement="Top">
                         <ui:FAMenuFlyoutItem x:Name="ItemLike" Click="ItemLike_Click" Text="喜欢">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE006;" />
+                                <ui:FAFontIconSource Glyph="&#xEB51;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutItem Click="ItemPlaylist_Click" Text="播放列表">
                             <ui:FAMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE142;" />
+                                <ui:FAFontIconSource Glyph="&#xE8FD;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutItem Click="ItemListenTogether_Click" Text="一起听">

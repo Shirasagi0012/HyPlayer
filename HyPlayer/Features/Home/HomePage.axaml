@@ -195,7 +195,7 @@
                             Command="{Binding ViewModel.HeartBeatModeClickedCommand}"
                             CornerRadius="6">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <fa:FAFontIcon FontSize="20" Glyph="&#xE006;" />
+                                <fa:FAFontIcon FontSize="20" Glyph="&#xEB51;" />
                                 <TextBlock VerticalAlignment="Center" FontSize="14" Text="心动模式" />
                             </StackPanel>
                         </Button>

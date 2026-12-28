@@ -21,5 +21,5 @@ public sealed class BoolToLikeIconConverter : BoolToLikeConverterBase
 {
     protected override string TrueValue => "\uE10B";
 
-    protected override string FalseValue => "\uE0B4";
+    protected override string FalseValue => "\uEB51";
 }

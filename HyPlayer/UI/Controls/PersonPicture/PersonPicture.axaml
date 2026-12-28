@@ -87,7 +87,7 @@
                             Name="BadgeGlyphIcon"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            FontFamily="Segoe Fluent Icons"
+                            FontFamily="{StaticResource HyPlayerIconFontFamily}"
                             FontWeight="{TemplateBinding FontWeight}"
                             Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
                     </Grid>

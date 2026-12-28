@@ -385,7 +385,7 @@ public sealed partial class PlayBar : UserControl
                 FlyoutPlayRollType.Header = "单曲循环";
                 break;
             default:
-                IconPlayType.Glyph = "\uE169";
+                IconPlayType.Glyph = "\uE14C";
                 FlyoutPlayRollType.Header = "顺序播放";
                 break;
         }
@@ -678,7 +678,7 @@ public sealed partial class PlayBar : UserControl
     {
         IconLiked.IsVisible = isLiked;
         FlyoutLiked.Foreground = isLiked ? Brushes.Red : null;
-        FlyoutLiked.Glyph = isLiked ? "\uE00B" : "\uE006";
+        FlyoutLiked.Glyph = isLiked ? "\uEB52" : "\uEB51";
     }
 
     public void RefreshPlayBarCover(SingleSongBase? providerItem)

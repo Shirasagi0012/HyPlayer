@@ -299,17 +299,17 @@
                 CornerRadius="20"
                 ZIndex="3"
                 ToolTip.Tip="更多">
-                <ui:FAFontIcon Foreground="{Binding PlaybackAccentBrush}" FontSize="18" Glyph="&#xEDE3;" />
+                <ui:FAFontIcon Foreground="{Binding PlaybackAccentBrush}" FontSize="18" Glyph="&#xE712;" />
                 <Button.Flyout>
                     <ui:FAMenuFlyout Opening="MoreFlyout_Opening">
                         <ui:FAToggleMenuFlyoutItem x:Name="ToggleButtonTranslation" Click="ToggleButtonTranslation_OnClick" Text="显示翻译" IsChecked="True">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE982;" />
+                                <ui:FAFontIconSource Glyph="&#xE12B;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAToggleMenuFlyoutItem x:Name="ToggleButtonSound" Click="ToggleButtonSound_OnClick" Text="转罗马字" IsChecked="True">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE986;" />
+                                <ui:FAFontIconSource Glyph="&#xE185;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAMenuFlyoutSeparator />
@@ -321,7 +321,7 @@
                         <ui:FAMenuFlyoutSeparator />
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleAlbum" Click="BtnToggleWindowsMode_Checked" Text="专辑封面" IsChecked="True">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE15A;" />
+                                <ui:FAFontIconSource Glyph="&#xE8B9;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleLyric" Click="BtnToggleWindowsMode_Checked" Text="歌词界面" IsChecked="True">
@@ -331,7 +331,7 @@
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleBoundless" Click="BtnToggleBoundless_Click" Text="无界模式">
                             <ui:FAToggleMenuFlyoutItem.IconSource>
-                                <ui:FAFontIconSource Glyph="&#xE91B;" />
+                                <ui:FAFontIconSource Glyph="&#xE1D9;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleImmersive" Click="BtnToggleImmersive_Click" Text="沉浸模式">

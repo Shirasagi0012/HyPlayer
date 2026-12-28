@@ -160,7 +160,7 @@ public sealed partial class ExpandedPlaybackControls : UserControl
             {
                 "shn" => ("\uE14B", "随机播放"),
                 "sgl" => ("\uE1CC", "单曲循环"),
-                _ => ("\uE169", "顺序播放")
+                _ => ("\uE14C", "顺序播放")
             };
         IconPlayMode.Glyph = glyph;
         ToolTip.SetTip(BtnPlayMode, text);
@@ -270,7 +270,7 @@ public sealed partial class ExpandedPlaybackControls : UserControl
         var isNetease = ViewModel?.NowPlayingSnapshot is { IsLocal: false };
         var isLiked = !string.IsNullOrEmpty(songId) && _auth.LikedSongs.Contains(songId);
         ItemLike.Text = isLiked ? "取消喜欢" : "喜欢";
-        ItemLike.IconSource = new FAFontIconSource { Glyph = isLiked ? "\uE00B" : "\uE006" };
+        ItemLike.IconSource = new FAFontIconSource { Glyph = isLiked ? "\uEB52" : "\uEB51" };
         ItemLike.IsVisible = isNetease;
         ItemSubscribe.IsVisible = isNetease;
         ItemDownload.IsVisible = isNetease;

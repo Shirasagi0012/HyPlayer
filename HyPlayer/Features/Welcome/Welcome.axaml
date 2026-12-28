@@ -34,7 +34,7 @@
                     TextWrapping="Wrap" />
                 <Button x:Name="LoginBtn" Click="LoginBtn_Click">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <fa:FAFontIcon FontSize="14" Glyph="&#xE0AD;" />
+                        <fa:FAFontIcon FontSize="14" Glyph="&#xE77B;" />
                         <TextBlock Text="登录" />
                     </StackPanel>
                 </Button>

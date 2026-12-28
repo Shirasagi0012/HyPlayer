@@ -45,6 +45,15 @@ internal sealed class NetworkWatchHandler : DelegatingHandler
         }
         catch (Exception exception)
         {
+#if DEBUG
+            if (OperatingSystem.IsAndroid() && request.RequestUri is { } uri)
+            {
+                var cause = exception.GetBaseException();
+                var reason = cause.Message.Contains("cleartext", StringComparison.OrdinalIgnoreCase)
+                    ? "cleartext blocked" : cause.GetType().Name;
+                Debug.WriteLine($"HyPlayer network {uri.Scheme}://{uri.Host} {exception.GetType().Name} -> {reason}");
+            }
+#endif
             _report(Stopwatch.GetElapsedTime(started), true);
             loadProbe?.ReportFailure(exception);
             throw;

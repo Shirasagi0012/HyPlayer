@@ -306,7 +306,8 @@ public sealed class IsolationEffect : ICanvasImage
     }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (opacity <= 0.0001f) return;
         var width = destRect is { } dr ? (float)dr.Width : Resolution.X;

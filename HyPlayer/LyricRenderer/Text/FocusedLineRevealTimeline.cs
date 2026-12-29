@@ -9,7 +9,16 @@ internal readonly record struct FocusedLineRevealSpan(
     long StartTimeMs,
     long EndTimeMs,
     float Leading,
-    float Trailing);
+    float Trailing,
+    float MsPerEm = 300f,
+    long PrevGapMs = long.MaxValue,
+    int SegmentIndex = 0);
+
+internal readonly record struct SingingPaceSegment(
+    long StartTimeMs,
+    long EndTimeMs,
+    int FirstSpanIndex,
+    int EndSpanIndex);
 
 internal readonly record struct FocusedLineRevealSample(float Progress, float Position);
 
@@ -120,13 +129,25 @@ internal sealed class FocusedLineRevealTimeline
         return ToSample((float)(_progress[lower] + (_progress[upper] - _progress[lower]) * t));
     }
 
-    public FocusedLineRevealSample SampleSmooth(double timeMs)
+    public FocusedLineRevealSample SampleSmooth(double timeMs) =>
+        SampleSmooth(timeMs, SmoothingWindowMs, _times[0], _times[^1]);
+
+    public FocusedLineRevealSample SampleSmooth(
+        double timeMs,
+        double windowMs,
+        double clampStartMs,
+        double clampEndMs)
     {
-        var start = _times[0];
-        var end = _times[^1];
-        if (timeMs <= start || timeMs >= end) return Sample(timeMs);
-        var half = Math.Min(SmoothingWindowMs / 2, Math.Min(timeMs - start, end - timeMs));
-        var progress = (Integral(timeMs + half) - Integral(timeMs - half)) / (2 * half);
+        if (windowMs <= 0.5)
+            return Sample(timeMs);
+        var start = Math.Max((double)_times[0], clampStartMs);
+        var end = Math.Min((double)_times[^1], clampEndMs);
+        if (end <= start || timeMs <= start || timeMs >= end)
+            return Sample(timeMs);
+        var half = Math.Min(windowMs * 0.5, Math.Min(timeMs - start, end - timeMs));
+        if (half <= 0.001)
+            return Sample(timeMs);
+        var progress = (Integral(timeMs + half) - Integral(timeMs - half)) / (2.0 * half);
         return ToSample((float)progress);
     }
 

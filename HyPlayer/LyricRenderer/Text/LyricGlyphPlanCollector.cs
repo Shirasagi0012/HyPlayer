@@ -97,6 +97,7 @@ internal sealed partial class LyricGlyphPlanCollector(
                 bidiLevel,
                 measuringMode);
 
+            var clusterText = textString[charStart..charEnd];
             _clusters.Add(new LyricGlyphCluster
             {
                 Layer = layer,
@@ -111,7 +112,7 @@ internal sealed partial class LyricGlyphPlanCollector(
                     BidiLevel = bidiLevel,
                     MeasuringMode = measuringMode,
                     LocaleName = localeName,
-                    TextString = textString[charStart..charEnd],
+                    TextString = clusterText,
                     ClusterMap = CreateClusterMap(clusterMap, charStart, charEnd, glyphStart),
                     CharacterIndex = (uint)(characterIndex + charStart),
                     GlyphOrientation = glyphOrientation,
@@ -129,7 +130,8 @@ internal sealed partial class LyricGlyphPlanCollector(
                 VisualLeft = visualBounds.Left,
                 VisualTop = visualBounds.Top,
                 VisualRight = visualBounds.Right,
-                VisualBottom = visualBounds.Bottom
+                VisualBottom = visualBounds.Bottom,
+                IsWhitespace = string.IsNullOrWhiteSpace(clusterText)
             });
         }
     }

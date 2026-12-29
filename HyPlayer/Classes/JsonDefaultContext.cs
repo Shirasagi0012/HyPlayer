@@ -37,6 +37,7 @@ namespace HyPlayer.Classes
     [JsonSerializable(typeof(LatestApplicationUpdate))]
     [JsonSerializable(typeof(GitHubReleaseResponse))]
     [JsonSerializable(typeof(HyPlayer.LyricRenderer.Abstraction.LyricRenderSettings))]
+    [JsonSerializable(typeof(HyPlayer.LyricRenderer.Abstraction.LyricHdrSettings))]
     [JsonSerializable(typeof(HyPlayer.Features.Playback.Analysis.TrackAnalysis))]
     [JsonSerializable(typeof(HyPlayer.Platform.Playback.MediaSources.CachedSongUrl))]
     [JsonSerializable(typeof(HyPlayer.Features.Lyrics.Services.ThirdParty.AmllSearchResponse))]

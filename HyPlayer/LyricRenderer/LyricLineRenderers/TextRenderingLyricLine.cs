@@ -64,23 +64,62 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
     protected override bool RenderCore(CanvasDrawingSession session, RenderContext context)
     {
         if (_layout is null) return true;
+        var focusColor = TypographySelector(static t => t?.FocusingColor, context) ?? _layout.FocusingColor;
         if (IsActive)
-            _focusedTextRenderer.Render(session, _layout, context);
+            _focusedTextRenderer.Render(session, _layout, context, focusColor);
         else if (_tail)
-            _focusedTextRenderer.RenderTail(session, _layout, context, _tailFocus);
+            _focusedTextRenderer.RenderTail(session, _layout, context, _tailFocus, focusColor);
         else
-            DrawIdle(session, _layout);
+            DrawIdle(session, _layout, context);
         return true;
     }
 
-    private static void DrawIdle(CanvasDrawingSession session, LyricTextLayoutSnapshot layout)
+    protected override void RenderEmphasisGlows(CanvasDrawingSession session, RenderContext context)
     {
-        if (layout.HasStaticContent) session.DrawImage(layout.StaticPersistCache, 0, 0, layout.SizePixelRect, 1);
+        if (_layout is null) return;
+        var focusColor = TypographySelector(static t => t?.FocusingColor, context) ?? _layout.FocusingColor;
+        if (IsActive)
+            _focusedTextRenderer.RenderEmphasisGlows(session, _layout, context, focusColor: focusColor);
+        else if (_tail)
+            _focusedTextRenderer.RenderEmphasisGlows(session, _layout, context, _tailFocus, focusColor);
+    }
+
+    private static void DrawIdle(CanvasDrawingSession session, LyricTextLayoutSnapshot layout, RenderContext context)
+    {
+        var opacity = context.ActiveLineOpacity;
+        var hdr = context.HdrState;
+        if (hdr.IsActive)
+        {
+            if (layout.LayoutDrawOffsetX is { } offsetX && !layout.HasStaticContent)
+            {
+                var idlePremul = SkiaHdrSupport.ComputeIdlePremul(layout.IdleColor, hdr, opacity);
+                if (idlePremul.W > 0.0001f || idlePremul.X > 0.0001f || idlePremul.Y > 0.0001f || idlePremul.Z > 0.0001f)
+                {
+                    if (layout.TransliterationLayout is not null && context.EnableTransliteration)
+                        session.DrawTextLayoutHdr(layout.TransliterationLayout, offsetX, layout.DrawingOffsetY, idlePremul);
+                    if (layout.TextLayout is not null)
+                        session.DrawTextLayoutHdr(layout.TextLayout, offsetX, layout.TextRenderActualTop, idlePremul);
+                    if (layout.TranslationLayout is not null && context.EnableTranslation)
+                        session.DrawTextLayoutHdr(layout.TranslationLayout, offsetX, layout.TranslationRenderActualTop, idlePremul);
+                }
+                return;
+            }
+
+            if (layout.HasStaticContent) session.DrawImage(layout.StaticPersistCache, 0, 0, layout.SizePixelRect, opacity, hdr);
+            if (layout.DefaultTransliterationPersistCache is not null)
+                session.DrawImage(layout.DefaultTransliterationPersistCache, 0, 0, layout.SizePixelRect, opacity, hdr);
+            session.DrawImage(layout.DefaultTextPersistCache, 0, layout.TextRenderActualTop, layout.SizePixelRect, opacity, hdr);
+            if (layout.DefaultTranslationPersistCache is not null)
+                session.DrawImage(layout.DefaultTranslationPersistCache, 0, layout.TranslationRenderActualTop, layout.SizePixelRect, opacity, hdr);
+            return;
+        }
+
+        if (layout.HasStaticContent) session.DrawImage(layout.StaticPersistCache, 0, 0, layout.SizePixelRect, opacity);
         if (layout.DefaultTransliterationPersistCache is not null)
-            session.DrawImage(layout.DefaultTransliterationPersistCache, 0, 0, layout.SizePixelRect, 1);
-        session.DrawImage(layout.DefaultTextPersistCache, 0, layout.TextRenderActualTop, layout.SizePixelRect, 1);
+            session.DrawImage(layout.DefaultTransliterationPersistCache, 0, 0, layout.SizePixelRect, opacity);
+        session.DrawImage(layout.DefaultTextPersistCache, 0, layout.TextRenderActualTop, layout.SizePixelRect, opacity);
         if (layout.DefaultTranslationPersistCache is not null)
-            session.DrawImage(layout.DefaultTranslationPersistCache, 0, layout.TranslationRenderActualTop, layout.SizePixelRect, 1);
+            session.DrawImage(layout.DefaultTranslationPersistCache, 0, layout.TranslationRenderActualTop, layout.SizePixelRect, opacity);
     }
 
     protected override bool TryGetStaticSourceImage(

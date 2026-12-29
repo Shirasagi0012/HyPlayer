@@ -28,7 +28,10 @@ public partial class ActionLyricLine : RenderingLyricLine
     protected override bool RenderCore(CanvasDrawingSession session, RenderContext context)
     {
         if (_textLayout is null) return true;
-        session.DrawImage(_staticPersistCache, 0, _topPadding);
+        if (context.HdrState.IsActive && !session.IsCommandList)
+            session.DrawImageWithIdleHdrLift(_staticPersistCache, 0, _topPadding, context.HdrState);
+        else
+            session.DrawImage(_staticPersistCache, 0, _topPadding);
         return true;
     }
 

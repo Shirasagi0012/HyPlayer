@@ -971,6 +971,10 @@ namespace HyPlayer.LyricRenderer
                     _isTypographyChanged |= inferChanged;
                     _needRecalculate |= inferChanged;
                 }
+                Context.HdrState = Context.SuppressHdrForFadeLayer
+                    ? HdrLyricFrameState.Inactive
+                    : HdrLyricFrameState.Resolve(session.HdrSurface, Context.Settings.EffectiveHdr, Context.IsBrightTheme);
+                Context.ActiveLineOpacity = 1f;
                 // 鼠标滚轮时间 5 s 清零
                 if ((Context.ScrollingDelta != 0 || (Context.IsScrolling && !_pointerPressed)) &&
                     Context.RenderTick - _lastWheelTime > 50000000 && (Context.IsPlaying || _forceScrollReset) || Context.IsSeek)

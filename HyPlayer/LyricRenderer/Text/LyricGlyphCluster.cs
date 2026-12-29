@@ -32,4 +32,5 @@ public sealed class LyricGlyphCluster
     public int VisualLineStartClusterIndex { get; set; }
     public int VisualLineEndClusterIndexExclusive { get; set; }
     public bool ContinuesRun { get; set; }
+    public bool IsWhitespace { get; init; }
 }

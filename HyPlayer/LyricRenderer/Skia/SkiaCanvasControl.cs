@@ -36,6 +36,8 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
     private readonly object _renderGate = new();
     private CompositionCustomVisual? _customVisual;
     private TopLevel? _topLevel;
+    private IDisposable? _colorVolumeSubscription;
+    private HdrSurfaceContext _lastHdrSurface = HdrSurfaceContext.Sdr;
     private long _lastRenderTicks;
     private long _updateCount;
     private volatile bool _paused;
@@ -52,6 +54,8 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
     public float Dpi => _dpi;
 
     public Size CanvasSize => new(Volatile.Read(ref _cachedWidth), Volatile.Read(ref _cachedHeight));
+
+    public HdrSurfaceContext LastHdrSurface => _lastHdrSurface;
 
     public bool Paused
     {
@@ -133,6 +137,8 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
         {
             UpdateDpi(_topLevel.RenderScaling);
             _topLevel.ScalingChanged += OnTopLevelScalingChanged;
+            _colorVolumeSubscription = HdrPlatformBridge.Current.SubscribeColorVolumeChanged(
+                _topLevel, OnPreferredColorVolumeChanged);
         }
 
         UpdateCachedBounds(Bounds.Size);
@@ -158,6 +164,9 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
         base.OnDetachedFromVisualTree(e);
         _attached = false;
         _totalClock.Stop();
+
+        _colorVolumeSubscription?.Dispose();
+        _colorVolumeSubscription = null;
 
         if (_topLevel is not null)
         {
@@ -193,6 +202,8 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
         if (_topLevel is not null)
             UpdateDpi(_topLevel.RenderScaling);
     }
+
+    private void OnPreferredColorVolumeChanged() => RequestFrame();
 
     private void UpdateDpi(double renderScaling)
     {
@@ -231,6 +242,8 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
             using var lease = leaseFeature.Lease();
             var canvas = lease.SkCanvas;
             _device.GrContext = lease.GrContext;
+            var hdrSurface = HdrPlatformBridge.Current.CaptureSurface(lease);
+            _lastHdrSurface = hdrSurface;
 
             if (!_resourcesCreated)
             {
@@ -244,7 +257,8 @@ public class SkiaCanvasControl : Control, ICustomHitTest, ISkiaCanvasHost
             try
             {
                 canvas.ClipRect(new SKRect(0, 0, visualSize.X, visualSize.Y));
-                using var session = new CanvasDrawingSession(canvas, _device, _dpi);
+                using var session = new CanvasDrawingSession(
+                    canvas, _device, _dpi, hdrSurface: hdrSurface, skSurface: lease.SkSurface);
                 DrawFrame?.Invoke(this, new SkiaCanvasDrawEventArgs(session, timing));
             }
             finally

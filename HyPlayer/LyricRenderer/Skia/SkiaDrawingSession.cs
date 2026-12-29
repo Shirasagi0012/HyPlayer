@@ -16,20 +16,32 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
     private Matrix3x2 _transform = Matrix3x2.Identity;
     private bool _disposed;
 
-    public CanvasDrawingSession(SKCanvas canvas, CanvasDevice device, float dpi = 96f, Action? onDispose = null, bool isCommandList = false)
+    public CanvasDrawingSession(
+        SKCanvas canvas,
+        CanvasDevice device,
+        float dpi = 96f,
+        Action? onDispose = null,
+        bool isCommandList = false,
+        HdrSurfaceContext hdrSurface = default,
+        SKSurface? skSurface = null)
     {
         _canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
         Device = device ?? throw new ArgumentNullException(nameof(device));
         Dpi = dpi <= 0 ? 96f : dpi;
         _onDispose = onDispose;
         _isCommandList = isCommandList;
+        HdrSurface = hdrSurface;
+        SkSurface = skSurface;
         _baseMatrix = _canvas.TotalMatrix;
     }
 
     public CanvasDevice Device { get; }
     public float Dpi { get; }
     public SKCanvas SkCanvas => _canvas;
+    public SKSurface? SkSurface { get; }
     public GRContext? GrContext => Device.GrContext;
+    public HdrSurfaceContext HdrSurface { get; }
+    public bool IsCommandList => _isCommandList;
 
     public Matrix3x2 Transform
     {
@@ -106,11 +118,25 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
         _canvas.DrawRoundRect(new SKRect((float)rect.X, (float)rect.Y, (float)rect.Right, (float)rect.Bottom), radiusX, radiusY, paint);
     }
 
+    public void FillRoundedRectangleHdr(Rect rect, float radiusX, float radiusY, Vector4 premul)
+    {
+        var paint = SkiaHdrSupport.GetSharedPremulPaint(premul, SKPaintStyle.Fill);
+        if (paint is null) return;
+        _canvas.DrawRoundRect(new SKRect((float)rect.X, (float)rect.Y, (float)rect.Right, (float)rect.Bottom), radiusX, radiusY, paint);
+    }
+
     public void DrawLine(float x0, float y0, float x1, float y1, Color color, float strokeWidth = 1f)
     {
         var paint = GetScratchPaint(SKPaintStyle.Stroke);
         paint.StrokeWidth = strokeWidth;
         paint.Color = ToSKColor(color);
+        _canvas.DrawLine(x0, y0, x1, y1, paint);
+    }
+
+    public void DrawLineHdr(float x0, float y0, float x1, float y1, Vector4 premul, float strokeWidth = 1f)
+    {
+        var paint = SkiaHdrSupport.GetSharedPremulPaint(premul, SKPaintStyle.Stroke, strokeWidth);
+        if (paint is null) return;
         _canvas.DrawLine(x0, y0, x1, y1, paint);
     }
 
@@ -131,6 +157,13 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
         layout.Draw(_canvas, x, y, paint);
     }
 
+    public void DrawTextLayoutHdr(CanvasTextLayout layout, float x, float y, Vector4 premul)
+    {
+        var paint = SkiaHdrSupport.GetSharedPremulPaint(premul, SKPaintStyle.Fill);
+        if (paint is null) return;
+        layout.Draw(_canvas, x, y, paint);
+    }
+
     public void DrawGlyphRun(
         Vector2 origin,
         CanvasFontFace fontFace,
@@ -144,6 +177,20 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
         if (glyphs.Length == 0) return;
         var paint = GetScratchPaint(SKPaintStyle.Fill);
         brush.ApplyToPaint(paint);
+        CanvasTextLayout.DrawRun(_canvas, fontFace, fontSize, glyphs, origin, paint);
+    }
+
+    public void DrawGlyphRunWithShader(
+        Vector2 origin,
+        CanvasFontFace fontFace,
+        float fontSize,
+        CanvasGlyph[] glyphs,
+        SKShader shader)
+    {
+        if (glyphs.Length == 0) return;
+        var paint = GetScratchPaint(SKPaintStyle.Fill);
+        paint.BlendMode = SKBlendMode.SrcOver;
+        paint.Shader = shader;
         CanvasTextLayout.DrawRun(_canvas, fontFace, fontSize, glyphs, origin, paint);
     }
 
@@ -179,6 +226,34 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
         if (image is null || opacity <= 0.0001f) return;
         var dest = new Rect(x, y, sourceRectangle.Width, sourceRectangle.Height);
         image.RenderTo(_canvas, Device.GrContext, opacity, sourceRectangle, dest);
+    }
+
+    public void DrawImage(
+        ICanvasImage? image,
+        float x,
+        float y,
+        Rect sourceRectangle,
+        float opacity,
+        in HdrLyricFrameState idleHdrLift)
+    {
+        if (image is null || opacity <= 0.0001f) return;
+        var dest = new Rect(x, y, sourceRectangle.Width, sourceRectangle.Height);
+        image.RenderTo(_canvas, Device.GrContext, opacity, sourceRectangle, dest, CanvasImageInterpolation.Linear, idleHdrLift);
+    }
+
+    public void DrawImageWithIdleHdrLift(ICanvasImage? image, float x, float y, in HdrLyricFrameState idleHdrLift)
+    {
+        if (image is null) return;
+        var save = _canvas.Save();
+        try
+        {
+            _canvas.Translate(x, y);
+            image.RenderTo(_canvas, Device.GrContext, 1f, null, null, CanvasImageInterpolation.Linear, idleHdrLift);
+        }
+        finally
+        {
+            _canvas.RestoreToCount(save);
+        }
     }
 
     public void DrawImage(ICanvasImage? image, Rect destinationRectangle)

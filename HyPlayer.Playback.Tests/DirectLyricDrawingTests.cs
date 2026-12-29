@@ -17,7 +17,10 @@ public sealed class DirectLyricDrawingTests
         var settings = LyricRenderSettings.Default;
         if (settings.Line.Preset != LyricLinePreset.SoftDepth || settings.Line.MaximumBlur != 16 ||
             settings.Focused.Preset != LyricHighlightPreset.SoftLift || settings.Focused.LiftHeight != 2 ||
-            settings.Focused.FeatherDip != 40)
+            settings.Focused.FastFeatherDip != 12 || settings.Focused.SlowFeatherDip != 60 ||
+            settings.Focused.RevealSmoothingMs != 200 ||
+            settings.Focused.HighlightAttackMs != 110 || settings.Focused.HighlightReleaseMs != 120 ||
+            settings.Focused.LongNoteLightThresholdMs != 500 || settings.Focused.LongNoteMotionThresholdMs != 750)
             throw new InvalidOperationException("Default appearances changed.");
     }
 

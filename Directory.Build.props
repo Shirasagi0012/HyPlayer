@@ -1,0 +1,6 @@
+<Project>
+    <PropertyGroup>
+        <AvaloniaVersion Condition="'$(AvaloniaVersion)' == ''">12.2.2</AvaloniaVersion>
+        <AvaloniaSkiaVersion Condition="'$(AvaloniaSkiaVersion)' == ''">$(AvaloniaVersion)</AvaloniaSkiaVersion>
+    </PropertyGroup>
+</Project>

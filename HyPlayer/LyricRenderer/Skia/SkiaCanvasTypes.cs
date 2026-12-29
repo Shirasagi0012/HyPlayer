@@ -251,7 +251,8 @@ public sealed class CanvasLinearGradientBrush : ICanvasBrush
 public interface ICanvasImage : IDisposable
 {
     void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear);
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default);
 }
 
 public sealed class CanvasBitmap : ICanvasImage
@@ -306,7 +307,8 @@ public sealed class CanvasBitmap : ICanvasImage
     }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (_image is null || opacity <= 0.0001f) return;
         var scale = Dpi / 96f;
@@ -317,7 +319,10 @@ public sealed class CanvasBitmap : ICanvasImage
             ? new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom)
             : new SKRect(0, 0, (float)Size.Width, (float)Size.Height);
         var sampling = ToSampling(interpolation);
-        canvas.DrawImage(_image, src, dst, sampling, GetSharedImagePaint(opacity));
+        var paint = idleHdrLift.IsActive
+            ? SkiaHdrSupport.GetSharedIdleLiftPaint(opacity, idleHdrLift) ?? GetSharedImagePaint(opacity)
+            : GetSharedImagePaint(opacity);
+        canvas.DrawImage(_image, src, dst, sampling, paint);
     }
 
     internal static SKSamplingOptions ToSampling(CanvasImageInterpolation interpolation) =>
@@ -415,7 +420,8 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
     }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         var image = GetSnapshot();
         if (image is null || opacity <= 0.0001f) return;
@@ -426,7 +432,10 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
         var dst = destRect is { } dr
             ? new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom)
             : new SKRect(0, 0, (float)Size.Width, (float)Size.Height);
-        canvas.DrawImage(image, src, dst, CanvasBitmap.ToSampling(interpolation), CanvasBitmap.GetSharedImagePaint(opacity));
+        var paint = idleHdrLift.IsActive
+            ? SkiaHdrSupport.GetSharedIdleLiftPaint(opacity, idleHdrLift) ?? CanvasBitmap.GetSharedImagePaint(opacity)
+            : CanvasBitmap.GetSharedImagePaint(opacity);
+        canvas.DrawImage(image, src, dst, CanvasBitmap.ToSampling(interpolation), paint);
     }
 
     public void Dispose()
@@ -465,15 +474,19 @@ public sealed class CanvasCommandList : ICanvasImage, ICanvasResourceCreator
     }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (_picture is null || opacity <= 0.0001f) return;
         var save = canvas.Save();
         try
         {
+            SKRect? layerBounds = null;
             if (destRect is { } dr && sourceRect is { } sr)
             {
-                canvas.ClipRect(new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom));
+                var clip = new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom);
+                layerBounds = clip;
+                canvas.ClipRect(clip);
                 canvas.Translate((float)(dr.X - sr.X), (float)(dr.Y - sr.Y));
             }
             else if (destRect is { } dOnly)
@@ -481,7 +494,25 @@ public sealed class CanvasCommandList : ICanvasImage, ICanvasResourceCreator
                 canvas.Translate((float)dOnly.X, (float)dOnly.Y);
             }
 
-            if (opacity < 0.9999f)
+            if (idleHdrLift.IsActive && SkiaHdrSupport.GetSharedIdleLiftPaint(opacity, idleHdrLift) is { } liftPaint)
+            {
+                if (layerBounds is { } lb && sourceRect is { } sr2 && destRect is { } dr2)
+                {
+                    var localBounds = new SKRect(
+                        lb.Left - (float)(dr2.X - sr2.X),
+                        lb.Top - (float)(dr2.Y - sr2.Y),
+                        lb.Right - (float)(dr2.X - sr2.X),
+                        lb.Bottom - (float)(dr2.Y - sr2.Y));
+                    canvas.SaveLayer(localBounds, liftPaint);
+                }
+                else
+                {
+                    canvas.SaveLayer(liftPaint);
+                }
+                canvas.DrawPicture(_picture);
+                canvas.Restore();
+            }
+            else if (opacity < 0.9999f)
             {
                 canvas.SaveLayer(CanvasBitmap.GetSharedImagePaint(opacity));
                 canvas.DrawPicture(_picture);
@@ -517,12 +548,13 @@ public sealed class GaussianBlurEffect : ICanvasImage
     public EffectBorderMode BorderMode { get; set; } = EffectBorderMode.Soft;
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (Source is null || opacity <= 0.0001f) return;
         if (BlurAmount <= 0.001f)
         {
-            Source.RenderTo(canvas, grContext, opacity, sourceRect, destRect, interpolation);
+            Source.RenderTo(canvas, grContext, opacity, sourceRect, destRect, interpolation, idleHdrLift);
             return;
         }
 
@@ -537,8 +569,21 @@ public sealed class GaussianBlurEffect : ICanvasImage
             _cachedBorderMode = BorderMode;
         }
 
-        _paint.ImageFilter = _cachedFilter;
-        _paint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
+        SKImageFilter? hdrCombinedFilter = null;
+        if (idleHdrLift.IsActive && SkiaHdrSupport.CreateIdleImageLiftColorFilter(opacity, idleHdrLift) is { } liftCf)
+        {
+            using (liftCf)
+                hdrCombinedFilter = SKImageFilter.CreateColorFilter(liftCf, _cachedFilter);
+            _paint.ImageFilter = hdrCombinedFilter ?? _cachedFilter;
+            _paint.Color = SKColors.White;
+            _paint.BlendMode = SKBlendMode.SrcOver;
+        }
+        else
+        {
+            _paint.ImageFilter = _cachedFilter;
+            _paint.Color = new SKColor(255, 255, 255, (byte)Math.Clamp(MathF.Round(opacity * 255f), 0, 255));
+            _paint.BlendMode = SKBlendMode.SrcOver;
+        }
 
         var save = canvas.Save();
         try
@@ -568,6 +613,11 @@ public sealed class GaussianBlurEffect : ICanvasImage
         finally
         {
             canvas.RestoreToCount(save);
+            if (hdrCombinedFilter is not null)
+            {
+                _paint.ImageFilter = null;
+                hdrCombinedFilter.Dispose();
+            }
         }
     }
 
@@ -583,34 +633,374 @@ public sealed class GaussianBlurEffect : ICanvasImage
 
 public sealed class ShadowEffect : ICanvasImage
 {
+    private const float OuterBloomWeight = 0.22f;
+    private static readonly SKSamplingOptions LinearBloomSampling = new(SKFilterMode.Linear, SKMipmapMode.None);
+
     private SKImageFilter? _cachedFilter;
+    private SKImageFilter? _cachedOuterBloomFilter;
+    private SKBlender? _cachedInnerBlender;
+    private SKBlender? _cachedOuterBlender;
     private float _cachedBlurAmount = float.NaN;
+    private float _cachedHalfSigmaX = float.NaN;
+    private float _cachedHalfSigmaY = float.NaN;
+    private float _cachedQtrSigmaX = float.NaN;
+    private float _cachedQtrSigmaY = float.NaN;
     private SKColor _cachedSkColor;
+    private bool _cachedHdr;
+    private bool _cachedLinearTarget;
+    private bool _cachedBypassHdrThreshold;
+    private Vector3 _cachedHdrGlowRgb;
     private readonly SKPaint _paint = new();
+    private readonly SKPaint _bloomPassPaint = new();
+
+    // Reusable half/quarter-res cascade surfaces for single-pass linear-light HDR bloom.
+    private SKSurface? _bloomSrcHalf;
+    private SKSurface? _bloomInnerHalf;
+    private SKSurface? _bloomOuterQtr;
+    private GRContext? _bloomGrContext;
+    private int _bloomHalfCapW;
+    private int _bloomHalfCapH;
+    private int _bloomQtrCapW;
+    private int _bloomQtrCapH;
+    private SKRuntimeEffectUniforms? _combineUniforms;
+    private SKRuntimeEffectChildren? _combineChildren;
 
     public ICanvasImage? Source { get; set; }
     public float BlurAmount { get; set; } = 3f;
     public Color ShadowColor { get; set; } = Colors.Black;
+    public HdrLyricFrameState HdrState { get; set; }
+    public float BloomMultiplier { get; set; } = 1f;
+    public bool BypassHdrThreshold { get; set; }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (Source is null || opacity <= 0.0001f) return;
+
+        if (HdrState.IsActive)
+        {
+            var glowRgb = SkiaHdrSupport.ComputeLinearGlowRgb(ShadowColor, opacity, HdrState, BloomMultiplier);
+            if (glowRgb.LengthSquared() <= 1e-8f) return;
+
+            if (!_cachedHdr ||
+                _cachedInnerBlender is null ||
+                _cachedLinearTarget != HdrState.IsLinearTarget ||
+                Vector3.DistanceSquared(glowRgb, _cachedHdrGlowRgb) > 1e-6f)
+            {
+                _cachedInnerBlender?.Dispose();
+                _cachedOuterBlender?.Dispose();
+                _cachedOuterBlender = null;
+                _cachedInnerBlender = SkiaHdrSupport.CreateLinearBloomBlender(glowRgb, HdrState.IsLinearTarget);
+                _cachedHdr = true;
+                _cachedLinearTarget = HdrState.IsLinearTarget;
+                _cachedHdrGlowRgb = glowRgb;
+            }
+
+            if (_cachedInnerBlender is null) return;
+
+            if (destRect is { } dr &&
+                dr.Width > 0.5 &&
+                dr.Height > 0.5 &&
+                TryRenderHdrCascade(canvas, grContext, sourceRect, dr, interpolation))
+            {
+                return;
+            }
+
+            // Fallback path when caller does not supply tight bounds: single SaveLayer pass.
+            if (_cachedFilter is null ||
+                _cachedBypassHdrThreshold != BypassHdrThreshold ||
+                MathF.Abs(BlurAmount - _cachedBlurAmount) > 0.05f)
+            {
+                _cachedFilter?.Dispose();
+                var sigma = SkiaHdrSupport.GetInnerBloomSigma(BlurAmount);
+                _cachedFilter = BypassHdrThreshold
+                    ? SkiaHdrSupport.CreateHdrDirectBlurFilter(sigma, sigma)
+                    : SkiaHdrSupport.CreateHdrBloomBlurFilter(sigma);
+                _cachedBlurAmount = BlurAmount;
+                _cachedBypassHdrThreshold = BypassHdrThreshold;
+            }
+
+            if (_cachedFilter is not null)
+                DrawFilterPass(canvas, grContext, _cachedFilter, _cachedInnerBlender, sourceRect, destRect, interpolation);
+            return;
+        }
+
         var alpha = (byte)Math.Clamp(MathF.Round(ShadowColor.A * opacity), 0, 255);
         if (alpha == 0) return;
 
         var skColor = new SKColor(ShadowColor.R, ShadowColor.G, ShadowColor.B, alpha);
         if (_cachedFilter is null ||
+            _cachedHdr ||
             MathF.Abs(BlurAmount - _cachedBlurAmount) > 0.001f ||
             skColor != _cachedSkColor)
         {
+            ReleaseHdrBloomSurfaces();
             _cachedFilter?.Dispose();
+            _cachedOuterBloomFilter?.Dispose();
+            _cachedOuterBloomFilter = null;
+            _cachedInnerBlender?.Dispose();
+            _cachedInnerBlender = null;
+            _cachedOuterBlender?.Dispose();
+            _cachedOuterBlender = null;
+            _cachedHalfSigmaX = _cachedHalfSigmaY = _cachedQtrSigmaX = _cachedQtrSigmaY = float.NaN;
             _cachedFilter = SKImageFilter.CreateDropShadowOnly(0, 0, BlurAmount, BlurAmount, skColor);
             _cachedBlurAmount = BlurAmount;
+            _cachedHdr = false;
+            _cachedBypassHdrThreshold = false;
             _cachedSkColor = skColor;
         }
 
-        _paint.ImageFilter = _cachedFilter;
+        if (_cachedFilter is not null)
+            DrawFilterPass(canvas, grContext, _cachedFilter, null, sourceRect, destRect, interpolation);
+    }
+
+    private bool TryRenderHdrCascade(
+        SKCanvas canvas,
+        GRContext? grContext,
+        Rect? sourceRect,
+        Rect destRect,
+        CanvasImageInterpolation interpolation)
+    {
+        var combineEffect = SkiaHdrSupport.GetBloomCombineEffect();
+        if (combineEffect is null) return false;
+
+        var dstSk = new SKRect((float)destRect.X, (float)destRect.Y, (float)destRect.Right, (float)destRect.Bottom);
+        var mat = canvas.TotalMatrix;
+        var scaleX = MathF.Sqrt(mat.ScaleX * mat.ScaleX + mat.SkewY * mat.SkewY);
+        var scaleY = MathF.Sqrt(mat.ScaleY * mat.ScaleY + mat.SkewX * mat.SkewX);
+        if (!float.IsFinite(scaleX) || scaleX <= 0.01f) scaleX = 1f;
+        if (!float.IsFinite(scaleY) || scaleY <= 0.01f) scaleY = 1f;
+
+        var halfW = Math.Clamp((int)MathF.Ceiling(dstSk.Width * scaleX * 0.5f), 2, 2048);
+        var halfH = Math.Clamp((int)MathF.Ceiling(dstSk.Height * scaleY * 0.5f), 2, 2048);
+        var qtrW = Math.Max(2, (halfW + 1) / 2);
+        var qtrH = Math.Max(2, (halfH + 1) / 2);
+
+        if (!EnsureHdrBloomSurfaces(grContext, halfW, halfH, qtrW, qtrH))
+            return false;
+
+        var innerSigmaDip = SkiaHdrSupport.GetInnerBloomSigma(BlurAmount);
+        var outerSigmaDip = SkiaHdrSupport.GetOuterBloomSigma(BlurAmount);
+        var remOuterDip = MathF.Sqrt(MathF.Max(0.25f, outerSigmaDip * outerSigmaDip - innerSigmaDip * innerSigmaDip));
+
+        var halfScaleX = halfW / dstSk.Width;
+        var halfScaleY = halfH / dstSk.Height;
+        var qtrScaleX = qtrW / dstSk.Width;
+        var qtrScaleY = qtrH / dstSk.Height;
+
+        var innerSigmaX = MathF.Max(0.5f, innerSigmaDip * halfScaleX);
+        var innerSigmaY = MathF.Max(0.5f, innerSigmaDip * halfScaleY);
+        var outerSigmaX = MathF.Max(0.5f, remOuterDip * qtrScaleX);
+        var outerSigmaY = MathF.Max(0.5f, remOuterDip * qtrScaleY);
+
+        if (_cachedFilter is null ||
+            _cachedBypassHdrThreshold != BypassHdrThreshold ||
+            MathF.Abs(innerSigmaX - _cachedHalfSigmaX) > 0.08f ||
+            MathF.Abs(innerSigmaY - _cachedHalfSigmaY) > 0.08f)
+        {
+            _cachedFilter?.Dispose();
+            _cachedFilter = BypassHdrThreshold
+                ? SkiaHdrSupport.CreateHdrDirectBlurFilter(innerSigmaX, innerSigmaY)
+                : SkiaHdrSupport.CreateHdrBloomBlurFilter(innerSigmaX, innerSigmaY);
+            _cachedHalfSigmaX = innerSigmaX;
+            _cachedHalfSigmaY = innerSigmaY;
+            _cachedBypassHdrThreshold = BypassHdrThreshold;
+        }
+
+        if (_cachedOuterBloomFilter is null ||
+            MathF.Abs(outerSigmaX - _cachedQtrSigmaX) > 0.08f ||
+            MathF.Abs(outerSigmaY - _cachedQtrSigmaY) > 0.08f)
+        {
+            _cachedOuterBloomFilter?.Dispose();
+            _cachedOuterBloomFilter = SkiaHdrSupport.CreateHdrOuterCascadeBlurFilter(outerSigmaX, outerSigmaY);
+            _cachedQtrSigmaX = outerSigmaX;
+            _cachedQtrSigmaY = outerSigmaY;
+        }
+
+        if (_cachedFilter is null || _cachedOuterBloomFilter is null)
+            return false;
+
+        // 1. Render source once into half-resolution RgbaF16 scratch surface (4x fewer pixels).
+        var sc = _bloomSrcHalf!.Canvas;
+        sc.Clear(SKColors.Transparent);
+        var scSave = sc.Save();
+        try
+        {
+            sc.ClipRect(new SKRect(0, 0, halfW, halfH));
+            sc.Scale(halfScaleX, halfScaleY);
+            sc.Translate(-dstSk.Left, -dstSk.Top);
+            if (sourceRect is { } sr)
+            {
+                sc.Translate((float)(destRect.X - sr.X), (float)(destRect.Y - sr.Y));
+                Source!.RenderTo(sc, grContext, 1f, null, null, interpolation);
+            }
+            else
+            {
+                Source!.RenderTo(sc, grContext, 1f, null, destRect, interpolation);
+            }
+        }
+        finally
+        {
+            sc.RestoreToCount(scSave);
+        }
+
+        // 2. Threshold + inner Gaussian blur at half resolution into scalar mask surface.
+        using var srcSnap = _bloomSrcHalf.Snapshot();
+        if (srcSnap is null) return false;
+        var ic = _bloomInnerHalf!.Canvas;
+        ic.Clear(SKColors.Transparent);
+        var icSave = ic.Save();
+        try
+        {
+            ic.ClipRect(new SKRect(0, 0, halfW, halfH));
+            _bloomPassPaint.Reset();
+            _bloomPassPaint.ImageFilter = _cachedFilter;
+            ic.DrawImage(srcSnap, 0, 0, _bloomPassPaint);
+            _bloomPassPaint.ImageFilter = null;
+        }
+        finally
+        {
+            ic.RestoreToCount(icSave);
+        }
+
+        // 3. Cascaded residual outer Gaussian blur at quarter resolution (16x fewer pixels).
+        using var innerSnap = _bloomInnerHalf.Snapshot();
+        if (innerSnap is null) return false;
+        var oc = _bloomOuterQtr!.Canvas;
+        oc.Clear(SKColors.Transparent);
+        var ocSave = oc.Save();
+        try
+        {
+            oc.ClipRect(new SKRect(0, 0, qtrW, qtrH));
+            _bloomPassPaint.Reset();
+            _bloomPassPaint.ImageFilter = _cachedOuterBloomFilter;
+            oc.DrawImage(
+                innerSnap,
+                new SKRect(0, 0, halfW, halfH),
+                new SKRect(0, 0, qtrW, qtrH),
+                LinearBloomSampling,
+                _bloomPassPaint);
+            _bloomPassPaint.ImageFilter = null;
+        }
+        finally
+        {
+            oc.RestoreToCount(ocSave);
+        }
+
+        // 4. Composite inner + outer mask onto main HDR surface with a SINGLE strict linear-light SKBlender draw (no SaveLayer).
+        using var outerSnap = _bloomOuterQtr.Snapshot();
+        if (outerSnap is null) return false;
+        var innerMat = SKMatrix.CreateScaleTranslation(dstSk.Width / halfW, dstSk.Height / halfH, dstSk.Left, dstSk.Top);
+        var outerMat = SKMatrix.CreateScaleTranslation(dstSk.Width / qtrW, dstSk.Height / qtrH, dstSk.Left, dstSk.Top);
+        using var innerSh = innerSnap.ToShader(SKShaderTileMode.Decal, SKShaderTileMode.Decal, LinearBloomSampling, innerMat);
+        using var outerSh = outerSnap.ToShader(SKShaderTileMode.Decal, SKShaderTileMode.Decal, LinearBloomSampling, outerMat);
+        if (innerSh is null || outerSh is null) return false;
+
+        _combineUniforms ??= new SKRuntimeEffectUniforms(combineEffect);
+        _combineUniforms["outerWeight"] = OuterBloomWeight;
+        _combineChildren ??= new SKRuntimeEffectChildren(combineEffect);
+        _combineChildren["innerMask"] = innerSh;
+        _combineChildren["outerMask"] = outerSh;
+        using var combinedShader = combineEffect.ToShader(_combineUniforms, _combineChildren);
+        _combineChildren["innerMask"] = null;
+        _combineChildren["outerMask"] = null;
+        if (combinedShader is null) return false;
+
+        _paint.Reset();
+        _paint.Shader = combinedShader;
+        _paint.Blender = _cachedInnerBlender;
+        canvas.DrawRect(dstSk, _paint);
+        _paint.Shader = null;
+        _paint.Blender = null;
+        return true;
+    }
+
+    private bool EnsureHdrBloomSurfaces(GRContext? grContext, int halfW, int halfH, int qtrW, int qtrH)
+    {
+        var contextChanged = !ReferenceEquals(_bloomGrContext, grContext);
+        var needHalf = contextChanged ||
+                       _bloomSrcHalf is null ||
+                       _bloomInnerHalf is null ||
+                       halfW > _bloomHalfCapW ||
+                       halfH > _bloomHalfCapH ||
+                       _bloomHalfCapW > halfW * 2 + 128 ||
+                       _bloomHalfCapH > halfH * 2 + 128;
+        var needQtr = contextChanged ||
+                      _bloomOuterQtr is null ||
+                      qtrW > _bloomQtrCapW ||
+                      qtrH > _bloomQtrCapH ||
+                      _bloomQtrCapW > qtrW * 2 + 128 ||
+                      _bloomQtrCapH > qtrH * 2 + 128;
+
+        if (!needHalf && !needQtr)
+            return true;
+
+        _bloomGrContext = grContext;
+
+        if (needHalf)
+        {
+            _bloomSrcHalf?.Dispose();
+            _bloomInnerHalf?.Dispose();
+            var capW = RoundUp64(halfW);
+            var capH = RoundUp64(halfH);
+            var srcInfo = new SKImageInfo(capW, capH, SKColorType.RgbaF16, SKAlphaType.Premul);
+            var maskInfo = new SKImageInfo(capW, capH, SKColorType.Rgba8888, SKAlphaType.Premul);
+            _bloomSrcHalf = grContext is not null
+                ? SKSurface.Create(grContext, true, srcInfo) ?? SKSurface.Create(srcInfo)
+                : SKSurface.Create(srcInfo);
+            _bloomInnerHalf = grContext is not null
+                ? SKSurface.Create(grContext, true, maskInfo) ?? SKSurface.Create(maskInfo)
+                : SKSurface.Create(maskInfo);
+            _bloomHalfCapW = capW;
+            _bloomHalfCapH = capH;
+        }
+
+        if (needQtr)
+        {
+            _bloomOuterQtr?.Dispose();
+            var capW = RoundUp64(qtrW);
+            var capH = RoundUp64(qtrH);
+            var maskInfo = new SKImageInfo(capW, capH, SKColorType.Rgba8888, SKAlphaType.Premul);
+            _bloomOuterQtr = grContext is not null
+                ? SKSurface.Create(grContext, true, maskInfo) ?? SKSurface.Create(maskInfo)
+                : SKSurface.Create(maskInfo);
+            _bloomQtrCapW = capW;
+            _bloomQtrCapH = capH;
+        }
+
+        return _bloomSrcHalf is not null && _bloomInnerHalf is not null && _bloomOuterQtr is not null;
+    }
+
+    private static int RoundUp64(int value) => ((Math.Max(1, value) + 63) / 64) * 64;
+
+    private void ReleaseHdrBloomSurfaces()
+    {
+        _bloomSrcHalf?.Dispose();
+        _bloomSrcHalf = null;
+        _bloomInnerHalf?.Dispose();
+        _bloomInnerHalf = null;
+        _bloomOuterQtr?.Dispose();
+        _bloomOuterQtr = null;
+        _bloomGrContext = null;
+        _bloomHalfCapW = _bloomHalfCapH = _bloomQtrCapW = _bloomQtrCapH = 0;
+    }
+
+    private void DrawFilterPass(
+        SKCanvas canvas,
+        GRContext? grContext,
+        SKImageFilter filter,
+        SKBlender? blender,
+        Rect? sourceRect,
+        Rect? destRect,
+        CanvasImageInterpolation interpolation)
+    {
+        _paint.Reset();
+        _paint.ImageFilter = filter;
+        if (blender is not null)
+            _paint.Blender = blender;
+        else
+            _paint.BlendMode = SKBlendMode.SrcOver;
 
         var save = canvas.Save();
         try
@@ -620,25 +1010,27 @@ public sealed class ShadowEffect : ICanvasImage
                 var dstSk = new SKRect((float)dr.X, (float)dr.Y, (float)dr.Right, (float)dr.Bottom);
                 canvas.SaveLayer(dstSk, _paint);
                 canvas.Translate((float)(dr.X - sr.X), (float)(dr.Y - sr.Y));
-                Source.RenderTo(canvas, grContext, 1f, null, null, interpolation);
+                Source!.RenderTo(canvas, grContext, 1f, null, null, interpolation);
                 canvas.Restore();
             }
             else if (destRect is { } drOnly)
             {
                 var dstSk = new SKRect((float)drOnly.X, (float)drOnly.Y, (float)drOnly.Right, (float)drOnly.Bottom);
                 canvas.SaveLayer(dstSk, _paint);
-                Source.RenderTo(canvas, grContext, 1f, sourceRect, destRect, interpolation);
+                Source!.RenderTo(canvas, grContext, 1f, sourceRect, destRect, interpolation);
                 canvas.Restore();
             }
             else
             {
                 canvas.SaveLayer(_paint);
-                Source.RenderTo(canvas, grContext, 1f, sourceRect, destRect, interpolation);
+                Source!.RenderTo(canvas, grContext, 1f, sourceRect, destRect, interpolation);
                 canvas.Restore();
             }
         }
         finally
         {
+            _paint.ImageFilter = null;
+            _paint.Blender = null;
             canvas.RestoreToCount(save);
         }
     }
@@ -647,9 +1039,24 @@ public sealed class ShadowEffect : ICanvasImage
     {
         Source = null;
         _paint.ImageFilter = null;
+        _paint.Blender = null;
+        _paint.Shader = null;
+        _bloomPassPaint.ImageFilter = null;
+        ReleaseHdrBloomSurfaces();
         _cachedFilter?.Dispose();
         _cachedFilter = null;
+        _cachedOuterBloomFilter?.Dispose();
+        _cachedOuterBloomFilter = null;
+        _cachedInnerBlender?.Dispose();
+        _cachedInnerBlender = null;
+        _cachedOuterBlender?.Dispose();
+        _cachedOuterBlender = null;
+        _combineUniforms?.Dispose();
+        _combineUniforms = null;
+        _combineChildren?.Dispose();
+        _combineChildren = null;
         _paint.Dispose();
+        _bloomPassPaint.Dispose();
     }
 }
 
@@ -659,7 +1066,8 @@ public sealed class Transform2DEffect : ICanvasImage
     public Matrix3x2 TransformMatrix { get; set; } = Matrix3x2.Identity;
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (Source is null || opacity <= 0.0001f) return;
         var save = canvas.Save();
@@ -673,7 +1081,7 @@ public sealed class Transform2DEffect : ICanvasImage
             var m = TransformMatrix;
             var sk = new SKMatrix(m.M11, m.M21, m.M31, m.M12, m.M22, m.M32, 0, 0, 1);
             canvas.Concat(in sk);
-            Source.RenderTo(canvas, grContext, opacity, null, null, interpolation);
+            Source.RenderTo(canvas, grContext, opacity, null, null, interpolation, idleHdrLift);
         }
         finally
         {
@@ -693,7 +1101,8 @@ public sealed class Transform3DEffect : ICanvasImage
     public Matrix4x4 TransformMatrix { get; set; } = Matrix4x4.Identity;
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (Source is null || opacity <= 0.0001f) return;
         var save = canvas.Save();
@@ -712,9 +1121,9 @@ public sealed class Transform3DEffect : ICanvasImage
             canvas.Concat(in sk);
             // Preserve local source bounds so nested effects (e.g. GaussianBlurEffect) allocate a tight SaveLayer.
             if (sourceRect is { } localBounds)
-                Source.RenderTo(canvas, grContext, opacity, localBounds, localBounds, interpolation);
+                Source.RenderTo(canvas, grContext, opacity, localBounds, localBounds, interpolation, idleHdrLift);
             else
-                Source.RenderTo(canvas, grContext, opacity, null, null, interpolation);
+                Source.RenderTo(canvas, grContext, opacity, null, null, interpolation, idleHdrLift);
         }
         finally
         {
@@ -735,16 +1144,17 @@ public sealed class CrossFadeEffect : ICanvasImage
     public float CrossFade { get; set; } = 0.5f;
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (opacity <= 0.0001f) return;
         var mix = Math.Clamp(CrossFade, 0f, 1f);
         var w1 = opacity * (1f - mix);
         var w2 = opacity * mix;
         if (Source1 is not null && w1 > 0.0001f)
-            Source1.RenderTo(canvas, grContext, w1, sourceRect, destRect, interpolation);
+            Source1.RenderTo(canvas, grContext, w1, sourceRect, destRect, interpolation, idleHdrLift);
         if (Source2 is not null && w2 > 0.0001f)
-            Source2.RenderTo(canvas, grContext, w2, sourceRect, destRect, interpolation);
+            Source2.RenderTo(canvas, grContext, w2, sourceRect, destRect, interpolation, idleHdrLift);
     }
 
     public void Dispose()
@@ -760,9 +1170,10 @@ public sealed class OpacityEffect : ICanvasImage
     public float Opacity { get; set; } = 1f;
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
-        Source?.RenderTo(canvas, grContext, opacity * Opacity, sourceRect, destRect, interpolation);
+        Source?.RenderTo(canvas, grContext, opacity * Opacity, sourceRect, destRect, interpolation, idleHdrLift);
     }
 
     public void Dispose() => Source = null;
@@ -775,7 +1186,8 @@ public sealed class CropEffect : ICanvasImage
     public EffectBorderMode BorderMode { get; set; } = EffectBorderMode.Soft;
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (Source is null || opacity <= 0.0001f) return;
         var save = canvas.Save();
@@ -784,7 +1196,7 @@ public sealed class CropEffect : ICanvasImage
             canvas.ClipRect(new SKRect(
                 (float)SourceRectangle.X, (float)SourceRectangle.Y,
                 (float)SourceRectangle.Right, (float)SourceRectangle.Bottom));
-            Source.RenderTo(canvas, grContext, opacity, sourceRect, destRect, interpolation);
+            Source.RenderTo(canvas, grContext, opacity, sourceRect, destRect, interpolation, idleHdrLift);
         }
         finally
         {
@@ -801,7 +1213,8 @@ public sealed class ColorMatrixEffect : ICanvasImage
     public Matrix5x4 ColorMatrix { get; set; }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
         if (Source is null || opacity <= 0.0001f) return;
         var m = ColorMatrix;
@@ -834,9 +1247,10 @@ public sealed class VignetteEffect : ICanvasImage
     public Color Color { get; set; } = Colors.Black;
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
-        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear)
+        CanvasImageInterpolation interpolation = CanvasImageInterpolation.Linear,
+        HdrLyricFrameState idleHdrLift = default)
     {
-        Source?.RenderTo(canvas, grContext, opacity, sourceRect, destRect, interpolation);
+        Source?.RenderTo(canvas, grContext, opacity, sourceRect, destRect, interpolation, idleHdrLift);
     }
 
     public void Dispose() => Source = null;

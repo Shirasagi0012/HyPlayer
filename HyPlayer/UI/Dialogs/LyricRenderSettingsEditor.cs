@@ -103,6 +103,20 @@ internal sealed class LyricSettingsPreview : IDisposable
         _view.Draw(args.DrawingSession, args.Timing);
     }
 
+    public string DescribeHdrStatus(in HdrSurfaceContext surface)
+    {
+        if (!HdrPlatformBridge.IsSupported && !surface.IsExtendedRange)
+            return string.Empty;
+        var state = _view.Context.HdrState;
+        if (state.IsActive)
+            return $"HDR 预览已启用 · {surface.EffectiveFormatLabel} · 有效峰值 {state.EffectiveHeadroom:F2}x（屏幕 {state.SurfaceHeadroom:F2}x）";
+        if (!_view.Context.Settings.EffectiveHdr.Enabled)
+            return "SDR 预览（已关闭 HDR 歌词）";
+        if (!surface.IsExtendedRange)
+            return $"SDR 预览（当前表面 {surface.EffectiveFormatLabel}）";
+        return $"SDR 预览（当前屏幕余量 {surface.EffectiveCurrentHeadroom:F2}x）";
+    }
+
     public void Dispose()
     {
         _closed = true;

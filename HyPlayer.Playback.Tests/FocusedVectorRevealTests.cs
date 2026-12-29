@@ -1,31 +1,114 @@
 using HyPlayer.LyricRenderer.Abstraction;
 using HyPlayer.LyricRenderer.Text;
 using TUnit.Core;
-using Windows.UI;
 
 namespace HyPlayer.Playback.Tests;
 
 public sealed class FocusedVectorRevealTests
 {
     [Test]
-    public void CjkLineTail_ShouldRemainPendingBeyondFeather()
+    public void AcousticEnergy_ShouldBeZeroBeforeStart_RiseDuringSinging_AndReleaseToZeroInPause()
     {
-        // Ten 40-DIP CJK glyphs: at 70%, the last two glyphs are still
-        // beyond the 40-DIP feather and must not receive a line-wide glow.
-        foreach (var rtl in new[] { false, true })
-        foreach (var progress in new[] { 0.7f, 0.8f, 0.95f, 0.99f })
+        var defaults = new FocusedTextSettings();
+        var before = FocusedLyricTextRenderer.EvalAcousticEnergy(400, 720, 399, defaults.HighlightAttackMs, defaults.HighlightReleaseMs);
+        var fastPeak = FocusedLyricTextRenderer.EvalAcousticEnergy(0, 100, 100, defaults.HighlightAttackMs, defaults.HighlightReleaseMs);
+        var slowPeak = FocusedLyricTextRenderer.EvalAcousticEnergy(0, 600, 600, defaults.HighlightAttackMs, defaults.HighlightReleaseMs);
+        var midRelease = FocusedLyricTextRenderer.EvalAcousticEnergy(400, 720, 720 + defaults.HighlightReleaseMs * 0.5, defaults.HighlightAttackMs, defaults.HighlightReleaseMs);
+        var afterRelease = FocusedLyricTextRenderer.EvalAcousticEnergy(400, 720, 720 + defaults.HighlightReleaseMs, defaults.HighlightAttackMs, defaults.HighlightReleaseMs);
+
+        if (before != 0f)
+            throw new InvalidOperationException($"Energy must be 0 before syllable onset, got {before}.");
+        if (!(fastPeak > 0.4f && fastPeak < slowPeak && slowPeak > 0.98f))
+            throw new InvalidOperationException($"Expected slow syllable energy > fast syllable energy: fast={fastPeak}, slow={slowPeak}.");
+        if (midRelease <= 0f || midRelease >= slowPeak)
+            throw new InvalidOperationException($"Expected smooth partial release at midpoint, got {midRelease}.");
+        if (afterRelease != 0f)
+            throw new InvalidOperationException($"Expected 0 energy once release finishes, got {afterRelease}.");
+    }
+
+    [Test]
+    public void InverseSpeedFeather_ShouldBeSharperForFastSyllablesAndSofterForSlowSyllables()
+    {
+        var defaults = new FocusedTextSettings();
+        var fast = FocusedLyricTextRenderer.ComputeFeatherDipForPace(100f, defaults.FastFeatherDip, defaults.SlowFeatherDip);
+        var normal = FocusedLyricTextRenderer.ComputeFeatherDipForPace(350f, defaults.FastFeatherDip, defaults.SlowFeatherDip);
+        var slow = FocusedLyricTextRenderer.ComputeFeatherDipForPace(900f, defaults.FastFeatherDip, defaults.SlowFeatherDip);
+
+        if (MathF.Abs(fast - defaults.FastFeatherDip) > 0.01f ||
+            MathF.Abs(slow - defaults.SlowFeatherDip) > 0.01f ||
+            !(fast < normal && normal < slow))
+            throw new InvalidOperationException($"Inverse-speed feather ordering broken: fast={fast}, normal={normal}, slow={slow}.");
+    }
+
+    [Test]
+    public void SegmentClampedSampleSmooth_ShouldSmoothFastSlowCornersWithoutDriftingAcrossPauses()
+    {
+        // Segment 0: fast [0, 120] -> slow [120, 720]; Pause: [720, 1120]; Segment 1: [1120, 1520]
+        var timeline = FocusedLineRevealTimeline.Create(
+            [
+                new(0, 120, 0, 100),
+                new(120, 720, 100, 200),
+                new(1120, 1520, 200, 300)
+            ],
+            0, 300, false);
+
+        // At fast->slow seam (120ms), smoothed position lags slightly behind the sharp 100 DIP corner to decelerate smoothly.
+        var atCorner = timeline.SampleSmooth(120, 200, 0, 720);
+        if (!(atCorner.Position > 60f && atCorner.Position < 98f))
+            throw new InvalidOperationException($"Expected smooth deceleration around fast->slow seam, got {atCorner.Position}.");
+
+        // Monotonicity across segment 0.
+        var prev = -1f;
+        for (var t = 0; t <= 720; t += 10)
         {
-            var highlighted = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-                progress, true, rtl, 40, 400);
-            var pending = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-                progress, false, rtl, 40, 400);
-            var tailOpacity = rtl ? highlighted.StartOpacity : highlighted.EndOpacity;
-            var pendingTailOpacity = rtl ? pending.StartOpacity : pending.EndOpacity;
-            var featherEndOpacity = rtl ? highlighted.FirstOpacity : highlighted.SecondOpacity;
-            if (tailOpacity != 0 || pendingTailOpacity != 1 || featherEndOpacity != 0)
-                throw new InvalidOperationException(
-                    $"CJK tail is lit before the scan reaches it: progress={progress}, RTL={rtl}, alpha={tailOpacity}.");
+            var pos = timeline.SampleSmooth(t, 200, 0, 720).Position;
+            if (pos + 0.001f < prev)
+                throw new InvalidOperationException($"Segment-clamped SampleSmooth went backwards at t={t}: {pos} < {prev}.");
+            prev = pos;
         }
+
+        // Exact endpoints at pause boundaries: zero drift into pause and zero premature creep before segment 1.
+        var seg0End = timeline.SampleSmooth(720, 200, 0, 720).Position;
+        var seg1Start = timeline.SampleSmooth(1120, 200, 1120, 1520).Position;
+        if (MathF.Abs(seg0End - 200f) > 0.01f || MathF.Abs(seg1Start - 200f) > 0.01f)
+            throw new InvalidOperationException($"Pause boundary drifted: seg0End={seg0End}, seg1Start={seg1Start}.");
+
+        // Window 0 falls back cleanly to raw piecewise-linear sample.
+        var rawCorner = timeline.SampleSmooth(120, 0, 0, 720).Position;
+        if (MathF.Abs(rawCorner - 100f) > 0.01f)
+            throw new InvalidOperationException($"Window=0 should match raw corner (100), got {rawCorner}.");
+    }
+
+    [Test]
+    public void UnifiedResonance_LightShouldLeadBeforeDeformation_AndPreFloatShouldAnticipateLongNotes()
+    {
+        var defaults = new FocusedTextSettings();
+
+        // 1. Short note (350ms): neither Stage-2A light nor Stage-2B deformation activates.
+        var shortGroup = new LyricResonanceGroup(0, 350, IsLastWord: false, CanDeform: true, Count: 1);
+        if (LyricResonancePlan.TrySampleGroup(shortGroup, 0, 300, 48f, defaults, out _))
+            throw new InvalidOperationException("Short 350ms note should not trigger Stage-2 resonance.");
+
+        // 2. Medium-long note (680ms): light leads (>500ms), deformation stays 0 (<750ms).
+        var mediumGroup = new LyricResonanceGroup(0, 680, IsLastWord: false, CanDeform: true, Count: 1);
+        if (LyricResonancePlan.TrySampleGroup(mediumGroup, 0, 480, 48f, defaults, out _))
+            throw new InvalidOperationException("Medium-long note should remain at 0 Stage-2 resonance before 500ms.");
+        if (!LyricResonancePlan.TrySampleGroup(mediumGroup, 0, 660, 48f, defaults, out var medSample) ||
+            medSample.LightEnergy <= 0.01f || medSample.HasTransform)
+            throw new InvalidOperationException($"Expected light-only Stage-2A on 680ms note, got light={medSample.LightEnergy}, hasTransform={medSample.HasTransform}.");
+
+        // 3. True long note (1500ms): subtle pre-onset float before t=1000 with zero premature light/scale,
+        //    then strong light + scale + float at climax, then smooth reverb tail after t=2500.
+        var longGroup = new LyricResonanceGroup(1000, 2500, IsLastWord: true, CanDeform: true, Count: 1);
+        if (!LyricResonancePlan.TrySampleGroup(longGroup, 0, 920, 48f, defaults, out var preFloat) ||
+            preFloat.LightEnergy != 0f || MathF.Abs(preFloat.Scale - 1f) > 0.0001f || preFloat.OffsetY >= -0.05f)
+            throw new InvalidOperationException($"Expected gentle pre-onset float without premature light/scale, got {preFloat}.");
+        if (!LyricResonancePlan.TrySampleGroup(longGroup, 0, 2000, 48f, defaults, out var climax) ||
+            climax.LightEnergy < 0.35f || climax.Scale <= 1.03f || climax.OffsetY >= -0.5f)
+            throw new InvalidOperationException($"Expected full sustain resonance at climax, got {climax}.");
+        if (!LyricResonancePlan.TrySampleGroup(longGroup, 0, 2750, 48f, defaults, out var reverb) ||
+            reverb.LightEnergy <= 0f || reverb.LightEnergy >= climax.LightEnergy)
+            throw new InvalidOperationException($"Expected decaying reverb tail after note end, got {reverb}.");
     }
 
     [Test]
@@ -37,148 +120,6 @@ public sealed class FocusedVectorRevealTests
         if (clip is not null)
             throw new InvalidOperationException(
                 $"完整高亮贡献仍被裁成 Glyph 矩形：{clip.Value}，会切暗右侧抗锯齿边缘。");
-    }
-
-    [Test]
-    public void FeatheredRectangleClip_ShouldNotRestartGradientAtEveryCompletedGlyph()
-    {
-        var highlighted = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            reveal: 1, highlighted: true, isRightToLeft: false, feather: 40, width: 24);
-        var pending = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            reveal: 1, highlighted: false, isRightToLeft: false, feather: 40, width: 24);
-
-        if (highlighted.ConstantOpacity != 1 || pending.ConstantOpacity != 0)
-            throw new InvalidOperationException(
-                "羽化 RectangleClip 在完整 Glyph 上重新生成渐变，会让当前 Word 的每个 Glyph 右侧重复变暗。");
-    }
-
-    [Test]
-    public void FeatheredRectangleClip_ShouldContractTowardTheTerminalEdge()
-    {
-        var nearStart = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            reveal: 0.01f, highlighted: true, isRightToLeft: false, feather: 40, width: 80);
-        var nearEnd = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            reveal: 0.99f, highlighted: true, isRightToLeft: false, feather: 40, width: 80);
-        var last60FpsSample = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            reveal: 233f / 250f, highlighted: true, isRightToLeft: false, feather: 40, width: 80);
-
-        if (nearEnd.FirstStop <= 0.95f || nearEnd.SecondStop != 1 ||
-            nearEnd.EndOpacity != 0 || last60FpsSample.EndOpacity != 0 ||
-            nearEnd.SecondStop - nearEnd.FirstStop >= nearStart.SecondStop - nearStart.FirstStop)
-            throw new InvalidOperationException(
-                $"羽化扫词没有在行尾收缩，或未扫到的末端提前点亮：start={nearStart.FirstStop:P1}..{nearStart.SecondStop:P1}, " +
-                $"end={nearEnd.FirstStop:P1}..{nearEnd.SecondStop:P1}, " +
-                $"lastSampleAlpha={last60FpsSample.EndOpacity:P1}。");
-    }
-
-    [Test]
-    public void FeatheredRectangleClip_ShouldEnterNewLineWithSolidLeadingEdge()
-    {
-        const float first60FpsSampleOf250MsWord = 1f / 15f;
-        var timeline = FocusedLineRevealTimeline.Create(
-            new[] { new FocusedLineRevealSpan(0, 250, 0, 80) }, 0, 80, false);
-        var firstFrame = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            reveal: timeline.Sample((long)(250 * first60FpsSampleOf250MsWord)).Progress,
-            highlighted: true,
-            isRightToLeft: false,
-            feather: 40,
-            width: 80);
-
-        if (firstFrame.StartOpacity < 0.999f)
-            throw new InvalidOperationException(
-                $"新视觉行首帧的最左端只有 {firstFrame.StartOpacity:P1}，羽化进入会导致首 Glyph 闪烁。");
-    }
-
-    [Test]
-    public void FeatheredRectangleClip_ShouldKeepRtlAndPendingMasksComplementary()
-    {
-        foreach (var rtl in new[] { false, true })
-        {
-            var highlighted = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-                reveal: 0.73f, highlighted: true, isRightToLeft: rtl, feather: 40, width: 80);
-            var pending = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-                reveal: 0.73f, highlighted: false, isRightToLeft: rtl, feather: 40, width: 80);
-
-            if (Math.Abs(highlighted.StartOpacity + pending.StartOpacity - 1) > 0.0001f ||
-                Math.Abs(highlighted.EndOpacity + pending.EndOpacity - 1) > 0.0001f ||
-                Math.Abs(highlighted.MiddleOpacity + pending.MiddleOpacity - 1) > 0.0001f ||
-                highlighted.FirstStop != pending.FirstStop ||
-                highlighted.MiddleStop != pending.MiddleStop ||
-                highlighted.SecondStop != pending.SecondStop)
-                throw new InvalidOperationException($"RTL={rtl} 时高亮与待高亮遮罩不再互补。");
-        }
-    }
-
-    [Test]
-    public void LineFeather_ShouldFadeMoreLightlyWithoutReducingItsReach()
-    {
-        var highlighted = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            reveal: 0.5f, highlighted: true, isRightToLeft: false, feather: 40, width: 100);
-
-        if (Math.Abs(highlighted.SecondStop - highlighted.FirstStop - 0.4f) > 0.001f ||
-            highlighted.MiddleOpacity is < 0.05f or > 0.08f)
-            throw new InvalidOperationException(
-                $"羽化没有保持 40% 覆盖范围并减淡中段：width={highlighted.SecondStop - highlighted.FirstStop:P1}, " +
-                $"middleAlpha={highlighted.MiddleOpacity:P1}。");
-    }
-
-    [Test]
-    public void LineFeather_ShouldKeepItsWidthAcrossWordBoundary()
-    {
-        var timeline = FocusedLineRevealTimeline.Create(
-            new[]
-            {
-                new FocusedLineRevealSpan(0, 250, 0, 50),
-                new FocusedLineRevealSpan(250, 500, 50, 100)
-            }, 0, 100, false);
-        var before = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            timeline.Sample(249).Progress, true, false, 40, 100);
-        var after = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            timeline.Sample(251).Progress, true, false, 40, 100);
-
-        if (Math.Abs((before.SecondStop - before.FirstStop) - 0.4f) > 0.001f ||
-            Math.Abs((after.SecondStop - after.FirstStop) - 0.4f) > 0.001f)
-            throw new InvalidOperationException("羽化宽度在 Word 边界被重新收缩。");
-    }
-
-    [Test]
-    public void LineFeather_AtWordEnd_ShouldHaveSolidEdgeAtWordBoundaryAndSpillForward()
-    {
-        var timeline = FocusedLineRevealTimeline.Create(
-            new[]
-            {
-                new FocusedLineRevealSpan(0, 250, 0, 50),
-                new FocusedLineRevealSpan(250, 500, 50, 100)
-            }, 0, 100, false);
-        var atFirstWordEnd = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            timeline.Sample(250).Progress, true, false, 40, 100);
-
-        if (Math.Abs(atFirstWordEnd.FirstStop - 0.5f) > 0.001f ||
-            Math.Abs(atFirstWordEnd.FirstOpacity - 1) > 0.001f ||
-            atFirstWordEnd.SecondStop <= 0.5f)
-            throw new InvalidOperationException(
-                $"Word 结束锚点没有落在羽化内部实心端：solid={atFirstWordEnd.FirstStop:P1}, " +
-                $"alpha={atFirstWordEnd.FirstOpacity:P1}, featherEnd={atFirstWordEnd.SecondStop:P1}。");
-    }
-
-    [Test]
-    public void RtlLineFeather_AtWordEnd_ShouldHaveSolidEdgeAtWordBoundaryAndSpillForward()
-    {
-        var timeline = FocusedLineRevealTimeline.Create(
-            new[]
-            {
-                new FocusedLineRevealSpan(0, 250, 100, 50),
-                new FocusedLineRevealSpan(250, 500, 50, 0)
-            }, 0, 100, true);
-        var atFirstWordEnd = FocusedLyricTextRenderer.CreateRectangleMaskPlan(
-            timeline.Sample(250).Progress, true, true, 40, 100);
-
-        if (Math.Abs(atFirstWordEnd.SecondStop - 0.5f) > 0.001f ||
-            Math.Abs(atFirstWordEnd.SecondOpacity - 1) > 0.001f ||
-            atFirstWordEnd.FirstStop >= 0.5f)
-            throw new InvalidOperationException(
-                $"RTL Word 结束锚点没有落在羽化内部实心端：featherEnd={atFirstWordEnd.FirstStop:P1}, " +
-                $"solid={atFirstWordEnd.SecondStop:P1}, alpha={atFirstWordEnd.SecondOpacity:P1}。");
     }
 
     [Test]

@@ -71,7 +71,15 @@ public partial class ProgressBarRenderingLyricLine : RenderingLyricLine
             fill = new Rect(x, y, Width * progress, Height);
         }
 
-        session.FillRoundedRectangle(fill, 4, 4, focusingColor);
+        if (context.HdrState.IsActive)
+        {
+            var premul = SkiaHdrSupport.ComputeFocusPremul(focusingColor, context.HdrState, context.ActiveLineOpacity);
+            session.FillRoundedRectangleHdr(fill, 4, 4, premul);
+        }
+        else
+        {
+            session.FillRoundedRectangle(fill, 4, 4, focusingColor);
+        }
         return true;
     }
 

@@ -58,9 +58,16 @@ public sealed class LyricsLayer : IExpandedCanvasLayer
 
         box.RenderOriginX = _state.LyricRenderXOffset;
         box.RenderOriginY = _state.LyricRenderYOffset;
+        box.Context.IsBrightTheme = _state.IsBrightTheme;
         var opacity = _state.LyricOpacity;
-        if (opacity <= 0.001f) return;
-        using var fadeLayer = opacity < 0.999f ? session.CreateLayer(opacity) : null;
+        if (opacity <= 0.001f)
+        {
+            _state.LastHdrLyricState = HdrLyricFrameState.Inactive;
+            return;
+        }
+        var useFadeLayer = opacity < 0.999f;
+        box.Context.SuppressHdrForFadeLayer = useFadeLayer;
+        using var fadeLayer = useFadeLayer ? session.CreateLayer(opacity) : null;
         var originalTransform = session.Transform;
         try
         {
@@ -68,9 +75,11 @@ public sealed class LyricsLayer : IExpandedCanvasLayer
                 _state.LyricRenderXOffset,
                 _state.LyricRenderYOffset) * originalTransform;
             box.Draw(session, timing);
+            _state.LastHdrLyricState = box.Context.HdrState;
         }
         finally
         {
+            box.Context.SuppressHdrForFadeLayer = false;
             session.Transform = originalTransform;
         }
     }

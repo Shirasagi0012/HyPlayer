@@ -312,6 +312,12 @@
                                 <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE185;" />
                             </ui:FAToggleMenuFlyoutItem.IconSource>
                         </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAToggleMenuFlyoutItem x:Name="ToggleHdrLyrics" Click="ToggleHdrLyrics_Click" Text="HDR 歌词（实验）" IsChecked="True" IsVisible="False">
+                            <ui:FAToggleMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE706;" />
+                            </ui:FAToggleMenuFlyoutItem.IconSource>
+                        </ui:FAToggleMenuFlyoutItem>
+                        <ui:FAMenuFlyoutItem x:Name="BtnOpenHdrLyricSettings" Click="BtnOpenHdrLyricSettings_Click" Text="高亮歌词特效调节..." />
                         <ui:FAMenuFlyoutSeparator />
                         <ui:FAToggleMenuFlyoutItem x:Name="BtnToggleFullScreen" Click="BtnToggleFullScreen_Checked" Text="全屏模式">
                             <ui:FAToggleMenuFlyoutItem.IconSource>

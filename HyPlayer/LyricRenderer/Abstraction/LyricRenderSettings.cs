@@ -55,7 +55,15 @@ public sealed record FocusedTextSettings
     public HighlightRevealMode RevealMode { get; init; } = HighlightRevealMode.RectangleClip;
     public UntimedHighlightMode UntimedHighlight { get; init; } = UntimedHighlightMode.InferWords;
     public TransliterationProgressMode Transliteration { get; init; } = TransliterationProgressMode.FollowMain;
-    public float FeatherDip { get; init; } = 40;
+    public float FastFeatherDip { get; init; } = 12;
+    public float SlowFeatherDip { get; init; } = 60;
+    public float RevealSmoothingMs { get; init; } = 200;
+    public float HighlightAttackMs { get; init; } = 110;
+    public float HighlightReleaseMs { get; init; } = 120;
+    public float FeatherSpillLeadMs { get; init; } = 60;
+    public float ActiveHighlightBoost { get; init; } = 0.38f;
+    public float ActiveHighlightGlow { get; init; } = 0.16f;
+    public bool PauseFeatherCut { get; init; } = true;
     public float RevealTimeOffsetMs { get; init; }
     public bool LiftEnabled { get; init; } = true;
     public float LiftHeight { get; init; } = 2;
@@ -67,6 +75,9 @@ public sealed record FocusedTextSettings
     public GlyphLiftMotion LiftMotion { get; init; } = GlyphLiftMotion.Hold;
     public UntimedLiftMode UntimedLift { get; init; } = UntimedLiftMode.InferWords;
     public bool LongNoteEmphasis { get; init; } = true;
+    public float LongNoteLightThresholdMs { get; init; } = 500;
+    public float LongNoteMotionThresholdMs { get; init; } = 750;
+    public float LongNoteIntensity { get; init; } = 1.0f;
 
     public bool InferWords => UntimedHighlight == UntimedHighlightMode.InferWords ||
                               LiftEnabled && UntimedLift == UntimedLiftMode.InferWords;
@@ -86,18 +97,52 @@ public sealed record FocusedTextSettings
         UntimedLift = Enum.IsDefined(UntimedLift) ? UntimedLift : UntimedLiftMode.InferWords,
         LiftUnit = Enum.IsDefined(LiftUnit) ? LiftUnit : GlyphLiftUnit.Auto,
         LiftMotion = Enum.IsDefined(LiftMotion) ? LiftMotion : GlyphLiftMotion.Hold,
-        FeatherDip = LyricLineEffectSettings.Limit(FeatherDip, 0, 200, 40),
+        FastFeatherDip = LyricLineEffectSettings.Limit(FastFeatherDip, 0, 80, 12),
+        SlowFeatherDip = LyricLineEffectSettings.Limit(SlowFeatherDip, 0, 160, 60),
+        RevealSmoothingMs = LyricLineEffectSettings.Limit(RevealSmoothingMs, 0, 400, 200),
+        HighlightAttackMs = LyricLineEffectSettings.Limit(HighlightAttackMs, 20, 600, 110),
+        HighlightReleaseMs = LyricLineEffectSettings.Limit(HighlightReleaseMs, 20, 500, 120),
+        FeatherSpillLeadMs = LyricLineEffectSettings.Limit(FeatherSpillLeadMs, 0, 250, 60),
+        ActiveHighlightBoost = LyricLineEffectSettings.Limit(ActiveHighlightBoost, 0, 1, 0.38f),
+        ActiveHighlightGlow = LyricLineEffectSettings.Limit(ActiveHighlightGlow, 0, 1, 0.16f),
         RevealTimeOffsetMs = LyricLineEffectSettings.Limit(RevealTimeOffsetMs, -10000, 10000, 0),
         LiftHeight = LyricLineEffectSettings.Limit(LiftHeight, 0, 32, 2),
         LiftOverlap = LyricLineEffectSettings.Limit(LiftOverlap, 0, 1, 0.7f),
         WholeWordThresholdMs = LyricLineEffectSettings.Limit(WholeWordThresholdMs, 0, 10000, 1000),
         LiftTimeOffsetMs = LyricLineEffectSettings.Limit(LiftTimeOffsetMs, -10000, 10000, 0),
-        LiftFinishDurationMs = LyricLineEffectSettings.Limit(LiftFinishDurationMs, 0, 10000, 250)
+        LiftFinishDurationMs = LyricLineEffectSettings.Limit(LiftFinishDurationMs, 0, 10000, 250),
+        LongNoteLightThresholdMs = LyricLineEffectSettings.Limit(LongNoteLightThresholdMs, 200, 1200, 500),
+        LongNoteMotionThresholdMs = LyricLineEffectSettings.Limit(LongNoteMotionThresholdMs, 350, 1600, 750),
+        LongNoteIntensity = LyricLineEffectSettings.Limit(LongNoteIntensity, 0, 1.5f, 1.0f)
     };
 }
 
-/// <summary>Atomically transfers the two immutable settings snapshots to a canvas.</summary>
-public sealed record LyricRenderSettings(LyricLineEffectSettings Line, FocusedTextSettings Focused)
+/// <summary>Experimental HDR lyric compositing parameters.</summary>
+public sealed record LyricHdrSettings
 {
-    public static LyricRenderSettings Default { get; } = new(new(), new());
+    public bool Enabled { get; init; } = true;
+    public float MaxHeadroom { get; init; } = 3.5f;
+    public float IdleLift { get; init; } = 1.0f;
+    public float FocusBoost { get; init; } = 2.0f;
+    public float GlowBoost { get; init; } = 1.5f;
+
+    public static LyricHdrSettings Default { get; } = new();
+
+    public LyricHdrSettings Normalize() => this with
+    {
+        MaxHeadroom = LyricLineEffectSettings.Limit(MaxHeadroom, 1.0f, 6.5f, 3.5f),
+        IdleLift = LyricLineEffectSettings.Limit(IdleLift, 0.0f, 1.5f, 1.0f),
+        FocusBoost = LyricLineEffectSettings.Limit(FocusBoost, 1.0f, 4.0f, 2.0f),
+        GlowBoost = LyricLineEffectSettings.Limit(GlowBoost, 0.0f, 4.0f, 1.5f)
+    };
+}
+
+/// <summary>Atomically transfers the immutable settings snapshots to a canvas.</summary>
+public sealed record LyricRenderSettings(
+    LyricLineEffectSettings Line,
+    FocusedTextSettings Focused,
+    LyricHdrSettings? Hdr = null)
+{
+    public LyricHdrSettings EffectiveHdr => Hdr ?? LyricHdrSettings.Default;
+    public static LyricRenderSettings Default { get; } = new(new(), new(), LyricHdrSettings.Default);
 }

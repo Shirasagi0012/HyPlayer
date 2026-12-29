@@ -21,7 +21,7 @@
     <ItemGroup>
         <ProjectReference Include="..\HyPlayer\HyPlayer.csproj" />
         <ProjectReference Include="..\HyPlayer.UWP.Chopin\HyPlayer.UWP.Chopin.csproj" />
-        <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
         <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
         <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     </ItemGroup>

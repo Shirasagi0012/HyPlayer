@@ -186,4 +186,20 @@ public class RenderContext
     internal float PreviewFocus { get; set; }
 
     internal int BlurCacheBudget { get; set; }
+
+    /// <summary>
+    ///     Whether the host backdrop is bright (dark text on light backdrop), which suppresses HDR additive lifting.
+    /// </summary>
+    public bool IsBrightTheme { get; set; }
+
+    /// <summary>
+    ///     Current-frame resolved HDR compositing parameters.
+    /// </summary>
+    public HdrLyricFrameState HdrState { get; internal set; } = HdrLyricFrameState.Inactive;
+
+    internal bool SuppressHdrForFadeLayer { get; set; }
+
+    internal bool SuppressEmphasisGlow { get; set; }
+
+    internal float ActiveLineOpacity { get; set; } = 1f;
 }

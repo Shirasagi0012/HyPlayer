@@ -1,7 +1,9 @@
 #nullable enable
 using System;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.DependencyInjection;
 using FluentAvalonia.UI.Controls;
 using HyPlayer.Features.Lyrics.Effects;
@@ -18,6 +20,9 @@ public sealed partial class LyricEffectSettingsDialog : FAContentDialog
     private readonly ILyricRenderSettingsService _settings = Ioc.Default.GetRequiredService<ILyricRenderSettingsService>();
     private readonly LyricSettingsPreview _preview = new();
     private LyricLineEffectSettings _draft;
+    private TopLevel? _attachedTopLevel;
+    private string? _lastHdrStatus;
+    private bool _hasSaveError;
 
     public LyricEffectSettingsDialog()
     {
@@ -46,22 +51,77 @@ public sealed partial class LyricEffectSettingsDialog : FAContentDialog
 
     private LyricRenderSettings Draft() => _settings.Current with { Line = _draft.Normalize() };
     private void Preview() => _preview.Settings(Draft());
-    private void Preview_Draw(object? sender, SkiaCanvasDrawEventArgs args) => _preview.Draw(args);
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _attachedTopLevel = TopLevel.GetTopLevel(this);
+        var hdr = _settings.Current.EffectiveHdr;
+        var requestedPeak = hdr.Enabled && hdr.MaxHeadroom > 1.01f
+            ? Math.Clamp(hdr.MaxHeadroom, 1.0f, 6.5f)
+            : 0f;
+        WindowHdrContentCoordinator.Update(_attachedTopLevel, this, requestedPeak);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ReleaseHdrContentHint();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void ReleaseHdrContentHint()
+    {
+        if (_attachedTopLevel is null)
+            return;
+
+        WindowHdrContentCoordinator.Release(_attachedTopLevel, this);
+        _attachedTopLevel = null;
+    }
+
+    private void Preview_Draw(object? sender, SkiaCanvasDrawEventArgs args)
+    {
+        _preview.Draw(args);
+        if (!HdrPlatformBridge.IsSupported && !args.DrawingSession.HdrSurface.IsExtendedRange)
+            return;
+        var status = _preview.DescribeHdrStatus(args.DrawingSession.HdrSurface);
+        if (!string.Equals(status, _lastHdrStatus, StringComparison.Ordinal))
+        {
+            _lastHdrStatus = status;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_hasSaveError)
+                    StatusText.Text = status;
+            });
+        }
+    }
+
     private void Preview_SizeChanged(object? sender, SizeChangedEventArgs args) => _preview.Size(args.NewSize);
+
     private void Preview_Unloaded(object? sender, RoutedEventArgs args)
     {
+        ReleaseHdrContentHint();
         PreviewCanvas.Paused = true;
         _preview.Dispose();
     }
 
     private void Dialog_Save(FAContentDialog sender, FAContentDialogButtonClickEventArgs args)
     {
-        try { _settings.Commit(Draft()); }
-        catch (Exception error) { args.Cancel = true; StatusText.Text = $"保存失败：{error.Message}"; }
+        try
+        {
+            _hasSaveError = false;
+            _settings.Commit(Draft());
+        }
+        catch (Exception error)
+        {
+            _hasSaveError = true;
+            args.Cancel = true;
+            StatusText.Text = $"保存失败：{error.Message}";
+        }
     }
 
     private void Dialog_Closed(FAContentDialog sender, FAContentDialogClosedEventArgs args)
     {
+        ReleaseHdrContentHint();
         PreviewCanvas.Paused = true;
         _preview.Dispose();
     }

@@ -5,6 +5,7 @@ using System.Numerics;
 using Avalonia;
 using HyPlayer.Domain;
 using HyPlayer.LyricRenderer;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
 
@@ -30,6 +31,8 @@ public sealed class ExpandedCanvasState
     public IReadOnlyList<Vector3> AlbumColorVectors { get; set; } = [];
     public LyricRenderView? LyricBox { get; set; }
     public float Overscan { get; set; }
+    public HdrSurfaceContext LastHdrSurface { get; set; }
+    public HdrLyricFrameState LastHdrLyricState { get; set; }
 
     public Size Viewport(Size canvas)
     {

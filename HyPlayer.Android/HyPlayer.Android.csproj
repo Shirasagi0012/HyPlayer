@@ -15,7 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="../HyPlayer/HyPlayer.csproj" />
     <ProjectReference Include="../HyPlayer.Playback.Audio/HyPlayer.Playback.Audio.csproj" />
-    <PackageReference Include="Avalonia.Android" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Android" Version="$(AvaloniaVersion)" />
     <AndroidNativeLibrary Include="obj/audio/$(AudioAbi)/libhyplayer_audio.so" Abi="$(AudioAbi)" />
   </ItemGroup>
   <Target Name="BuildAndroidAudio" BeforeTargets="PrepareForBuild"

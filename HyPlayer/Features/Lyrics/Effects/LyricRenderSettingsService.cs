@@ -57,7 +57,7 @@ public sealed class LyricRenderSettingsService(LyricSettings storage) : ILyricRe
     }
 
     private static LyricRenderSettings Normalize(LyricRenderSettings settings) =>
-        new((settings.Line ?? new()).Normalize(), (settings.Focused ?? new()).Normalize());
+        new((settings.Line ?? new()).Normalize(), (settings.Focused ?? new()).Normalize(), (settings.Hdr ?? new()).Normalize());
 
     private void Publish(LyricRenderSettings settings)
     {

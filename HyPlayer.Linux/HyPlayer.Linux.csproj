@@ -17,9 +17,9 @@
     <ItemGroup>
         <ProjectReference Include="../HyPlayer/HyPlayer.csproj" />
         <ProjectReference Include="../HyPlayer.Playback.Audio/HyPlayer.Playback.Audio.csproj" />
-        <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+        <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
         <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
-        <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />
+        <PackageReference Include="Avalonia.Wayland" Version="$(AvaloniaVersion)" />
         <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
         <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
         <PackageReference Include="Tmds.DBus.Generator" Version="0.95.2" PrivateAssets="all" />

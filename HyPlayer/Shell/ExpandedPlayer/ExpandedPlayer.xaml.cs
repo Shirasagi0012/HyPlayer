@@ -395,6 +395,7 @@ public sealed partial class ExpandedPlayer : UserControl
             {
                 if (_surfaceStore.IsExpanded) ApplyChromeState();
                 else ExitImmersive();
+                UpdateHdrContentHint();
             });
         }
     }
@@ -539,6 +540,7 @@ public sealed partial class ExpandedPlayer : UserControl
         WakeLyricCanvas();
         _isRealClick = false;
         _canvasState.WindowMode = _windowMode;
+        UpdateHdrContentHint();
         LyricWidth = CalculateLyricWidth();
 
         switch (_windowMode)
@@ -1018,6 +1020,7 @@ public sealed partial class ExpandedPlayer : UserControl
             brush.GradientStops[2].Color = Color.FromArgb(217, shade.R, shade.G, shade.B);
         }
         _surfaceStore.Theme = theme;
+        UpdateHdrContentHint();
     }
 
     private void LyricBoxContainer_OnPointerWheelChanged(object? sender, PointerWheelEventArgs e)
@@ -1037,6 +1040,19 @@ public sealed partial class ExpandedPlayer : UserControl
     {
         _lyricBox.EnableTransliteration = ToggleButtonSound.IsChecked == true;
         WakeLyricCanvas();
+    }
+
+    private void ToggleHdrLyrics_Click(object? sender, RoutedEventArgs e)
+    {
+        var current = _lyricRenderSettings.Current;
+        var nextHdr = current.EffectiveHdr with { Enabled = ToggleHdrLyrics.IsChecked == true };
+        _lyricRenderSettings.Commit(current with { Hdr = nextHdr });
+    }
+
+    private async void BtnOpenHdrLyricSettings_Click(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is { } owner)
+            await new FocusedLyricEffectSettingsDialog().ShowAsync(owner);
     }
 
     private void AlbumHyperlinkBtn_OnTapped(object? sender, RoutedEventArgs e)
@@ -1137,6 +1153,10 @@ public sealed partial class ExpandedPlayer : UserControl
         _lyricSourceCts = null;
         UpdateSpeedDisplay();
         ToggleSpeedChangesPitch.IsChecked = _playbackSettings.SpeedChangesPitch;
+        var hdrSupported = HdrPlatformBridge.IsSupported;
+        ToggleHdrLyrics.IsVisible = hdrSupported;
+        ToggleHdrLyrics.IsChecked = _lyricRenderSettings.Current.EffectiveHdr.Enabled;
+        BtnOpenHdrLyricSettings.Text = hdrSupported ? "高亮与 HDR 歌词调节..." : "高亮歌词特效调节...";
 
         var song = _state.NowPlayingProviderItem;
         ReloadCoverItem.IsEnabled = song is not null && !_uiSettings.NoImage;
@@ -1496,6 +1516,7 @@ public sealed partial class ExpandedPlayer : UserControl
     {
         if (_isCleanedUp || _canvasResourcesReleased) return;
         SyncCanvasState();
+        _canvasState.LastHdrSurface = args.DrawingSession.HdrSurface;
         var pacer = _canvasState.FramePacer;
         var drawStartedAt = Stopwatch.GetTimestamp();
         var frame = pacer.BeginFrame(drawStartedAt);
@@ -1587,6 +1608,7 @@ public sealed partial class ExpandedPlayer : UserControl
     private void OnLyricEffectSettingsChanged(object? sender, LyricRenderSettingsChangedEventArgs args)
     {
         _lyricBox.SetRenderSettings(args.Settings);
+        UpdateHdrContentHint();
         WakeLyricCanvas();
     }
 
@@ -1613,7 +1635,10 @@ public sealed partial class ExpandedPlayer : UserControl
         DetachTopLevelListeners();
         _attachedTopLevel = TopLevel.GetTopLevel(this);
         if (_attachedTopLevel is not null)
+        {
             _attachedTopLevel.ScalingChanged += OnTopLevelScalingChanged;
+            UpdateHdrContentHint();
+        }
         if (_attachedTopLevel is Window win)
         {
             _attachedWindow = win;
@@ -1626,6 +1651,7 @@ public sealed partial class ExpandedPlayer : UserControl
     {
         if (_attachedTopLevel is not null)
         {
+            WindowHdrContentCoordinator.Release(_attachedTopLevel, this);
             _attachedTopLevel.ScalingChanged -= OnTopLevelScalingChanged;
             _attachedTopLevel = null;
         }
@@ -1634,6 +1660,30 @@ public sealed partial class ExpandedPlayer : UserControl
             _attachedWindow.PropertyChanged -= OnWindowPropertyChanged;
             _attachedWindow = null;
         }
+    }
+
+    private void UpdateHdrContentHint()
+    {
+        if (!HdrPlatformBridge.IsSupported)
+            return;
+
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(UpdateHdrContentHint);
+            return;
+        }
+
+        if (_isCleanedUp || _attachedTopLevel is null)
+            return;
+
+        var hdr = _lyricRenderSettings.Current.EffectiveHdr;
+        var wantHdr = _surfaceStore.IsExpanded &&
+                      !_canvasState.IsBrightTheme &&
+                      _windowMode != ExpandedWindowMode.CoverOnly &&
+                      hdr.Enabled &&
+                      hdr.MaxHeadroom > 1.01f;
+        var requestedPeak = wantHdr ? Math.Clamp(hdr.MaxHeadroom, 1.0f, 6.5f) : 0f;
+        WindowHdrContentCoordinator.Update(_attachedTopLevel, this, requestedPeak);
     }
 
     private void OnTopLevelScalingChanged(object? sender, EventArgs e)

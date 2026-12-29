@@ -143,7 +143,7 @@ public sealed class FocusedLyricTextRenderer : IDisposable
 
     private void DrawTranslation(CanvasDrawingSession session, LyricTextLayoutSnapshot layout)
     {
-        if (_frameHdr.IsActive && layout.TranslationLayout is not null && !layout.CacheRenderTarget)
+        if (_frameHdr.IsActive && layout.TranslationLayout is not null)
         {
             if (_frameIdlePremul.W > 0.0001f || _frameIdlePremul.X > 0.0001f || _frameIdlePremul.Y > 0.0001f || _frameIdlePremul.Z > 0.0001f)
                 session.DrawTextLayoutHdr(layout.TranslationLayout, layout.DrawOffsetX, layout.TranslationRenderActualTop, _frameIdlePremul);
@@ -756,11 +756,17 @@ public sealed class FocusedLyricTextRenderer : IDisposable
         if (focus > 0 && context.EnableTransliteration && layout.TransliterationGlyphClusters.Count > 0)
             DrawTailLayer(session, layout, layout.TransliterationGlyphClusters, time, settings, true,
                 context.Effects.TransliterationScanning, focus);
-        else if (layout.TransliterationLayout is not null)
-            DrawPersistCache(session, layout.GetLayerImage(session, LyricTextLayer.Transliteration), 0, 0, layout.SizePixelRect);
+        else if (context.EnableTransliteration && layout.TransliterationLayout is { } phonetic)
+        {
+            if (_frameHdr.IsActive)
+                session.DrawTextLayoutHdr(phonetic, layout.DrawOffsetX, layout.DrawingOffsetY, _frameIdlePremul);
+            else
+                DrawPersistCache(session, layout.GetLayerImage(session, LyricTextLayer.Transliteration), 0, 0, layout.SizePixelRect);
+        }
         DrawTailLayer(session, layout, layout.LyricGlyphClusters, time, settings, false,
             context.Effects.TransliterationScanning, focus);
-        DrawTranslation(session, layout);
+        if (context.EnableTranslation)
+            DrawTranslation(session, layout);
     }
 
     private void DrawTailLayer(CanvasDrawingSession session, LyricTextLayoutSnapshot layout,

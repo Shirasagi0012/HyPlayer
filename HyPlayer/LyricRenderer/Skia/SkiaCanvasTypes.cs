@@ -351,6 +351,11 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
     }
 
     public CanvasRenderTarget(CanvasDevice device, float widthInDips, float heightInDips, float dpi)
+        : this(device, widthInDips, heightInDips, dpi, SKColorType.Bgra8888)
+    {
+    }
+
+    internal CanvasRenderTarget(CanvasDevice device, float widthInDips, float heightInDips, float dpi, SKColorType colorType)
     {
         Device = device;
         Dpi = dpi <= 0 ? 96f : dpi;
@@ -359,10 +364,12 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
         PixelWidth = pixelWidth;
         PixelHeight = pixelHeight;
         Size = new Size(widthInDips, heightInDips);
-        var info = new SKImageInfo(pixelWidth, pixelHeight, SKColorType.Bgra8888, SKAlphaType.Premul);
-        _surface = device.GrContext is { } gr
-            ? SKSurface.Create(gr, true, info) ?? SKSurface.Create(info)
-            : SKSurface.Create(info);
+        var info = new SKImageInfo(pixelWidth, pixelHeight, colorType, SKAlphaType.Premul);
+        if (device.GrContext is { } gr)
+            _surface = SKSurface.Create(gr, true, info);
+        // An unsupported coverage target falls back to live HDR text.
+        if (_surface is null && colorType != SKColorType.Alpha8)
+            _surface = SKSurface.Create(info);
         _surface?.Canvas.Clear(SKColors.Transparent);
     }
 
@@ -374,6 +381,21 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
     public Size SizeInPixels => new(PixelWidth, PixelHeight);
     public Rect Bounds => new(0, 0, Size.Width, Size.Height);
     internal SKSurface? Surface => _surface;
+
+    // Skia uses an Alpha8 image as coverage for the paint's shader.
+    internal bool DrawCoverage(SKCanvas canvas, Rect destination, Vector4 premul)
+    {
+        var mask = GetSnapshot();
+        if (mask is null || mask.ColorType != SKColorType.Alpha8 ||
+            SkiaHdrSupport.GetSharedPremulPaint(premul) is not { } paint)
+            return false;
+        var scale = Dpi / 96f;
+        var src = SKRect.Create((float)destination.Width * scale, (float)destination.Height * scale);
+        var dst = new SKRect((float)destination.X, (float)destination.Y,
+            (float)destination.Right, (float)destination.Bottom);
+        canvas.DrawImage(mask, src, dst, new SKSamplingOptions(SKFilterMode.Linear), paint);
+        return true;
+    }
 
     public CanvasDrawingSession CreateDrawingSession() => CreateDrawingSession(flush: true);
 

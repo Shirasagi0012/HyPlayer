@@ -409,7 +409,6 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
         finally
         {
             canvas.RestoreToCount(save);
-            _surface.Flush();
         }
     }
 

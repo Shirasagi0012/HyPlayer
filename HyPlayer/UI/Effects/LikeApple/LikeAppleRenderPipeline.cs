@@ -143,7 +143,8 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
                 sampling);
         }
 
-        rotCanvas.Flush();
+        // All passes share a Skia context. Snapshots order the reads, so the host
+        // can submit the complete frame without flushing each intermediate surface.
         using var rotSnapshot = rotationSurface.Snapshot();
 
         // Pass 2: Gaussian blur on GPU onto blurredSurface
@@ -162,7 +163,6 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
         }
         _blurPaint.ImageFilter = _cachedBlurFilter;
         blurCanvas.DrawImage(rotSnapshot, 0, 0, sampling, _blurPaint);
-        blurCanvas.Flush();
     }
 
     public void RenderComposite(
@@ -191,8 +191,6 @@ internal sealed class LikeAppleRenderPipeline : IDisposable
             using var lyricsImg = lyricsBlurSurface.Snapshot();
             DrawPinchPass(canvas, lyricsImg, outputWidth, outputHeight, constants, needsOrdinary ? lyricsMix : 1f);
         }
-
-        canvas.Flush();
     }
 
     private void DrawArtworkFill(

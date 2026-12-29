@@ -6,11 +6,16 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">android-arm64</RuntimeIdentifier>
     <AudioAbi Condition="'$(RuntimeIdentifier)' == 'android-arm64'">arm64-v8a</AudioAbi>
     <AudioAbi Condition="'$(RuntimeIdentifier)' == 'android-x64'">x86_64</AudioAbi>
+    <AudioAbi Condition="'$(AudioAbi)' == ''">arm64-v8a</AudioAbi>
     <RootNamespace>HyPlayer.Mobile</RootNamespace>
-    <ApplicationId>io.shirasagi.hyplayer</ApplicationId>
+    <ApplicationId>space.shirasagi.hyplayer.unofficial</ApplicationId>
     <ApplicationTitle>HyPlayer</ApplicationTitle>
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <PublishTrimmed>false</PublishTrimmed>
+    <AndroidLinkMode>None</AndroidLinkMode>
     <Nullable>enable</Nullable>
+    <BashExecutable Condition="'$(BashExecutable)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and Exists('C:\Program Files\Git\bin\bash.exe')">C:\Program Files\Git\bin\bash.exe</BashExecutable>
+    <BashExecutable Condition="'$(BashExecutable)' == ''">bash</BashExecutable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../HyPlayer/HyPlayer.csproj" />
@@ -22,6 +27,6 @@
           Condition="'$(DesignTimeBuild)' != 'true'"
           Inputs="build-audio.sh;../HyPlayer.Native/audio/hyplayer_audio.c;../HyPlayer.Native/audio/hyplayer_audio.h;../HyPlayer.Native/audio/third_party/miniaudio.h"
           Outputs="obj/audio/$(AudioAbi)/libhyplayer_audio.so">
-    <Exec Command="bash build-audio.sh $(AudioAbi)" />
+    <Exec Command="&quot;$(BashExecutable)&quot; build-audio.sh $(AudioAbi)" />
   </Target>
 </Project>

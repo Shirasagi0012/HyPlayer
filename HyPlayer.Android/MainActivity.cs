@@ -15,11 +15,7 @@ using Avalonia.Android;
 
 namespace HyPlayer.Mobile;
 
-#if DEBUG
-[Android.App.Application(NetworkSecurityConfig = "@xml/debug_network_security")]
-#else
-[Android.App.Application]
-#endif
+[Android.App.Application(NetworkSecurityConfig = "@xml/network_security_config")]
 public sealed class AndroidApp(IntPtr handle, JniHandleOwnership transfer)
     : AvaloniaAndroidApplication<App>(handle, transfer)
 {

@@ -1,6 +1,13 @@
 <Project>
     <PropertyGroup>
-        <AvaloniaVersion Condition="'$(AvaloniaVersion)' == ''">12.2.2</AvaloniaVersion>
+        <AvaloniaVersion Condition="'$(AvaloniaVersion)' == ''">12.3.0-a3417ca</AvaloniaVersion>
         <AvaloniaSkiaVersion Condition="'$(AvaloniaSkiaVersion)' == ''">$(AvaloniaVersion)</AvaloniaSkiaVersion>
+        <AvaloniaHdrPackageSource Condition="'$(AvaloniaHdrPackageSource)' == '' and Exists('D:\source\Avalonia\artifacts\nuget')">D:\source\Avalonia\artifacts\nuget</AvaloniaHdrPackageSource>
+        <AvaloniaHdrPackageSource Condition="'$(AvaloniaHdrPackageSource)' == '' and Exists('/home/shirasagi/Projects/Shirasagi/AvaloniaHDR/artifacts/nuget')">/home/shirasagi/Projects/Shirasagi/AvaloniaHDR/artifacts/nuget</AvaloniaHdrPackageSource>
+        <RestoreAdditionalProjectSources Condition="'$(AvaloniaHdrPackageSource)' != ''">$(RestoreAdditionalProjectSources);$(AvaloniaHdrPackageSource)</RestoreAdditionalProjectSources>
     </PropertyGroup>
+
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'HyPlayer'">
+        <PackageReference Include="Avalonia.Controls.ColorPicker" Version="$(AvaloniaVersion)" />
+    </ItemGroup>
 </Project>

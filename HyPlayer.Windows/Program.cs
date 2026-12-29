@@ -5,6 +5,7 @@ using Depository.Abstraction.Enums;
 using Depository.Extensions;
 using HyPlayer.Composition;
 using HyPlayer.Features.Playback.Transitions;
+using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.Playback.Abstractions.Interfaces;
 using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.SystemServices;
@@ -59,14 +60,25 @@ internal static class Program
             registrar.AddSingleton<IPlatformAudioDecoder, WindowsMediaTranscoderDecoder>();
         };
 
+        HdrPlatformBridge.Register(new AvaloniaHdrPlatformBridge());
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
     public static AppBuilder BuildAvaloniaApp()
     {
+        var win32Options = new Win32PlatformOptions
+        {
+            UseCompositionSwapChain = true,
+        };
+
+        // Opt in to 16-bit float scRGB extended-range surfaces on Windows DWM (falls back safely on SDR displays).
+        // Set HYPLAYER_HDR_SURFACE=0 to force standard 8-bit sRGB presentation.
+        if (!string.Equals(Environment.GetEnvironmentVariable("HYPLAYER_HDR_SURFACE"), "0", StringComparison.Ordinal))
+            win32Options.ColorMode = Win32ColorMode.ExtendedLinear;
+
         return AppBuilder.Configure<App>()
             .WithDeveloperTools()
-            .With(new Win32PlatformOptions { UseCompositionSwapChain = true, })
+            .With(win32Options)
             .UsePlatformDetect();
     }
 }

@@ -10,6 +10,7 @@ using HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
 using System;
 using System.Globalization;
 using Avalonia;
+using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.Platform.AppData;
 
 namespace HyPlayer;
@@ -40,6 +41,7 @@ internal static class Program
         };
         App.DesktopStarted = () => AppDepository.Resolve<LinuxDesktopWidgetService>().Start();
         App.DesktopStopping = () => AppDepository.Resolve<LinuxDesktopWidgetService>().Dispose();
+        HdrPlatformBridge.Register(new AvaloniaHdrPlatformBridge());
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
@@ -51,6 +53,21 @@ internal static class Program
             // Let Skia budget the cache so animated frames can reuse the cover and layers.
             .With(new SkiaOptions { MaxGpuResourceSizeBytes = null })
             .UsePlatformDetect();
+
+        // Prefer client-mapped HDR presentation on Wayland (falls back to SDR when unavailable).
+        // Set HYPLAYER_HDR_SURFACE=0 to force standard 8-bit SDR presentation.
+        if (!string.Equals(Environment.GetEnvironmentVariable("HYPLAYER_HDR_SURFACE"), "0", StringComparison.Ordinal))
+        {
+            builder = builder.With(new WaylandPlatformOptions
+            {
+                ColorPresentationPreferences =
+                [
+                    WaylandColorPresentationMode.LinearRelative,
+                    WaylandColorPresentationMode.PqRelative,
+                    WaylandColorPresentationMode.Sdr
+                ]
+            });
+        }
 
         // Prefer Wayland when a usable compositor is available and fall back to X11 otherwise.
         builder = builder.UseWaylandWithFallback();

@@ -3,12 +3,14 @@ using System.Globalization;
 using Depository.Abstraction.Enums;
 using Depository.Extensions;
 using HyPlayer.Composition;
+using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.Playback.Abstractions.Interfaces;
 using HyPlayer.Playback.Audio;
 using HyPlayer.Platform.AppData;
 using Android.App;
 using Android.Content.PM;
 using Android.Runtime;
+using Avalonia;
 using Avalonia.Android;
 
 [assembly: UsesPermission(Android.Manifest.Permission.Internet)]
@@ -36,7 +38,15 @@ public sealed class AndroidApp(IntPtr handle, JniHandleOwnership transfer)
                 DependencyLifetime.Singleton,
                 implementationFactory: dep => dep.Resolve<MiniaudioPlayer>());
         };
+        HdrPlatformBridge.Register(new AvaloniaHdrPlatformBridge());
         base.OnCreate();
+    }
+
+    protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("HYPLAYER_HDR_SURFACE"), "0", StringComparison.Ordinal))
+            builder = builder.With(new AndroidPlatformOptions { ColorMode = AndroidColorMode.ExtendedLinear });
+        return base.CustomizeAppBuilder(builder);
     }
 }
 

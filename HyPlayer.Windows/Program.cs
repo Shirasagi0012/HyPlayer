@@ -66,6 +66,7 @@ internal static class Program
     {
         return AppBuilder.Configure<App>()
             .WithDeveloperTools()
+            .With(new Win32PlatformOptions { UseCompositionSwapChain = true, })
             .UsePlatformDetect();
     }
 }

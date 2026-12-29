@@ -66,7 +66,9 @@ public sealed partial class MainWindow : Window
 
     private void UpdateTransparentBackground()
     {
-        if (ActualTransparencyLevel != WindowTransparencyLevel.None)
+        if (ActualTransparencyLevel == WindowTransparencyLevel.Mica ||
+            ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur ||
+            ActualTransparencyLevel == WindowTransparencyLevel.Blur)
             Background = Brushes.Transparent;
         else
             ClearValue(BackgroundProperty);

@@ -69,7 +69,8 @@ public sealed partial class BasePage : UserControl
 
         _setting.PropertyChanged -= OnAppearanceSettingChanged;
         _setting.PropertyChanged += OnAppearanceSettingChanged;
-        ApplyWindowBackground();
+        ActualThemeVariantChanged -= OnActualThemeVariantChanged;
+        ActualThemeVariantChanged += OnActualThemeVariantChanged;
         _appearance.ApplyBackground(CustomBackgroundImage);
         UpdateResponsivePaneMode(Bounds.Width);
 
@@ -78,9 +79,12 @@ public sealed partial class BasePage : UserControl
             DetachWindowHandlers();
             _attachedWindow = window;
             _keyboardShortcuts.Attach(window);
+            window.PropertyChanged += OnAttachedWindowPropertyChanged;
             window.AddHandler(KeyDownEvent, Window_KeyDown, RoutingStrategies.Tunnel);
             window.AddHandler(PointerPressedEvent, Window_PointerPressed, RoutingStrategies.Tunnel);
         }
+
+        ApplyWindowBackground();
 
         if (!_startupInitialized)
         {
@@ -96,6 +100,7 @@ public sealed partial class BasePage : UserControl
         _navigator.DetachNavigationView(NavMain);
         DetachWindowHandlers();
         _setting.PropertyChanged -= OnAppearanceSettingChanged;
+        ActualThemeVariantChanged -= OnActualThemeVariantChanged;
         _shellHost.ClearReference(SearchBox);
         if (ReferenceEquals(_teachingTip.Tip, TheTeachingTip))
             _teachingTip.Tip = null;
@@ -130,9 +135,21 @@ public sealed partial class BasePage : UserControl
     {
         if (_attachedWindow is null) return;
         _keyboardShortcuts.Detach(_attachedWindow);
+        _attachedWindow.PropertyChanged -= OnAttachedWindowPropertyChanged;
         _attachedWindow.RemoveHandler(KeyDownEvent, Window_KeyDown);
         _attachedWindow.RemoveHandler(PointerPressedEvent, Window_PointerPressed);
         _attachedWindow = null;
+    }
+
+    private void OnAttachedWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == TopLevel.ActualTransparencyLevelProperty)
+            ApplyWindowBackground();
+    }
+
+    private void OnActualThemeVariantChanged(object? sender, EventArgs e)
+    {
+        ApplyWindowBackground();
     }
 
     private void OnBasePageSizeChanged(object? sender, SizeChangedEventArgs e)
@@ -172,7 +189,11 @@ public sealed partial class BasePage : UserControl
 
     private void ApplyWindowBackground()
     {
-        if (!_setting.AcrylicBackgroundStatus)
+        var hasBackdrop = _attachedWindow is { } window &&
+                          (window.ActualTransparencyLevel == WindowTransparencyLevel.Mica ||
+                              window.ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur ||
+                              window.ActualTransparencyLevel == WindowTransparencyLevel.Blur);
+        if (!_setting.AcrylicBackgroundStatus || !hasBackdrop)
         {
             Background = null;
             return;

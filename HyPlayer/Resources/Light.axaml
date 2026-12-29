@@ -2,7 +2,8 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- PORT-TODO(M4): Restore backdrop acrylic effects when desktop blur materials are implemented. -->
     <SolidColorBrush x:Key="ExpandedPlayerMask" Color="#99AAAAAA" />
-    <SolidColorBrush x:Key="FakeMicaBackgroundColor" Color="#F9F9F9FF" />
+    <SolidColorBrush x:Key="FakeMicaBackgroundColor" Color="#FFF9F9F9" />
+    <SolidColorBrush x:Key="NormalWindowBackgroundAcrylic" Color="#40FFFFFF" />
     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#B3FFFFFF" />
     <SolidColorBrush x:Key="CardBorderBrush" Color="LightGray" Opacity="0.3" />
     <Color x:Key="CaptionButtonForegroundColor">#000000</Color>

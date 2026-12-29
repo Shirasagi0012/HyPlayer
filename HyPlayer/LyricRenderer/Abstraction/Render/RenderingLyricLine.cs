@@ -68,7 +68,13 @@ public abstract class RenderingLyricLine : IDisposable
 
     public bool IsFinished { get; private set; }
 
+    private CanvasCommandList? _command;
     private GaussianBlurEffect? _blur;
+    private CanvasRenderTarget? _idleSurface;
+    private ICanvasImage? _idleSource;
+    private float _idleAmount;
+    private float _idlePadding;
+    private SkiaSharp.GRContext? _idleContext;
     private ShadowEffect? _glow;
     private Transform3DEffect? _perspective;
     private LyricScalarTransition _opacityTransition;
@@ -90,6 +96,8 @@ public abstract class RenderingLyricLine : IDisposable
     private Transform2DEffect? _blurFadeFrom;
     private Transform2DEffect? _blurFadeTo;
 
+    private const float MinimumIdleBlur = 3f;
+    private const float IdleBlurTolerance = 0.05f;
     private const float BlurStep = 0.25f;
     private const float MinimumCachedBlur = 0.3f;
     private const float BlurFadeTicks = 300 * TimeSpan.TicksPerMillisecond;
@@ -175,6 +183,11 @@ public abstract class RenderingLyricLine : IDisposable
                 session.FillRoundedRectangle(0, 0, RenderingWidth, RenderingHeight, 6, 6, Color.FromArgb(10, 255, 255, 255));
 
             var hasStatic = TryGetStaticSourceImage(session, context, out var cached);
+            var canCacheIdleBlur = hasStatic && !IsActive && !perLine && blur >= MinimumIdleBlur &&
+                glow <= 0.001f && Math.Abs(angle) <= 0.001f && session.GrContext is not null &&
+                !context.HdrState.IsActive && !context.IsScrolling;
+            if (!canCacheIdleBlur && _idleSurface is not null) ReleaseIdleBlur();
+
             var canUseBlurCache = perLine && hasStatic && !(glow > 0.001f && settings.GlowRadius > 0);
             var cachedBlur = false;
             if (canUseBlurCache)
@@ -215,6 +228,10 @@ public abstract class RenderingLyricLine : IDisposable
             {
                 result = true;
             }
+            else if (canCacheIdleBlur && TryDrawIdleBlur(session, cached, blur, opacity))
+            {
+                result = true;
+            }
             else if (needsImage)
             {
                 // Avoid recording emphasis glows inside the line-level CommandList when line glow
@@ -233,7 +250,7 @@ public abstract class RenderingLyricLine : IDisposable
                     }
                     else
                     {
-                        recorded = new CanvasCommandList(session);
+                        recorded = CanvasCommandList.GetReusable(session, ref _command);
                         LastFrameCommandListCount = 1;
                         result = RecordContent(session, recorded, context);
                         content = recorded;
@@ -385,8 +402,65 @@ public abstract class RenderingLyricLine : IDisposable
             if (_glow is not null) _glow.Source = null;
             if (_blur is not null) _blur.Source = null;
             if (_perspective is not null) _perspective.Source = null;
-            recorded?.Dispose();
+            recorded?.ClearPicture();
         }
+    }
+
+    private void ReleaseIdleBlur()
+    {
+        _idleSurface?.Dispose();
+        _idleSurface = null;
+        _idleSource = null;
+        _idleContext = null;
+    }
+
+    private bool TryDrawIdleBlur(CanvasDrawingSession session, ICanvasImage content, float amount, float opacity)
+    {
+        // Rasterize only the defocused, static text. Keep the active line, tail,
+        // glow and HDR composition on their original paths.
+        // Half the pixel density keeps the same blur radius in DIPs. Round up
+        // the filter margin so a changing radius rarely needs a larger surface.
+        var dpi = session.Dpi * 0.5f;
+        var pad = MathF.Ceiling(BlurOutset(amount) / 8) * 8;
+        var width = RenderingWidth + pad * 2;
+        var height = RenderingHeight + pad * 2;
+        var limit = session.Device.MaximumBitmapSizeInPixels;
+        if (!(width >= 1 && height >= 1 && width * dpi / 96 <= limit && height * dpi / 96 <= limit))
+            return false;
+        if (_idleSurface is null || _idlePadding < pad || _idleSurface.Dpi != dpi ||
+            !ReferenceEquals(_idleContext, session.Device.GrContext) ||
+            _idleSurface.Size.Width < width || _idleSurface.Size.Height < height ||
+            !ReferenceEquals(_idleSource, content) || !ReferenceEquals(_idleSurface.Device, session.Device))
+        {
+            var replacement = new CanvasRenderTarget(session, width, height, dpi);
+            if (replacement.Surface is null)
+            {
+                replacement.Dispose();
+                return false;
+            }
+            _idleSurface?.Dispose();
+            _idleSurface = replacement;
+            _idleContext = session.Device.GrContext;
+            _idlePadding = pad;
+            _idleSource = content;
+            _idleAmount = -1;
+        }
+        pad = _idlePadding;
+        var rect = new Rect(-pad, -pad, RenderingWidth + 2 * pad, RenderingHeight + 2 * pad);
+        if (Math.Abs(amount - _idleAmount) > IdleBlurTolerance)
+        {
+            using var ds = _idleSurface.CreateDrawingSession(flush: false);
+            ds.Clear(Colors.Transparent);
+            _blur ??= new GaussianBlurEffect { BorderMode = EffectBorderMode.Soft };
+            _blur.Source = content;
+            _blur.BlurAmount = amount;
+            ds.DrawImage(_blur, 0, 0, rect);
+            _idleAmount = amount;
+            BlurCacheBuildCount++;
+        }
+        LastFrameUsedBlurCache = true;
+        session.DrawImage(_idleSurface, -pad, -pad, new Rect(0, 0, rect.Width, rect.Height), opacity);
+        return true;
     }
 
     private bool DrawBlurLevels(CanvasDrawingSession session, RenderContext context, ICanvasImage content,
@@ -586,6 +660,8 @@ public abstract class RenderingLyricLine : IDisposable
         _opacityMotion = default;
         _scaleMotion = default;
         _blurMotion = default;
+        ReleaseIdleBlur();
+        _command?.Dispose(); _command = null;
         _blur?.Dispose(); _blur = null;
         _glow?.Dispose(); _glow = null;
         _perspective?.Dispose(); _perspective = null;

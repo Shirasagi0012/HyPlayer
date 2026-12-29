@@ -375,7 +375,9 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
     public Rect Bounds => new(0, 0, Size.Width, Size.Height);
     internal SKSurface? Surface => _surface;
 
-    public CanvasDrawingSession CreateDrawingSession()
+    public CanvasDrawingSession CreateDrawingSession() => CreateDrawingSession(flush: true);
+
+    internal CanvasDrawingSession CreateDrawingSession(bool flush)
     {
         if (_surface is null)
             throw new ObjectDisposedException(nameof(CanvasRenderTarget));
@@ -389,7 +391,8 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
         return new CanvasDrawingSession(canvas, Device, Dpi, () =>
         {
             canvas.RestoreToCount(saveCount);
-            _surface?.Flush();
+            // A same-context draw can consume the snapshot before the frame flush.
+            if (flush) _surface?.Flush();
         });
     }
 
@@ -449,6 +452,9 @@ public sealed class CanvasRenderTarget : ICanvasImage, ICanvasResourceCreator
 public sealed class CanvasCommandList : ICanvasImage, ICanvasResourceCreator
 {
     private SKPicture? _picture;
+    private SKPictureRecorder? _recorder;
+    private Action? _finishRecording;
+    private readonly bool _reusable;
 
     public CanvasCommandList(ICanvasResourceCreator creator)
     {
@@ -456,20 +462,51 @@ public sealed class CanvasCommandList : ICanvasImage, ICanvasResourceCreator
         Dpi = creator.Dpi;
     }
 
+    private CanvasCommandList(ICanvasResourceCreator creator, bool reusable) : this(creator) =>
+        _reusable = reusable;
+
     public CanvasDevice Device { get; }
     public float Dpi { get; }
 
+    // Keep one recorder per drawing pass. Nested glow passes must have their own recorder.
+    internal static CanvasCommandList GetReusable(ICanvasResourceCreator creator, ref CanvasCommandList? slot)
+    {
+        if (slot is null || !ReferenceEquals(slot.Device, creator.Device) || slot.Dpi != creator.Dpi)
+        {
+            slot?.Dispose();
+            slot = new CanvasCommandList(creator, reusable: true);
+        }
+        return slot;
+    }
+
     public CanvasDrawingSession CreateDrawingSession()
+    {
+        ClearPicture();
+        _recorder ??= new SKPictureRecorder();
+        var canvas = _recorder.BeginRecording(new SKRect(-16384, -16384, 16384, 16384));
+        return new CanvasDrawingSession(canvas, Device, Dpi, _finishRecording ??= FinishRecording, isCommandList: true);
+    }
+
+    private void FinishRecording()
+    {
+        try
+        {
+            _picture = _recorder!.EndRecording();
+        }
+        finally
+        {
+            if (!_reusable)
+            {
+                _recorder?.Dispose();
+                _recorder = null;
+            }
+        }
+    }
+
+    internal void ClearPicture()
     {
         _picture?.Dispose();
         _picture = null;
-        var recorder = new SKPictureRecorder();
-        var canvas = recorder.BeginRecording(new SKRect(-16384, -16384, 16384, 16384));
-        return new CanvasDrawingSession(canvas, Device, Dpi, () =>
-        {
-            _picture = recorder.EndRecording();
-            recorder.Dispose();
-        }, isCommandList: true);
     }
 
     public void RenderTo(SKCanvas canvas, GRContext? grContext, float opacity, Rect? sourceRect, Rect? destRect,
@@ -530,8 +567,9 @@ public sealed class CanvasCommandList : ICanvasImage, ICanvasResourceCreator
 
     public void Dispose()
     {
-        _picture?.Dispose();
-        _picture = null;
+        ClearPicture();
+        _recorder?.Dispose();
+        _recorder = null;
     }
 }
 

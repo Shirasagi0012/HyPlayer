@@ -23,6 +23,9 @@ public sealed class FocusedLyricTextRenderer : IDisposable
     private LyricTextLayoutSnapshot? _brushLayout;
     private Color _solidColor;
     private int _runGlyphCount;
+    private CanvasCommandList? _fastGlyphs;
+    private CanvasCommandList? _sustainGlyphs;
+    private readonly List<SKShader> _maskShaders = [];
     private ShadowEffect? _activeHighlightGlow;
     private ShadowEffect? _sustainResonanceGlow;
     private LyricGlyphCluster? _runFirst;
@@ -45,6 +48,7 @@ public sealed class FocusedLyricTextRenderer : IDisposable
     private Vector4 _frameTransHighlightPremul;
     private bool _drawingTransliteration;
     private bool _suppressEmphasisGlow;
+    private readonly SkiaHdrSupport.ShaderParameters _parameters = new();
     private SKShader? _hdrFocusShader;
     private Vector4 _hdrFocusShaderKey;
     private bool _hasHdrFocusShader;
@@ -546,8 +550,6 @@ public sealed class FocusedLyricTextRenderer : IDisposable
         var sustainMaxFont = 0f;
         var maxSustainLight = 0f;
 
-        List<SKShader>? tempShaders = null;
-
         try
         {
             foreach (var line in lines)
@@ -607,11 +609,10 @@ public sealed class FocusedLyricTextRenderer : IDisposable
                         var shader = CreateRevealMaskGlowShader(mask, fastStrength);
                         if (shader is not null)
                         {
-                            tempShaders ??= [];
-                            tempShaders.Add(shader);
+                            _maskShaders.Add(shader);
                             if (fastGlyphs is null)
                             {
-                                fastGlyphs = new CanvasCommandList(session);
+                                fastGlyphs = CanvasCommandList.GetReusable(session, ref _fastGlyphs);
                                 fastSession = fastGlyphs.CreateDrawingSession();
                             }
                             if (hasTransform) fastSession!.Transform = xform;
@@ -631,11 +632,10 @@ public sealed class FocusedLyricTextRenderer : IDisposable
                         var shader = CreateRevealMaskGlowShader(mask, sustainStrength);
                         if (shader is not null)
                         {
-                            tempShaders ??= [];
-                            tempShaders.Add(shader);
+                            _maskShaders.Add(shader);
                             if (sustainGlyphs is null)
                             {
-                                sustainGlyphs = new CanvasCommandList(session);
+                                sustainGlyphs = CanvasCommandList.GetReusable(session, ref _sustainGlyphs);
                                 sustainSession = sustainGlyphs.CreateDrawingSession();
                             }
                             if (hasTransform) sustainSession!.Transform = xform;
@@ -719,23 +719,20 @@ public sealed class FocusedLyricTextRenderer : IDisposable
             sustainSession?.Dispose();
             if (_activeHighlightGlow is not null) _activeHighlightGlow.Source = null;
             if (_sustainResonanceGlow is not null) _sustainResonanceGlow.Source = null;
-            fastGlyphs?.Dispose();
-            sustainGlyphs?.Dispose();
-            if (tempShaders is not null)
-            {
-                for (var i = 0; i < tempShaders.Count; i++)
-                    tempShaders[i].Dispose();
-            }
+            fastGlyphs?.ClearPicture();
+            sustainGlyphs?.ClearPicture();
+            foreach (var shader in _maskShaders) shader.Dispose();
+            _maskShaders.Clear();
         }
     }
 
-    private static SKShader? CreateRevealMaskGlowShader(in ClusterRevealMask mask, float strength)
+    private SKShader? CreateRevealMaskGlowShader(in ClusterRevealMask mask, float strength)
     {
         if (mask.Kind == ClusterRevealKind.SolidLit)
-            return SkiaHdrSupport.CreateConstantPremulShader(new Vector4(strength, strength, strength, strength));
+            return _parameters.CreateConstantPremulShader(new Vector4(strength, strength, strength, strength));
         var dir = mask.Rtl ? -1f : 1f;
         var invFeather = mask.FeatherDip > 0.01f ? 1f / mask.FeatherDip : 0f;
-        return SkiaHdrSupport.CreateSpatialGlowMaskShader(mask.X0, dir, invFeather, strength);
+        return _parameters.CreateSpatialGlowMaskShader(mask.X0, dir, invFeather, strength);
     }
 
     internal static bool HasActiveEmphasis(LyricTextLayoutSnapshot layout, RenderContext context)
@@ -890,12 +887,12 @@ public sealed class FocusedLyricTextRenderer : IDisposable
         return GetOrUpdateShaderSlot(ref _hdrSolidShader, ref _hdrSolidShaderKey, ref _hasHdrSolidShader, premul);
     }
 
-    private static SKShader? GetOrUpdateShaderSlot(ref SKShader? shader, ref Vector4 key, ref bool hasKey, Vector4 premul)
+    private SKShader? GetOrUpdateShaderSlot(ref SKShader? shader, ref Vector4 key, ref bool hasKey, Vector4 premul)
     {
         if (!hasKey || shader is null || Vector4.DistanceSquared(key, premul) > 1e-8f)
         {
             shader?.Dispose();
-            shader = SkiaHdrSupport.CreateConstantPremulShader(premul);
+            shader = _parameters.CreateConstantPremulShader(premul);
             key = premul;
             hasKey = shader is not null;
         }
@@ -914,7 +911,7 @@ public sealed class FocusedLyricTextRenderer : IDisposable
         if (!_hasSpatialRevealShader || _spatialRevealShader is null || !IsClose(key, _spatialRevealKey))
         {
             _spatialRevealShader?.Dispose();
-            _spatialRevealShader = SkiaHdrSupport.CreateSpatialRevealShader(
+            _spatialRevealShader = _parameters.CreateSpatialRevealShader(
                 x0,
                 dir,
                 invFeather,
@@ -1203,6 +1200,8 @@ public sealed class FocusedLyricTextRenderer : IDisposable
         _hasHdrSolidShader = false;
         _spatialRevealShader?.Dispose(); _spatialRevealShader = null;
         _hasSpatialRevealShader = false;
+        _fastGlyphs?.Dispose(); _fastGlyphs = null;
+        _sustainGlyphs?.Dispose(); _sustainGlyphs = null;
         _activeHighlightGlow?.Dispose(); _activeHighlightGlow = null;
         _sustainResonanceGlow?.Dispose(); _sustainResonanceGlow = null;
         _brushLayout = null;

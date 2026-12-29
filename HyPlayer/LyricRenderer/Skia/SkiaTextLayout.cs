@@ -198,7 +198,7 @@ public sealed class CanvasFontFace
     public SKFont GetCachedSkFont(float fontSize)
     {
         var key = (int)MathF.Round(Math.Clamp(fontSize, 1f, 512f) * 16f);
-        return _fontCache.GetOrAdd(key, k => CreateSkFont(k / 16f));
+        return _fontCache.GetOrAdd(key, static (k, face) => face.CreateSkFont(k / 16f), this);
     }
 
     public SKFont CreateSkFont(float fontSize) =>

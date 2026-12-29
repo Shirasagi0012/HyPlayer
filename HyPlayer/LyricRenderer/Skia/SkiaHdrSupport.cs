@@ -354,53 +354,64 @@ internal static class SkiaHdrSupport
 
     public static SKShader? CreateConstantPremulShader(Vector4 premul)
     {
+        SKRuntimeEffectUniforms? scratch = null;
+        return CreateConstantPremulShader(premul, ref scratch);
+    }
+
+    private static SKShader? CreateConstantPremulShader(Vector4 premul, ref SKRuntimeEffectUniforms? scratch)
+    {
         var effect = ConstantPremulEffect.Value;
         if (effect is null) return null;
-        var uniforms = new SKRuntimeEffectUniforms(effect)
-        {
-            ["premulColor"] = new[] { premul.X, premul.Y, premul.Z, premul.W }
-        };
+        var uniforms = scratch ??= new SKRuntimeEffectUniforms(effect);
+        uniforms["premulColor"] = (ReadOnlySpan<float>)[premul.X, premul.Y, premul.Z, premul.W];
         return effect.ToShader(uniforms);
     }
 
-    public static SKShader? CreateSpatialRevealShader(
-        float x0,
-        float dir,
-        float invFeather,
-        float gate,
-        Vector4 idlePremul,
-        Vector4 litPremul)
+    // Each focused renderer owns its scratch values. ToShader snapshots them.
+    internal sealed class ShaderParameters
     {
-        var effect = SpatialRevealEffect.Value;
-        if (effect is null) return null;
-        var uniforms = new SKRuntimeEffectUniforms(effect)
-        {
-            ["x0"] = x0,
-            ["dir"] = dir,
-            ["invFeather"] = invFeather,
-            ["gate"] = Math.Clamp(gate, 0f, 1f),
-            ["idlePremul"] = new[] { idlePremul.X, idlePremul.Y, idlePremul.Z, idlePremul.W },
-            ["litPremul"] = new[] { litPremul.X, litPremul.Y, litPremul.Z, litPremul.W }
-        };
-        return effect.ToShader(uniforms);
-    }
+        private SKRuntimeEffectUniforms? _constant;
+        private SKRuntimeEffectUniforms? _reveal;
+        private SKRuntimeEffectUniforms? _mask;
 
-    public static SKShader? CreateSpatialGlowMaskShader(
-        float x0,
-        float dir,
-        float invFeather,
-        float strength)
-    {
-        var effect = SpatialGlowMaskEffect.Value;
-        if (effect is null) return null;
-        var uniforms = new SKRuntimeEffectUniforms(effect)
+        public SKShader? CreateConstantPremulShader(Vector4 premul) =>
+            SkiaHdrSupport.CreateConstantPremulShader(premul, ref _constant);
+
+        public SKShader? CreateSpatialRevealShader(
+            float x0,
+            float dir,
+            float invFeather,
+            float gate,
+            Vector4 idlePremul,
+            Vector4 litPremul)
         {
-            ["x0"] = x0,
-            ["dir"] = dir,
-            ["invFeather"] = invFeather,
-            ["strength"] = Math.Clamp(strength, 0f, 1f)
-        };
-        return effect.ToShader(uniforms);
+            var effect = SpatialRevealEffect.Value;
+            if (effect is null) return null;
+            var uniforms = _reveal ??= new SKRuntimeEffectUniforms(effect);
+            uniforms["x0"] = x0;
+            uniforms["dir"] = dir;
+            uniforms["invFeather"] = invFeather;
+            uniforms["gate"] = Math.Clamp(gate, 0f, 1f);
+            uniforms["idlePremul"] = (ReadOnlySpan<float>)[idlePremul.X, idlePremul.Y, idlePremul.Z, idlePremul.W];
+            uniforms["litPremul"] = (ReadOnlySpan<float>)[litPremul.X, litPremul.Y, litPremul.Z, litPremul.W];
+            return effect.ToShader(uniforms);
+        }
+
+        public SKShader? CreateSpatialGlowMaskShader(
+            float x0,
+            float dir,
+            float invFeather,
+            float strength)
+        {
+            var effect = SpatialGlowMaskEffect.Value;
+            if (effect is null) return null;
+            var uniforms = _mask ??= new SKRuntimeEffectUniforms(effect);
+            uniforms["x0"] = x0;
+            uniforms["dir"] = dir;
+            uniforms["invFeather"] = invFeather;
+            uniforms["strength"] = Math.Clamp(strength, 0f, 1f);
+            return effect.ToShader(uniforms);
+        }
     }
 
     public static SKColorFilter? CreateIdleImageLiftColorFilter(float opacity, in HdrLyricFrameState hdr)

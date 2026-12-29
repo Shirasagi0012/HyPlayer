@@ -1,20 +1,17 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 
 <Package
-        xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
         xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
-		xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+        xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+        xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
         xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
-        IgnorableNamespaces="uap mp uap3">
+        IgnorableNamespaces="uap uap3 uap5 rescap">
 
     <Identity
             Name="48848aaaaaaccd.HyPlayer.Dev"
             Publisher="CN=HyPlayer Team"
             Version="2.1.39.0"/>
-
-    <mp:PhoneIdentity PhoneProductId="f59825c1-7418-4bf0-9515-cbd8b69f70ac"
-                      PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
     <Properties>
         <DisplayName>HyPlayer</DisplayName>
@@ -23,7 +20,7 @@
     </Properties>
 
     <Dependencies>
-        <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.0.0" MaxVersionTested="10.0.0.0"/>
+        <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0"/>
     </Dependencies>
 
     <Resources>
@@ -33,7 +30,7 @@
     <Applications>
         <Application Id="App"
                      Executable="$targetnametoken$.exe"
-                     EntryPoint="HyPlayer.Package.App">
+                     EntryPoint="Windows.FullTrustApplication">
             <uap:VisualElements
                     DisplayName="HyPlayer Dev"
                     Square150x150Logo="Assets\Square150x150Logo.png"
@@ -50,71 +47,10 @@
                     </uap:ShowNameOnTiles>
                 </uap:DefaultTile>
                 <uap:SplashScreen Image="Assets\SplashScreen.png" uap5:Optional="true"/>
-                <uap:LockScreen BadgeLogo="Assets\BadgeLogo.png" Notification="badgeAndTileText"/>
-
-                <uap:InitialRotationPreference>
-
-                    <uap:Rotation Preference="landscape"/>
-
-                    <uap:Rotation Preference="portrait"/>
-                </uap:InitialRotationPreference>
             </uap:VisualElements>
-			<Extensions>
-			<uap3:Extension Category="windows.appExtension">
-				<uap3:AppExtension Name="microsoft.gameBarUIExtension"
-                                   Id="Widget1"
-                                   DisplayName="HyPlayer"
-                                   Description="HyPlayer 歌词小组件"
-                                   PublicFolder="GameBar">
-					<uap3:Properties>
-						<GameBarWidget Type="Standard">
-							<HomeMenuVisible>true</HomeMenuVisible>
-							<PinningSupported>true</PinningSupported>
-							<FavoriteAfterInstall>true</FavoriteAfterInstall>
-							<ActivateAfterInstall>true</ActivateAfterInstall>
-							<SettingsSupported AppExtensionId="SettingWidget" />
-							<Window>
-								<Size>
-									<Height>300</Height>
-									<Width>400</Width>
-									<MinHeight>100</MinHeight>
-									<MinWidth>280</MinWidth>
-									<MaxWidth>1600</MaxWidth>
-								</Size>
-								<ResizeSupported>
-									<Horizontal>true</Horizontal>
-									<Vertical>true</Vertical>
-								</ResizeSupported>
-							</Window>
-						</GameBarWidget>
-					</uap3:Properties>
-				</uap3:AppExtension>
-			</uap3:Extension>
-			<uap3:Extension Category="windows.appExtension">
-				<uap3:AppExtension Name="microsoft.gameBarUIExtension"
-                                   Id="SettingWidget"
-                                   DisplayName="小部件设置"
-                                   Description="HyPlayer 桌面歌词小部件设置"
-                                   PublicFolder="GameBar\Widget1">
-					<uap3:Properties>
-						<GameBarWidget Type="Settings">
-							<PinningSupported>true</PinningSupported>
-							<Window>
-								<Size>
-									<Height>600</Height>
-									<Width>512</Width>
-								</Size>
-								<ResizeSupported>
-									<Horizontal>true</Horizontal>
-									<Vertical>true</Vertical>
-								</ResizeSupported>
-							</Window>
-						</GameBarWidget>
-					</uap3:Properties>
-				</uap3:AppExtension>
-			</uap3:Extension>
+            <Extensions>
                 <uap:Extension Category="windows.fileTypeAssociation">
-                    <uap:FileTypeAssociation Name=".txt">
+                    <uap:FileTypeAssociation Name="hyplayer-audio">
                         <uap:SupportedFileTypes>
                             <uap:FileType>.mp3</uap:FileType>
                             <uap:FileType>.flac</uap:FileType>
@@ -135,7 +71,7 @@
                 </uap:Extension>
                 <uap:Extension Category="windows.protocol">
                     <uap:Protocol Name="hyplayer" ReturnResults="none">
-                        <uap:Logo>Assets\icon.png</uap:Logo>
+                        <uap:Logo>Assets\Square44x44Logo.png</uap:Logo>
                         <uap:DisplayName>HyPlayer</uap:DisplayName>
                     </uap:Protocol>
                 </uap:Extension>
@@ -144,9 +80,6 @@
     </Applications>
     <Capabilities>
         <Capability Name="internetClient"/>
-        <uap3:Capability Name="backgroundMediaPlayback"/>
-        <uap:Capability Name="removableStorage"/>
-        <uap:Capability Name="musicLibrary"/>
-        <Capability Name="privateNetworkClientServer"/>
+        <rescap:Capability Name="runFullTrust"/>
     </Capabilities>
 </Package>

@@ -29,8 +29,8 @@ using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models.AudioServiceComponents;
 using HyPlayer.PlayCore.Abstraction.Models.Notifications;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 using LocalPlaybackProvider = HyPlayer.Platform.Playback.LocalProvider.LocalProvider;
 
 namespace HyPlayer.Features.Playback.Services;
@@ -46,7 +46,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
     IDisposable,
     IAsyncDisposable
 {
-    private readonly NativeAudioService _audioService;
+    private readonly IPlaybackAudioController _audioService;
 
     private static readonly TimeSpan _progressiveSeekWait = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan _resumeFadeIn = TimeSpan.FromMilliseconds(220);
@@ -117,7 +117,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         IPlaybackNotificationService playbackNotification,
         IBackgroundTaskRunner taskRunner,
         IEnumerable<IMusicResourceProvidable> musicResourceProviders,
-        NativeAudioService audioService,
+        IPlaybackAudioController audioService,
         IEnumerable<ITrackTransition> transitions,
         IMediaSourceService mediaSourceService,
         INotificationService notification,
@@ -164,6 +164,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         _player.OnGlobalPlaybackStatusChanged += OnGlobalPlaybackStatusChanged;
         _player.OnPositionChanged += OnPositionChanged;
         _player.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
+        _player.OnPlaybackSourceFailed += OnPlaybackSourceFailed;
 
         _state.PropertyChanged += OnPlaybackStatePropertyChanged;
     }
@@ -311,6 +312,10 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         try
         {
             return await PrepareNextTrackAsync(context, ct).ConfigureAwait(false);
+        }
+        catch (DirectPlaybackRequiredException)
+        {
+            return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -784,8 +789,12 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         return new AudioPlayerSettings
         {
             DefaultDeviceId = _playbackSettings.AudioRenderDevice,
+            ExclusiveMode = _playbackSettings.WasapiExclusive,
+            FollowSourceRate = _playbackSettings.FollowSourceRate,
+            BitPerfect = _playbackSettings.BitPerfect,
             OutputVolume = _playbackSettings.Volume / 100d,
-            AutoFallback = true
+            AutoFallback = true,
+            EnableFFTProcessing = _playbackSettings.EnableFFT || _playbackSettings.ShowSpectrum
         };
     }
 
@@ -920,7 +929,13 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         await _transitionGate.WaitAsync().ConfigureAwait(false);
         try
         {
-            // PORT-TODO(M4): Support fade-out pause ramp on BASS when advanced transitions are restored.
+            if (_playbackSettings.PlaybackFade &&
+                !_playbackSettings.UseBitPerfect &&
+                _player.GlobalPlaybackStatus == PlaybackStatus.Playing)
+            {
+                await _player.PauseAllAsync(_pauseFadeOut).ConfigureAwait(false);
+            }
+
             await _playCore.PauseAsync().ConfigureAwait(false);
             _state.IsPlaying = false;
         }
@@ -1858,6 +1873,7 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         _player.OnGlobalPlaybackStatusChanged -= OnGlobalPlaybackStatusChanged;
         _player.OnPositionChanged -= OnPositionChanged;
         _player.OnPrimaryPlaybackSourceChanged -= OnPrimaryPlaybackSourceChanged;
+        _player.OnPlaybackSourceFailed -= OnPlaybackSourceFailed;
 
         _state.PropertyChanged -= OnPlaybackStatePropertyChanged;
         if (_mediaSessionSubscribed)

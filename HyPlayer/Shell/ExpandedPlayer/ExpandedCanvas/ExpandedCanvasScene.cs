@@ -16,8 +16,8 @@ using HyPlayer.LyricRenderer.RollingCalculators;
 using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.Platform.Playback;
 using HyPlayer.Shell.Playback;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 using LrcConverter = HyPlayer.Domain.Lyrics.LrcConverter;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
@@ -330,7 +330,7 @@ public sealed class ExpandedCanvasScene : IDisposable
         if (_shouldHoldLyricClock?.Invoke() == true)
             return;
 
-        if (!_player.TryGetPrimaryClock(out var clock, out var position, out var speed))
+        if (!_player.TryGetPrimaryClock(out var clock, out var position, out var speed) || clock is null)
         {
             if (!_fallbackToStatePosition)
                 return;

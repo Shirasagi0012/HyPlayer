@@ -126,6 +126,11 @@
                                 <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8FD;" />
                             </ui:FAMenuFlyoutItem.IconSource>
                         </ui:FAMenuFlyoutItem>
+                        <ui:FAMenuFlyoutItem x:Name="ItemDesktopLyrics" Click="ItemDesktopLyrics_Click" Text="桌面歌词">
+                            <ui:FAMenuFlyoutItem.IconSource>
+                                <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE7F4;" />
+                            </ui:FAMenuFlyoutItem.IconSource>
+                        </ui:FAMenuFlyoutItem>
                         <ui:FAMenuFlyoutItem Click="ItemListenTogether_Click" Text="一起听">
                             <ui:FAMenuFlyoutItem.IconSource>
                                 <ui:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE716;" />

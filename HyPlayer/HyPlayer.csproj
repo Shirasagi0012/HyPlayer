@@ -12,6 +12,8 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="HyPlayer.Linux" />
+        <InternalsVisibleTo Include="HyPlayer.Windows" />
+        <InternalsVisibleTo Include="HyPlayer.Android" />
         <AvaloniaResource Include="Assets\**" Exclude="Assets\PattleCNN.onnx" />
         <None Include="Assets\PattleCNN.onnx">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -39,7 +41,6 @@
 
     <ItemGroup>
         <ProjectReference Include="..\HyPlayer.Playback.Abstractions\HyPlayer.Playback.Abstractions.csproj" />
-        <ProjectReference Include="..\HyPlayer.Playback.Audio\HyPlayer.Playback.Audio.csproj" />
         <ProjectReference Include="..\HyPlayer.PlayCore\HyPlayer.PlayCore.Abstraction\HyPlayer.PlayCore.Abstraction.csproj" />
         <ProjectReference Include="..\HyPlayer.PlayCore\HyPlayer.PlayCore\HyPlayer.PlayCore.csproj" />
         <ProjectReference Include="..\HyPlayer.NeteaseProvider\HyPlayer.NeteaseApi\HyPlayer.NeteaseApi.csproj" />

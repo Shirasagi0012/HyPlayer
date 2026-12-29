@@ -6,8 +6,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 using HyPlayer.UWP.Chopin.Dsp;
 
 namespace HyPlayer.Playback.Audio;
@@ -45,6 +45,19 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
     private volatile bool _enableFftProcessing;
     private long _fftWritePos;
 
+    // Master fade state (for PlayAll(fadeIn) / PauseAllAsync(fadeOut))
+    private readonly object _masterRampLock = new();
+    private TaskCompletionSource<bool>? _masterRampCompletion;
+    private int _masterRampVersion;
+    private int _appliedMasterRampVersion;
+    private long _masterTargetBits = BitConverter.DoubleToInt64Bits(1d);
+    private int _masterRampRequestFrames;
+    private double _masterFade = 1d;
+    private double _masterRampStart = 1d;
+    private double _masterRampEnd = 1d;
+    private int _masterRampTotal;
+    private int _masterRampElapsed;
+
     // Primary audio clock updated on every audio callback
     private long _clockTimestamp;
     private long _clockPositionBits;
@@ -61,6 +74,7 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
     public event Action<IPlaybackSource, PlaybackStatus>? OnPlaybackSourceStatusChanged;
     public event Action<PlaybackStatus>? OnGlobalPlaybackStatusChanged;
     public event Action<IPlaybackSource?>? OnPrimaryPlaybackSourceChanged;
+    public event Action<IPlaybackSource, Exception>? OnPlaybackSourceFailed { add { } remove { } }
 
     public bool IsInitialized => _initialized;
 
@@ -114,6 +128,7 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
             if (_initialized)
                 return Task.CompletedTask;
 
+            _enableFftProcessing = settings.EnableFFTProcessing;
             _selfHandle = GCHandle.Alloc(this, GCHandleType.Normal);
             OpenOutputLocked(settings.DefaultDeviceId ?? string.Empty, DefaultSampleRate);
 
@@ -131,10 +146,14 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
         return new AudioPlaybackSource(mediaSource, rate);
     }
 
-    public async Task ConnectPlaybackSourceAsync(IPlaybackSource playbackSource, PlaybackOptions? options)
+    public async Task ConnectPlaybackSourceAsync(
+        IPlaybackSource playbackSource,
+        PlaybackOptions? options,
+        CancellationToken cancellationToken = default)
     {
         ThrowIfDisposed();
         EnsureInitialized();
+        cancellationToken.ThrowIfCancellationRequested();
         var source = GetSource(playbackSource);
 
         options ??= new PlaybackOptions();
@@ -150,8 +169,11 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
             requestedDecodeRate = canFollowSourceRate ? 0 : _sampleRate;
         }
 
-        await source.OpenAsync(requestedDecodeRate).ConfigureAwait(false);
+        await source.OpenAsync(requestedDecodeRate, cancellationToken).ConfigureAwait(false);
         source.SetVolumeImmediate(Math.Clamp(options.Volume, 0d, 1d));
+        source.SetAudioGain(options.AudioGain);
+        if (Math.Abs(options.Speed - 1d) > 0.001d)
+            source.SetSpeed(options.Speed, options.PreservePitch);
 
         var primaryChanged = false;
         lock (_syncRoot)
@@ -160,6 +182,12 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
             {
                 source.ReleaseResources();
                 throw new ObjectDisposedException(nameof(MiniaudioPlayer));
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                source.ReleaseResources();
+                cancellationToken.ThrowIfCancellationRequested();
             }
 
             if ((_primaryPlaybackSource is null || options.SetAsPrimarySource) &&
@@ -247,13 +275,25 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
         SetGlobalPlaybackStatus(PlaybackStatus.Closed);
     }
 
-    public void PlayAll()
+    public void PlayAll() => PlayAll(TimeSpan.Zero);
+
+    public void PlayAll(TimeSpan fadeIn)
     {
         ThrowIfDisposed();
         EnsureInitialized();
         var snapshot = Volatile.Read(ref _activeSourcesSnapshot);
         if (snapshot.Length == 0)
             return;
+
+        if (fadeIn > TimeSpan.Zero)
+        {
+            SetMasterFadeImmediate(0d);
+            _ = RampMasterFadeAsync(1d, fadeIn);
+        }
+        else
+        {
+            SetMasterFadeImmediate(1d);
+        }
 
         foreach (var source in snapshot)
             PlayPlaybackSource(source);
@@ -263,10 +303,22 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
     public void PauseAll()
     {
         ThrowIfDisposed();
+        SetMasterFadeImmediate(1d);
         var snapshot = Volatile.Read(ref _activeSourcesSnapshot);
         foreach (var source in snapshot)
             PausePlaybackSource(source);
         SetGlobalPlaybackStatus(PlaybackStatus.Paused);
+    }
+
+    public async Task PauseAllAsync(TimeSpan fadeOut)
+    {
+        ThrowIfDisposed();
+        if (fadeOut > TimeSpan.Zero && _globalPlaybackStatus == PlaybackStatus.Playing)
+        {
+            await RampMasterFadeAsync(0d, fadeOut).ConfigureAwait(false);
+        }
+
+        PauseAll();
     }
 
     public void SeekPlaybackSource(TimeSpan target, IPlaybackSource playbackSource)
@@ -302,8 +354,6 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
         {
             if (!HasOtherPlayingSourcesLocked(source) && source.PositionSeconds < 0.05d)
             {
-                // If this source was preloaded at the previous track's rate (e.g. Gapless),
-                // switch the output bus to its native rate cleanly right before playback begins.
                 var desiredRate = ClampSupportedRate(source.SourceSampleRate);
                 var actualRate = EnsureOutputSampleRateLocked(desiredRate);
                 if (source.OutputSampleRate != actualRate)
@@ -325,10 +375,7 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
         }
     }
 
-    public void SetPlaybackSourceSpeed(double speed, IPlaybackSource playbackSource) =>
-        SetPlaybackSourceSpeed(speed, playbackSource, preservePitch: true);
-
-    public void SetPlaybackSourceSpeed(double speed, IPlaybackSource playbackSource, bool preservePitch)
+    public void SetPlaybackSourceSpeed(double speed, IPlaybackSource playbackSource, bool preservePitch = true)
     {
         ThrowIfDisposed();
         var source = GetConnectedSource(playbackSource);
@@ -356,10 +403,20 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
         GetConnectedSource(playbackSource).SetVolumeImmediate(newVolume);
     }
 
-    public void SlidePlaybackSourceVolume(double newVolume, TimeSpan duration, IPlaybackSource playbackSource)
+    public void SetPlaybackSourceAudioGain(double audioGain, IPlaybackSource playbackSource)
     {
         ThrowIfDisposed();
-        GetConnectedSource(playbackSource).SlideVolume(newVolume, duration);
+        GetConnectedSource(playbackSource).SetAudioGain(audioGain);
+    }
+
+    public Task<bool> RampPlaybackSourceVolumeAsync(
+        IPlaybackSource playbackSource,
+        double target,
+        TimeSpan duration,
+        FadeCurve curve = FadeCurve.EqualPower)
+    {
+        ThrowIfDisposed();
+        return GetConnectedSource(playbackSource).RampVolumeAsync(target, duration, curve);
     }
 
     public double GetPlaybackSourceOutputVolume(IPlaybackSource playbackSource)
@@ -387,12 +444,12 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
             OnPrimaryPlaybackSourceChanged?.Invoke(source);
     }
 
-    public bool TryGetPrimaryClock(out long timestamp, out TimeSpan position, out double speed)
+    public bool TryGetPrimaryClock(out object? clock, out TimeSpan position, out double speed)
     {
         var primary = Volatile.Read(ref _primaryPlaybackSource);
         if (!_initialized || _disposed || primary is null || !primary.IsOpen)
         {
-            timestamp = 0;
+            clock = null;
             position = TimeSpan.Zero;
             speed = 1d;
             return false;
@@ -418,13 +475,13 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
             if (posSec < 0 || !double.IsFinite(posSec))
                 posSec = 0;
 
-            timestamp = now;
+            clock = primary;
             position = TimeSpan.FromSeconds(posSec);
             speed = baseSpeed;
             return true;
         }
 
-        timestamp = now;
+        clock = primary;
         position = TimeSpan.FromSeconds(Math.Max(0d, primary.PositionSeconds));
         speed = primary.Speed;
         return true;
@@ -464,13 +521,13 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
         lock (_syncRoot)
         {
             Volatile.Write(ref _volumeBits, BitConverter.DoubleToInt64Bits(Math.Clamp(settings.OutputVolume, 0d, 1d)));
+            _enableFftProcessing = settings.EnableFFTProcessing;
             if (!_initialized)
                 return InitializePlayer(settings);
 
             if (string.Equals(requestedDevice, _currentDeviceId, StringComparison.Ordinal))
                 return Task.CompletedTask;
 
-            // Recreate output device seamlessly without dropping connected sources or playback position.
             if (_output != 0)
             {
                 NativeAudioBindings.OutputDestroy(_output);
@@ -484,6 +541,83 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
     }
 
     public int CurrentOutputSampleRate => Volatile.Read(ref _sampleRate);
+
+    private void SetMasterFadeImmediate(double target)
+    {
+        TaskCompletionSource<bool>? previous;
+        lock (_masterRampLock)
+        {
+            previous = _masterRampCompletion;
+            _masterRampCompletion = null;
+        }
+        previous?.TrySetResult(false);
+
+        Volatile.Write(ref _masterTargetBits, BitConverter.DoubleToInt64Bits(Math.Clamp(target, 0d, 1d)));
+        Volatile.Write(ref _masterRampRequestFrames, 0);
+        Interlocked.Increment(ref _masterRampVersion);
+    }
+
+    private Task<bool> RampMasterFadeAsync(double target, TimeSpan duration)
+    {
+        var frames = duration > TimeSpan.Zero
+            ? (int)Math.Clamp(Math.Round(duration.TotalSeconds * _sampleRate), 0, _sampleRate * 10)
+            : 0;
+        if (frames <= 1)
+        {
+            SetMasterFadeImmediate(target);
+            return Task.FromResult(true);
+        }
+
+        TaskCompletionSource<bool> tcs;
+        lock (_masterRampLock)
+        {
+            _masterRampCompletion?.TrySetResult(false);
+            tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _masterRampCompletion = tcs;
+        }
+
+        Volatile.Write(ref _masterTargetBits, BitConverter.DoubleToInt64Bits(Math.Clamp(target, 0d, 1d)));
+        Volatile.Write(ref _masterRampRequestFrames, frames);
+        Interlocked.Increment(ref _masterRampVersion);
+        return tcs.Task;
+    }
+
+    private void CompleteMasterRamp()
+    {
+        TaskCompletionSource<bool>? current;
+        lock (_masterRampLock)
+        {
+            current = _masterRampCompletion;
+            _masterRampCompletion = null;
+        }
+        current?.TrySetResult(true);
+    }
+
+    private void SyncMasterFade()
+    {
+        var ver = Volatile.Read(ref _masterRampVersion);
+        if (ver == _appliedMasterRampVersion)
+            return;
+
+        _appliedMasterRampVersion = ver;
+        var target = BitConverter.Int64BitsToDouble(Volatile.Read(ref _masterTargetBits));
+        var frames = Volatile.Read(ref _masterRampRequestFrames);
+        if (frames <= 1)
+        {
+            _masterFade = target;
+            _masterRampStart = target;
+            _masterRampEnd = target;
+            _masterRampTotal = 0;
+            _masterRampElapsed = 0;
+        }
+        else
+        {
+            _masterRampStart = _masterFade;
+            _masterRampEnd = target;
+            _masterRampTotal = frames;
+            _masterRampElapsed = 0;
+        }
+    }
 
     private bool HasOtherPlayingSourcesLocked(AudioPlaybackSource? exclude)
     {
@@ -627,17 +761,69 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
             Volatile.Write(ref _fftWritePos, writePos);
         }
 
-        var masterGain = _muted ? 0f : (float)Volume;
-        if (masterGain <= 0f)
+        SyncMasterFade();
+
+        var baseMasterGain = _muted ? 0d : Volume;
+        if (baseMasterGain <= 0d && _masterRampTotal == 0)
         {
             output.Clear();
             return;
         }
 
-        if (MathF.Abs(masterGain - 1f) > 1e-6f)
+        if (_masterRampTotal > 0)
         {
-            for (var i = 0; i < sampleCount; i++)
-                output[i] *= masterGain;
+            var fade = _masterFade;
+            var total = _masterRampTotal;
+            var elapsed = _masterRampElapsed;
+            var start = _masterRampStart;
+            var end = _masterRampEnd;
+            var finished = false;
+
+            for (var i = 0; i < frameCount; i++)
+            {
+                if (total > 0)
+                {
+                    elapsed++;
+                    if (elapsed >= total)
+                    {
+                        fade = end;
+                        total = 0;
+                        elapsed = 0;
+                        finished = true;
+                    }
+                    else
+                    {
+                        var t = elapsed / (double)total;
+                        fade = start + (end - start) * t;
+                    }
+                }
+
+                var g = (float)(baseMasterGain * fade);
+                var idx = i * Channels;
+                output[idx] *= g;
+                output[idx + 1] *= g;
+            }
+
+            _masterFade = fade;
+            _masterRampTotal = total;
+            _masterRampElapsed = elapsed;
+            if (finished)
+                ThreadPool.QueueUserWorkItem(static state => ((MiniaudioPlayer)state!).CompleteMasterRamp(), this);
+        }
+        else
+        {
+            var gain = (float)(baseMasterGain * _masterFade);
+            if (gain <= 0f)
+            {
+                output.Clear();
+                return;
+            }
+
+            if (MathF.Abs(gain - 1f) > 1e-6f)
+            {
+                for (var i = 0; i < sampleCount; i++)
+                    output[i] *= gain;
+            }
         }
 
         _limiter.Process(output);
@@ -720,6 +906,7 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
             return;
         _disposed = true;
         _positionTimer.Dispose();
+        SetMasterFadeImmediate(1d);
 
         AudioPlaybackSource[] snapshot;
         nint outputToDestroy;
@@ -742,8 +929,6 @@ public sealed class MiniaudioPlayer : IPlayer, IDisposable
             }
         }
 
-        // Destroy audio output first so miniaudio synchronously drains any active callback
-        // before we free GCHandle and decoder resources.
         if (outputToDestroy != 0)
             NativeAudioBindings.OutputDestroy(outputToDestroy);
 

@@ -1,6 +1,6 @@
 using System;
 
-namespace HyPlayer.UWP.Chopin.Abstractions.Models;
+namespace HyPlayer.Playback.Abstractions.Models;
 
 public enum PlaybackMediaSourceKind
 {
@@ -37,6 +37,8 @@ public sealed class PlaybackMediaSource
     public byte[]? Data { get; }
 
     public string? ContentType { get; }
+
+    public bool UseNativeMediaPlayer { get; set; }
 
     public object? Tag { get; set; }
 

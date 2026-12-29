@@ -4,8 +4,8 @@ using System.Numerics;
 using Avalonia.Media;
 using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.Platform.Playback;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 using SkiaSharp;
 
 namespace HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;

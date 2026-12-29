@@ -1,5 +1,10 @@
 using System;
 using System.Globalization;
+using Depository.Abstraction.Enums;
+using Depository.Extensions;
+using HyPlayer.Composition;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Audio;
 using HyPlayer.Platform.AppData;
 using Android.App;
 using Android.Content.PM;
@@ -22,6 +27,15 @@ public sealed class AndroidApp(IntPtr handle, JniHandleOwnership transfer)
     {
         CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
         AppData.Initialize(FileSystemAppDataService.CreateDefault("HyPlayer"));
+        HyPlayerComposition.RegisterAudioEngine = depository =>
+        {
+            depository.AddSingleton<MiniaudioPlayer>();
+            depository.Add(
+                typeof(IPlayer),
+                typeof(MiniaudioPlayer),
+                DependencyLifetime.Singleton,
+                implementationFactory: dep => dep.Resolve<MiniaudioPlayer>());
+        };
         base.OnCreate();
     }
 }

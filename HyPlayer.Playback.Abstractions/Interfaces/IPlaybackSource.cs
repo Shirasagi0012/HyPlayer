@@ -1,8 +1,8 @@
-﻿using HyPlayer.UWP.Chopin.Abstractions.Models;
-using System;
+﻿using System;
 using System.Threading.Tasks;
+using HyPlayer.Playback.Abstractions.Models;
 
-namespace HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+namespace HyPlayer.Playback.Abstractions.Interfaces;
 
 public interface IPlaybackSource : IDisposable
 {

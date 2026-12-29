@@ -350,13 +350,25 @@
                             BorderThickness="1.2"
                             CornerRadius="4"
                             Opacity="{Binding #Root.ViewModel.QualityTagOpacity}">
-                            <TextBlock
-                                x:Name="TbSongTag"
-                                VerticalAlignment="Center"
-                                FontSize="10"
-                                FontWeight="Bold"
-                                Foreground="Red"
-                                Text="{Binding #Root.ViewModel.QualityTagText}" />
+                            <Grid>
+                                <TextBlock
+                                    x:Name="TbSongTag"
+                                    VerticalAlignment="Center"
+                                    FontSize="10"
+                                    FontWeight="Bold"
+                                    Foreground="Red"
+                                    Text="{Binding #Root.ViewModel.QualityTagText}" />
+                                <TextBlock
+                                    x:Name="TbTransitionTag"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontSize="10"
+                                    FontWeight="Bold"
+                                    Foreground="{Binding #Root.ViewModel.PlaybackAccentBrush}"
+                                    IsHitTestVisible="False"
+                                    IsVisible="False"
+                                    Text="过渡" />
+                            </Grid>
                         </Border>
                     </StackPanel>
                 </Grid>
@@ -519,7 +531,21 @@
                 HorizontalAlignment="Right"
                 VerticalAlignment="Center"
                 ColumnSpacing="12"
-                Columns="3">
+                Columns="4">
+                <Button
+                    x:Name="ButtonDesktopLyrics"
+                    Width="40"
+                    Height="40"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderBrush="Transparent"
+                    Click="ButtonDesktopLyrics_Click"
+                    CornerRadius="20"
+                    IsVisible="{Binding #Root.SupportsDesktopLyrics}"
+                    Theme="{StaticResource TransparentButton}"
+                    ToolTip.Tip="桌面歌词">
+                    <fa:FAFontIcon Foreground="{Binding #Root.ViewModel.PlaybackAccentBrush}" Glyph="&#xE7F4;" />
+                </Button>
                 <Button
                     x:Name="BtnListenTogether"
                     Width="40"
@@ -702,6 +728,13 @@
                             </MenuItem>
                             <MenuItem x:Name="FlyoutPlayRollType" Click="BtnPlayRollType_OnClick" Header="顺序播放">
                                 <MenuItem.Icon><fa:FAFontIcon Glyph="{Binding #IconPlayType.Glyph}" /></MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem
+                                x:Name="FlyoutDesktopLyrics"
+                                Click="ButtonDesktopLyrics_Click"
+                                Header="桌面歌词"
+                                IsVisible="{Binding #Root.SupportsDesktopLyrics}">
+                                <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE7F4;" /></MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Click="BtnListenTogether_Click" Header="一起听">
                                 <MenuItem.Icon><fa:FAFontIcon Glyph="&#xE716;" /></MenuItem.Icon>

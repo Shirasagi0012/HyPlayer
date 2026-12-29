@@ -17,7 +17,7 @@ using HyPlayer.Platform.Playback;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
 using HyPlayer.Shell.ExpandedPlayer;
 using HyPlayer.Shell.ExpandedPlayer.ExpandedCanvas;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 
 namespace HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
 

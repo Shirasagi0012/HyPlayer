@@ -1,6 +1,6 @@
 #nullable enable
 using HyPlayer.Shell.Playback;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 
 namespace HyPlayer.Features.Playback.Services;
 

@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.DependencyInjection;
 using FluentAvalonia.UI.Controls;
 using HyPlayer.Features.Account.Services;
 using HyPlayer.Features.Playback.Services;
+using HyPlayer.Platform.SystemServices;
 using HyPlayer.UI.Playback.PlayBar;
 
 namespace HyPlayer.Shell.ExpandedPlayer;
@@ -18,6 +19,8 @@ public sealed partial class ExpandedPlaybackControls : UserControl
     private readonly IAuthService _auth = Ioc.Default.GetRequiredService<IAuthService>();
     private readonly PlaybackStateService _playbackState = Ioc.Default.GetRequiredService<PlaybackStateService>();
     private readonly PlaybackSurfaceStore _surfaceStore = Ioc.Default.GetRequiredService<PlaybackSurfaceStore>();
+    private readonly IDesktopLyricService _desktopLyrics =
+        Ioc.Default.GetService<IDesktopLyricService>() ?? new UnsupportedDesktopLyricService();
     private bool _isAttached;
     private long _lastElapsedSecond = -1;
     private long _lastRemainingSecond = -1;
@@ -276,6 +279,7 @@ public sealed partial class ExpandedPlaybackControls : UserControl
             Glyph = isLiked ? "\uEB52" : "\uEB51"
         };
         ItemLike.IsVisible = isNetease;
+        ItemDesktopLyrics.IsVisible = _desktopLyrics.IsSupported;
         ItemSubscribe.IsVisible = isNetease;
         ItemDownload.IsVisible = isNetease;
         ItemShare.IsVisible = isNetease;
@@ -284,6 +288,7 @@ public sealed partial class ExpandedPlaybackControls : UserControl
 
     private void ItemLike_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.ToggleLike);
     private void ItemPlaylist_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.ShowQueue, BtnMore);
+    private void ItemDesktopLyrics_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.OpenDesktopLyrics);
     private void ItemListenTogether_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.OpenListenTogether);
     private void ItemSubscribe_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.AddToSongList);
     private void ItemDownload_Click(object? sender, RoutedEventArgs e) => _surfaceStore.RequestCommand(PlaybackSurfaceCommand.Download);

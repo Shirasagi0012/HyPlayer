@@ -29,17 +29,30 @@ public static class UpdateManager
         public string DownloadLink { get; set; }
     }
 
-    public static Task<RemoteVersionResult> GetVersionFromStore()
+    public static async Task<RemoteVersionResult> GetVersionFromStore()
     {
-        // PORT-TODO(M4): Microsoft Store update queries are Windows-only.
-        return Task.FromResult(new RemoteVersionResult
+        if (Ioc.Default.GetService<IStoreUpdateProvider>() is { IsSupported: true } storeProvider)
+        {
+            var result = await storeProvider.CheckForUpdateAsync().ConfigureAwait(false);
+            return new RemoteVersionResult
+            {
+                UpdateSource = UpdateSource.MicrosoftStore,
+                IsMandatory = result.IsMandatory,
+                Version = result.Version,
+                UpdateLog = result.UpdateLog,
+                UpdateTime = result.UpdateTime,
+                DownloadLink = result.DownloadLink
+            };
+        }
+
+        return new RemoteVersionResult
         {
             UpdateSource = UpdateSource.MicrosoftStore,
             IsMandatory = false,
             Version = null,
             UpdateLog = "当前平台不支持通过 Microsoft Store 检查更新，请切换为 GitHub 或 Release 更新源。",
             DownloadLink = "https://github.com/HyPlayer/HyPlayer/releases"
-        });
+        };
     }
 
     public static async Task<RemoteVersionResult> GetVersionFromGitHub(UpdateSource source)

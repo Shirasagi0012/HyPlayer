@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 
 namespace HyPlayer.Features.Playback.Transitions;
 

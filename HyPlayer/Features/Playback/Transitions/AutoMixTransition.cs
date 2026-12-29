@@ -12,7 +12,7 @@ using HyPlayer.Features.Playback.AutoMix;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.PlayCore.Abstraction.Models.AudioServiceComponents;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 
 namespace HyPlayer.Features.Playback.Transitions;
 

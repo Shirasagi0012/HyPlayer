@@ -13,7 +13,7 @@ using HyPlayer.Features.Playback.Services;
 using HyPlayer.Platform.Runtime.Background;
 using HyPlayer.Shell.Playback;
 using HyPlayer.Shell.Services;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 
 namespace HyPlayer.Shell.Input;
 

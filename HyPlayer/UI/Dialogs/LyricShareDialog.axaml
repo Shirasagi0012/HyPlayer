@@ -20,11 +20,33 @@
             <Button Content="清空" Margin="0,0,6,4" Click="CleanSelection" />
             <CheckBox x:Name="CheckBoxLoadRomaji" Content="加载罗马音" IsCheckedChanged="LoadRomaji" Margin="4,0,0,4" />
         </WrapPanel>
-        <TextBox
-            x:Name="TextBoxOutputFormat"
-            Grid.Row="1"
-            Text="[{$TIME}] {$ORIGINAL}{$NEWLINE}{$TRANSLATION}{$NEWLINE}"
-            PlaceholderText="输出格式" />
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="输出格式:" />
+            <TextBox
+                x:Name="TextBoxOutputFormat"
+                Grid.Column="1"
+                Text="[{$TIME}] {$ORIGINAL}{$NEWLINE}{$TRANSLATION}{$NEWLINE}"
+                PlaceholderText="输出格式" />
+            <Button Grid.Column="2" Content="?" ToolTip.Tip="查看格式占位符说明">
+                <Button.Flyout>
+                    <Flyout>
+                        <StackPanel MaxWidth="320" Spacing="4">
+                            <TextBlock FontWeight="SemiBold" Text="可用格式占位符" />
+                            <TextBlock Text="{}{$ORIGINAL} : 原文" />
+                            <TextBlock Text="{}{$TRANSLATION} : 翻译" />
+                            <TextBlock Text="{}{$ROMAJI} : 罗马字" />
+                            <TextBlock Text="{}{$TIME} : 时间" />
+                            <TextBlock Text="{}{$NEWLINE} : 换行" />
+                            <TextBlock
+                                Margin="0,6,0,0"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="例如: [{$TIME}]{$ORIGINAL}「{$TRANSLATION}」{$NEWLINE}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+        </Grid>
         <ListBox
             x:Name="MainListView"
             Grid.Row="2"

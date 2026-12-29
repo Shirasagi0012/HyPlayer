@@ -38,7 +38,7 @@ using HyPlayer.Shell.Input;
 using HyPlayer.Shell.Playback;
 using HyPlayer.UI.Dialogs;
 using HyPlayer.UI.Lists;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 using ObservableCollections;
 
 namespace HyPlayer.UI.Playback.PlayBar;
@@ -65,6 +65,10 @@ public sealed partial class PlayBar : UserControl
     private readonly IPlaybackSurfaceCoordinator _surfaceCoordinator = Ioc.Default.GetRequiredService<IPlaybackSurfaceCoordinator>();
     private readonly PlaybackSurfaceStore _surfaceStore = Ioc.Default.GetRequiredService<PlaybackSurfaceStore>();
     private readonly IAppLifecycleStateService _lifecycle = Ioc.Default.GetRequiredService<IAppLifecycleStateService>();
+    private readonly IDesktopLyricService _desktopLyrics =
+        Ioc.Default.GetService<IDesktopLyricService>() ?? new UnsupportedDesktopLyricService();
+
+    public bool SupportsDesktopLyrics => _desktopLyrics.IsSupported;
 
     private const double AdvancedOperationsMinWindowWidth = 1000;
     private const double ListenTogetherButtonMinWindowWidth = 1000;
@@ -99,7 +103,8 @@ public sealed partial class PlayBar : UserControl
         if (width <= 0) return;
 
         BtnListenTogether.IsVisible = width >= ListenTogetherButtonMinWindowWidth;
-        Btns.Columns = BtnListenTogether.IsVisible ? 3 : 2;
+        var visibleCols = (SupportsDesktopLyrics ? 1 : 0) + (BtnListenTogether.IsVisible ? 1 : 0) + 2;
+        Btns.Columns = visibleCols;
         var wide = width >= CompactWindowWidth;
         Btns.IsVisible = wide;
         BtnPlayRollType.IsVisible = wide;
@@ -167,7 +172,18 @@ public sealed partial class PlayBar : UserControl
                     RefreshPlayModeDisplay();
                 });
                 break;
+            case nameof(PlaybackStateService.IsTransitioning):
+                RunOnUIThread(RefreshTransitionTag);
+                break;
         }
+    }
+
+    private void RefreshTransitionTag()
+    {
+        var transitioning = _state.IsTransitioning;
+        TbTransitionTag.IsVisible = transitioning;
+        TbSongTag.IsVisible = !transitioning;
+        SongInfoTag.BorderBrush = transitioning ? ViewModel.PlaybackAccentBrush : Brushes.Red;
     }
 
     private void SyncProgressSlider()
@@ -234,7 +250,7 @@ public sealed partial class PlayBar : UserControl
                 }
                 break;
             case PlaybackSurfaceCommand.OpenDesktopLyrics:
-                _notification.ShowMessage("桌面歌词", "跨平台桌面歌词暂未在当前里程碑启用");
+                ToggleDesktopLyrics();
                 break;
             case PlaybackSurfaceCommand.AddToSongList:
                 Btn_Sub_OnClick(this, new RoutedEventArgs());
@@ -482,6 +498,19 @@ public sealed partial class PlayBar : UserControl
 
     private void ButtonCollapse_OnClick(object? sender, RoutedEventArgs e) => _surfaceCoordinator.Collapse();
 
+    private void ButtonDesktopLyrics_Click(object? sender, RoutedEventArgs e) => ToggleDesktopLyrics();
+
+    private void ToggleDesktopLyrics()
+    {
+        if (!_desktopLyrics.IsSupported)
+        {
+            _notification.ShowMessage("桌面歌词", "当前平台不支持系统通知桌面歌词");
+            return;
+        }
+
+        _desktopLyrics.Toggle();
+    }
+
     private void BtnListenTogether_Click(object? sender, RoutedEventArgs e)
     {
         if (_surfaceStore.IsExpanded) _surfaceCoordinator.Collapse();
@@ -648,6 +677,7 @@ public sealed partial class PlayBar : UserControl
         SyncVolumeSlider();
         ViewModel.SyncFromState();
         RefreshPlayModeDisplay();
+        RefreshTransitionTag();
 
         _lifecycle.EnteredForeground += OnLifecycleEnteredForeground;
         _state.PropertyChanged += OnPlaybackStatePropertyChanged;

@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Platform.SystemServices.Linux.DBus;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 using Tmds.DBus.Protocol;
 
 namespace HyPlayer.Platform.SystemServices.Linux;

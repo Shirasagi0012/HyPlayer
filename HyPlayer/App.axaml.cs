@@ -13,11 +13,13 @@ using HyPlayer.Application.State;
 using HyPlayer.Application.Threading;
 using HyPlayer.Composition;
 using HyPlayer.Domain;
+using HyPlayer.Domain.Navigation;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Features.History.Services;
 using HyPlayer.Features.ListenTogether;
 using HyPlayer.Features.Lyrics.Effects;
 using HyPlayer.Features.Lyrics.Services;
+using HyPlayer.Features.Playback.DynamicCover;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Features.Settings.Services;
 using HyPlayer.Platform.AppData;
@@ -30,6 +32,7 @@ using HyPlayer.Platform.Storage.Cache;
 using HyPlayer.Platform.Xaml;
 using HyPlayer.Platform.SystemServices;
 using HyPlayer.PlayCore.Abstraction;
+using HyPlayer.Shell.Navigation.Services;
 using HyPlayer.Shell.Playback;
 using HyPlayer.UI.Playback.PlayBar;
 using HyPlayer.UI.TeachingTips;
@@ -143,6 +146,7 @@ public sealed partial class App : Avalonia.Application
         var globalTimer = AppDepository.Resolve<IGlobalTimerService>();
         var teachingTip = AppDepository.Resolve<ITeachingTipService>();
         var playBarAutoHide = AppDepository.Resolve<IPlayBarAutoHideService>();
+        AppDepository.Resolve<IDesktopLyricService>();
         globalTimer.SecondTick += (_, _) =>
         {
             teachingTip.Roll();
@@ -152,6 +156,9 @@ public sealed partial class App : Avalonia.Application
 
     private static async Task InitializeThingsAsync()
     {
+        AppDepository.Resolve<IBackgroundTaskRunner>().Forget(
+            AppDepository.Resolve<IDynamicCoverService>().ClearCacheAsync(),
+            "clear dynamic cover cache");
         try
         {
             await SimpleCacher.InitializeAsync();
@@ -195,6 +202,8 @@ public sealed partial class App : Avalonia.Application
             "search" or "account" or "likedsongs" or "local");
         if (shortcut is not null)
             mainPage.HandleActivationParameter(shortcut);
+        else if (TryResolveProtocolRoute(args) is { } protocolRoute)
+            await AppDepository.Resolve<IAppNavigator>().NavigateAsync(protocolRoute);
 
         if (!_playbackMemoryRestoreRequested)
         {
@@ -239,6 +248,26 @@ public sealed partial class App : Avalonia.Application
                 AppDepository.Resolve<IPlaybackSurfaceCoordinator>().Expand();
             }
         }
+    }
+
+    private static AppRoute? TryResolveProtocolRoute(string[]? args)
+    {
+        if (args is null) return null;
+        foreach (var argument in args)
+        {
+            if (string.IsNullOrWhiteSpace(argument) ||
+                !Uri.TryCreate(argument, UriKind.Absolute, out var uri) ||
+                !string.Equals(uri.Scheme, "hyplayer", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var token = string.IsNullOrEmpty(uri.Host)
+                ? uri.AbsolutePath.Trim('/')
+                : uri.Host.Trim('/');
+            if (AppRoute.TryParseExternalResource(token, out var route))
+                return route;
+        }
+
+        return null;
     }
 
     private static string? TryResolveActivationFilePath(string argument)

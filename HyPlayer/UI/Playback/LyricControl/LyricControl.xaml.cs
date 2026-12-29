@@ -7,8 +7,8 @@ using HyPlayer.Domain.Lyrics;
 using HyPlayer.Features.Lyrics.Services;
 using HyPlayer.LyricRenderer;
 using HyPlayer.LyricRenderer.Skia;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 
 namespace HyPlayer.UI.Playback.LyricControl;
 
@@ -34,7 +34,8 @@ public sealed partial class LyricControl : UserControl
     {
         if (_lyricService.CurrentLyricIndex < 0 ||
             _lyricService.CurrentLyricIndex >= _lyricService.CurrentLyricInfo.Lyrics.Count ||
-            !_audioPlayer.TryGetPrimaryClock(out var clock, out var position, out var speed))
+            !_audioPlayer.TryGetPrimaryClock(out var clock, out var position, out var speed) ||
+            clock is null)
             return;
 
         LyricRenderOption ??= new LyricRenderOption

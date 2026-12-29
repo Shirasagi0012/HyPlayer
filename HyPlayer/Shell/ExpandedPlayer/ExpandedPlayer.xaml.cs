@@ -53,8 +53,8 @@ using HyPlayer.Shell.Navigation.Services;
 using HyPlayer.Shell.Playback;
 using HyPlayer.UI.Dialogs;
 using HyPlayer.UI.Playback.PlayBar;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 using LrcConverter = HyPlayer.Domain.Lyrics.LrcConverter;
 
 namespace HyPlayer.Shell.ExpandedPlayer;
@@ -261,6 +261,46 @@ public sealed partial class ExpandedPlayer : UserControl
                     _taskRunner.Forget(RefreshAlbumCoverAsync(), "refresh expanded background");
             });
         }
+        else if (e.PropertyName is nameof(UISettings.ExpandedCoverShadowDepth)
+                 or nameof(UISettings.AlbumBorderLength)
+                 or nameof(UISettings.AlbumRound)
+                 or nameof(UISettings.AlbumRotate)
+                 or nameof(UISettings.ExpandedPlayerFullCover))
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_isCleanedUp || !IsLoaded) return;
+                ApplyAlbumCoverAppearance();
+                UpdateRotationTimer();
+            });
+        }
+    }
+
+    private BoxShadows CreateAlbumCoverShadow()
+    {
+        var depth = Math.Clamp(_uiSettings.ExpandedCoverShadowDepth, 0, 20);
+        if (depth <= 0) return default;
+        var blur = depth * 6.0;
+        var offsetY = depth * 1.5;
+        var alpha = (byte)Math.Clamp(40 + depth * 6, 40, 170);
+        return new BoxShadows(new BoxShadow { Blur = blur, OffsetY = offsetY, Color = Color.FromArgb(alpha, 0, 0, 0) });
+    }
+
+    private void ApplyAlbumCoverAppearance()
+    {
+        var boundless = _canvasState.BoundlessMode;
+        var radius = new CornerRadius(boundless ? 0 : _uiSettings.AlbumRound ? 300 : 16);
+        ImageAlbumHost.CornerRadius = radius;
+        ImageAlbumHost.BorderThickness = new Thickness(boundless ? 0 : _uiSettings.AlbumBorderLength);
+        ImageAlbumHost.BoxShadow = boundless ? default : CreateAlbumCoverShadow();
+        ImageAlbum.Stretch = boundless
+            ? Stretch.UniformToFill
+            : _uiSettings.ExpandedPlayerFullCover
+                ? Stretch.Uniform
+                : Stretch.UniformToFill;
+        _dynamicCover.UpdateLayout(radius, Stretch.UniformToFill);
+        if (!_uiSettings.AlbumRotate && ImageAlbumHost.RenderTransform is RotateTransform rt)
+            rt.Angle = 0;
     }
 
     private void SyncCanvasSettings()
@@ -651,15 +691,10 @@ public sealed partial class ExpandedPlayer : UserControl
             LeftPanel.Children.Insert(0, ImageAlbumHost);
         }
 
-        var radius = new CornerRadius(enabled ? 0 : _uiSettings.AlbumRound ? 300 : 16);
         ImageAlbumHost.Margin = new Thickness(enabled ? 0 : 20);
-        ImageAlbumHost.CornerRadius = radius;
-        ImageAlbumHost.BorderThickness = new Thickness(enabled ? 0 : _uiSettings.AlbumBorderLength);
         ImageAlbumHost.HorizontalAlignment = enabled ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         ImageAlbumHost.VerticalAlignment = enabled ? VerticalAlignment.Stretch : VerticalAlignment.Center;
-        ImageAlbumHost.BoxShadow = enabled ? default : new BoxShadows(new BoxShadow { Blur = 36, OffsetY = 8, Color = Color.FromArgb(102, 0, 0, 0) });
-        ImageAlbum.Stretch = enabled ? Stretch.UniformToFill : Stretch.Uniform;
-        _dynamicCover.UpdateLayout(radius, enabled ? Stretch.UniformToFill : Stretch.UniformToFill);
+        ApplyAlbumCoverAppearance();
 
         LeftPanel.VerticalAlignment = enabled ? VerticalAlignment.Bottom : VerticalAlignment.Center;
         LeftPanel.RowDefinitions[0].Height = enabled ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
@@ -1267,10 +1302,7 @@ public sealed partial class ExpandedPlayer : UserControl
 
     private void Page_Loaded(object? sender, RoutedEventArgs e)
     {
-        var radius = new CornerRadius(_uiSettings.AlbumRound ? 300 : 16);
-        ImageAlbumHost.CornerRadius = radius;
-        ImageAlbumHost.BorderThickness = new Thickness(_uiSettings.AlbumBorderLength);
-        _dynamicCover.UpdateLayout(radius, Stretch.UniformToFill);
+        ApplyAlbumCoverAppearance();
         _lifecycle.IsInBackground = false;
 
         _nowWidth = (int)Bounds.Width;

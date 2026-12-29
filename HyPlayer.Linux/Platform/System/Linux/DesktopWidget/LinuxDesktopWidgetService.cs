@@ -11,7 +11,7 @@ using HyPlayer.Domain.Settings;
 using HyPlayer.Features.Lyrics.Effects;
 using HyPlayer.Features.Playback.Services;
 using HyPlayer.Platform.Playback;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 
 namespace HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
 

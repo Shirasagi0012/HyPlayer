@@ -57,6 +57,9 @@ public sealed partial class Comments : UserControl
         HotLoadView.State = _hotLoad;
         ShowNormalLoad();
 
+        HotComments.CommentPresentScrollViewer.ScrollChanged += CommentsScrollViewer_ScrollChanged;
+        NormalComments.CommentPresentScrollViewer.ScrollChanged += CommentsScrollViewer_ScrollChanged;
+
         AddHandler(FAFrame.NavigatedToEvent, OnNavigatedTo);
         AddHandler(FAFrame.NavigatedFromEvent, OnNavigatedFrom);
     }
@@ -124,6 +127,7 @@ public sealed partial class Comments : UserControl
         HotCommentsContainer.IsVisible = true;
         AllCommentsContainer.IsVisible = false;
         ComboBoxSortType.IsVisible = false;
+        UpdateBackToTopVisibility();
     }
 
     private void AllTab_Click(object? sender, RoutedEventArgs e)
@@ -133,8 +137,28 @@ public sealed partial class Comments : UserControl
         HotCommentsContainer.IsVisible = false;
         AllCommentsContainer.IsVisible = true;
         ComboBoxSortType.IsVisible = true;
+        UpdateBackToTopVisibility();
         if (_normalComments.Count == 0 && !_normalLoad.IsLoading)
             _commentLoaderTask = StartLoadComments(_sortType, targetHotComments: false);
+    }
+
+    private void CommentsScrollViewer_ScrollChanged(object? sender, ScrollChangedEventArgs e) =>
+        UpdateBackToTopVisibility();
+
+    private void UpdateBackToTopVisibility()
+    {
+        var activeScroller = HotCommentsContainer.IsVisible
+            ? HotComments.CommentPresentScrollViewer
+            : NormalComments.CommentPresentScrollViewer;
+        BackToTop.IsVisible = activeScroller.Offset.Y > 300;
+    }
+
+    private void BackToTop_Click(object? sender, RoutedEventArgs e)
+    {
+        var activeScroller = HotCommentsContainer.IsVisible
+            ? HotComments.CommentPresentScrollViewer
+            : NormalComments.CommentPresentScrollViewer;
+        activeScroller.Offset = new Avalonia.Vector(activeScroller.Offset.X, 0);
     }
 
     private async Task LoadComments(int type, bool targetHotComments)

@@ -48,7 +48,7 @@
                             </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
 
-                        <fa:FASettingsExpander Header="歌词大小" Description="设置歌词、翻译和音译字号（0 为自动）">
+                        <fa:FASettingsExpander Header="歌词大小" Description="设置歌词、翻译和音译字号（0 为自动）" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8D2;" />
                             </fa:FASettingsExpander.IconSource>
@@ -67,18 +67,40 @@
                                     <NumericUpDown Minimum="0" Maximum="120" Increment="1" Value="{Binding Lyric.RomajiSize, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="附属行歌词大小" Description="0 为主歌词大小的一半">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <NumericUpDown Minimum="0" Maximum="120" Increment="1" Value="{Binding Lyric.SublineLyricSize, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="附属行翻译大小" Description="0 为主翻译大小的一半">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <NumericUpDown Minimum="0" Maximum="120" Increment="1" Value="{Binding Lyric.SublineTranslationSize, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="附属行音译大小" Description="0 为主音译大小的一半">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <NumericUpDown Minimum="0" Maximum="120" Increment="1" Value="{Binding Lyric.SublineRomajiSize, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
 
-                        <fa:FASettingsExpander Header="歌词显示" Description="逐字歌词、歌词源、字体与排版" IsExpanded="True">
+                        <fa:FASettingsExpander Header="歌词显示" Description="逐字歌词、歌词源、颜色、字体与排版" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8D3;" />
                             </fa:FASettingsExpander.IconSource>
-                            <fa:FASettingsExpanderItem Content="使用逐字歌词" Description="关闭后网易云逐字歌词按逐行显示，下次加载歌词时生效">
+                            <fa:FASettingsExpanderItem Content="使用逐字歌词" Description="关闭后网易云的逐字歌词按逐行显示（不影响 AMLL TTML 与导入的歌词），下次加载歌词时生效">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Lyric.KaraokeLyric, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="使用第三方歌词来源" Description="配置 AMLL / 网易云等歌词来源优先级">
+                            <fa:FASettingsExpanderItem Content="非逐字歌词时关闭扫光">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch
+                                        x:Name="UntimedSweepToggle"
+                                        IsCheckedChanged="UntimedSweepToggle_IsCheckedChanged" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="使用第三方歌词来源" Description="配置 AMLL / 酷狗 / LRCLIB 等歌词来源">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <Button Click="OpenThirdPartyLyricSources_Click" Content="配置来源" />
                                 </fa:FASettingsExpanderItem.Footer>
@@ -91,6 +113,63 @@
                                         <ComboBoxItem Content="纯黑" />
                                         <ComboBoxItem Content="跟随封面" />
                                     </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="非焦点歌词颜色 (普通歌词)" Description="输入 #AARRGGBB 或 #RRGGBB 覆盖默认颜色">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Border
+                                            x:Name="PureLyricIdleSwatch"
+                                            Width="24"
+                                            Height="24"
+                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4" />
+                                        <TextBox
+                                            x:Name="PureLyricIdleHexBox"
+                                            Width="112"
+                                            PlaceholderText="默认" />
+                                        <Button Click="ConfirmPureLyricIdleColor" Content="确认" />
+                                        <Button Click="ResetPureLyricIdleColor" Content="重置" />
+                                    </StackPanel>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="焦点歌词颜色 (普通歌词)" Description="输入 #AARRGGBB 或 #RRGGBB 覆盖默认颜色">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Border
+                                            x:Name="PureLyricFocusingSwatch"
+                                            Width="24"
+                                            Height="24"
+                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4" />
+                                        <TextBox
+                                            x:Name="PureLyricFocusingHexBox"
+                                            Width="112"
+                                            PlaceholderText="默认" />
+                                        <Button Click="ConfirmPureLyricFocusingColor" Content="确认" />
+                                        <Button Click="ResetPureLyricFocusingColor" Content="重置" />
+                                    </StackPanel>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="焦点歌词颜色 (逐字歌词)" Description="输入 #AARRGGBB 或 #RRGGBB 覆盖默认颜色">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Border
+                                            x:Name="KaraokeLyricFocusingSwatch"
+                                            Width="24"
+                                            Height="24"
+                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="4" />
+                                        <TextBox
+                                            x:Name="KaraokeLyricFocusingHexBox"
+                                            Width="112"
+                                            PlaceholderText="默认" />
+                                        <Button Click="ConfirmKaraokLyricFocusingColor" Content="确认" />
+                                        <Button Click="ResetKaraokLyricFocusingColor" Content="重置" />
+                                    </StackPanel>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="对齐方式">
@@ -121,19 +200,22 @@
                                     <NumericUpDown Minimum="0" Maximum="100" Increment="1" Value="{Binding Lyric.LyricPaddingTopRatio, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="歌词宽度占容器百分比" Description="单位 %">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <NumericUpDown Minimum="20" Maximum="100" Increment="1" Value="{Binding Lyric.LyricRenderWidthRatio, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="歌词行间距">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <NumericUpDown Minimum="0" Maximum="100" Increment="1" Value="{Binding Lyric.LyricLineSpacing, Mode=TwoWay}" />
+                                    <NumericUpDown Minimum="-30" Maximum="200" Increment="1" Value="{Binding Lyric.LyricLineSpacing, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="歌词行切换特效" Description="配置歌词滚动缓动、缩放、旋转与模糊效果">
+                            <fa:FASettingsExpanderItem
+                                Content="使用通知桌面歌词"
+                                Description="开启后，点击播放栏的桌面歌词按钮显示或关闭系统通知歌词"
+                                IsVisible="{Binding SupportsDesktopLyrics}">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <Button Click="OpenLyricEffectSettings_Click" Content="打开设置" />
-                                </fa:FASettingsExpanderItem.Footer>
-                            </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="高亮歌词特效" Description="配置当前高亮行的逐字渐变、发光与缩放效果">
-                                <fa:FASettingsExpanderItem.Footer>
-                                    <Button Click="OpenFocusedLyricEffectSettings_Click" Content="打开设置" />
+                                    <ToggleSwitch IsChecked="{Binding Lyric.UseToastLyrics, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="显示作词作曲信息">
@@ -146,9 +228,50 @@
                                     <ToggleSwitch IsChecked="{Binding Lyric.MigrateLyrics, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="优化歌词时间轴" Description="优化时间轴衔接，可能微调原始时间戳">
+                            <fa:FASettingsExpanderItem Content="优化歌词时间轴" Description="优化时间轴衔接，可能会改变原本时间轴">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Lyric.OptimizeLyric, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem
+                                Content="间奏等待条"
+                                Description="当间奏为多少秒时，插入等待条"
+                                IsVisible="{Binding Lyric.OptimizeLyric}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <NumericUpDown Minimum="1" Maximum="60" Increment="1" Value="{Binding Lyric.InterludeBarSeconds, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                        </fa:FASettingsExpander>
+
+                        <fa:FASettingsExpander Header="歌词特效" Description="行切换特效、高亮聚焦特效与滚动函数" IsExpanded="True">
+                            <fa:FASettingsExpander.IconSource>
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE794;" />
+                            </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="行切换特效" Description="选择行切换预设，调整景深、辉光与缩放">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Button Click="OpenLyricEffectSettings_Click" Content="编辑整体链" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="高亮歌词特效" Description="选择高亮歌词预设，调整羽化扫词与逐字抬升">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Button Click="OpenFocusedLyricEffectSettings_Click" Content="编辑聚焦链" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="预渲染合成" Description="将会把每一行歌词预渲染，可能会增加内存占用">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Lyric.LyricCacheRenderTarget, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="行滚动函数" Description="不同函数有不同的滚动缓动效果">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ComboBox SelectedIndex="{Binding Lyric.LineRollingCalculator, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
+                                        <ComboBoxItem Content="弹簧函数" />
+                                        <ComboBoxItem Content="三角函数" />
+                                        <ComboBoxItem Content="Lyricify 函数" />
+                                        <ComboBoxItem Content="同步线性函数" />
+                                        <ComboBoxItem Content="CircleEase" />
+                                        <ComboBoxItem Content="逐行弹簧" />
+                                    </ComboBox>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
@@ -160,41 +283,63 @@
             <TabItem Header="播放设置">
                 <ScrollViewer>
                     <StackPanel Margin="12,12,12,150" Spacing="12">
-                        <fa:FASettingsExpander Header="音质设置" Description="在线试听与下载的默认音质" IsExpanded="True">
+                        <fa:FASettingsExpander Header="音质设置" Description="在线试听、杜比全景声与下载的默认音质" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8D6;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="在线播放音质">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ComboBox x:Name="ComboBoxSongBr" SelectionChanged="ComboBoxSongBr_SelectionChanged">
-                                        <ComboBoxItem Content="标准" Tag="standard" />
+                                        <ComboBoxItem Content="标准 (128k)" Tag="standard" />
                                         <ComboBoxItem Content="较高" Tag="higher" />
-                                        <ComboBoxItem Content="极高" Tag="exhigh" />
+                                        <ComboBoxItem Content="极高 (320k)" Tag="exhigh" />
                                         <ComboBoxItem Content="无损 (FLAC)" Tag="lossless" />
                                         <ComboBoxItem Content="Hi-Res" Tag="hires" />
-                                        <ComboBoxItem Content="高清环绕声" Tag="jyeffect" />
-                                        <ComboBoxItem Content="沉浸环绕声" Tag="sky" />
-                                        <ComboBoxItem Content="超清母带" Tag="jymaster" />
+                                        <ComboBoxItem Content="高清环绕声 (Spatial Audio)" Tag="jyeffect" />
+                                        <ComboBoxItem Content="沉浸环绕声 (Surround Audio)" Tag="sky" />
+                                        <ComboBoxItem Content="超清母带 (Master)" Tag="jymaster" />
                                     </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem
+                                x:Name="DolbyAtmosCard"
+                                Content="优先播放杜比全景声"
+                                Description="需要相应会员权益和系统解码支持。不可用时按上方的在线播放音质播放。"
+                                IsVisible="{Binding SupportsDolbyPlayback}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Button
+                                            x:Name="TestDolbyButton"
+                                            Click="TestDolbyButton_Click"
+                                            Content="测试解码"
+                                            IsVisible="{Binding SupportsDolbyTest}"
+                                            ToolTip.Tip="使用当前账号静音测试网易云杜比全景声音源，不影响播放队列。" />
+                                        <ToggleSwitch IsChecked="{Binding Playback.PreferDolbyAtmos, Mode=TwoWay}" />
+                                    </StackPanel>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="歌曲下载音质">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ComboBox x:Name="ComboBoxSongDownloadBr" SelectionChanged="ComboBoxSongDownloadBr_SelectionChanged">
-                                        <ComboBoxItem Content="标准" Tag="standard" />
+                                        <ComboBoxItem Content="标准 (128k)" Tag="standard" />
                                         <ComboBoxItem Content="较高" Tag="higher" />
-                                        <ComboBoxItem Content="极高" Tag="exhigh" />
+                                        <ComboBoxItem Content="极高 (320k)" Tag="exhigh" />
                                         <ComboBoxItem Content="无损 (FLAC)" Tag="lossless" />
                                         <ComboBoxItem Content="Hi-Res" Tag="hires" />
-                                        <ComboBoxItem Content="高清环绕声" Tag="jyeffect" />
-                                        <ComboBoxItem Content="沉浸环绕声" Tag="sky" />
-                                        <ComboBoxItem Content="超清母带" Tag="jymaster" />
+                                        <ComboBoxItem Content="高清环绕声 (Spatial Audio)" Tag="jyeffect" />
+                                        <ComboBoxItem Content="沉浸环绕声 (Surround Audio)" Tag="sky" />
+                                        <ComboBoxItem Content="超清母带 (Master)" Tag="jymaster" />
                                     </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="优先下载杜比全景声" Description="需要相应会员权益。不可用时按上方的歌曲下载音质下载。">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Download.PreferDolbyAtmos, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
 
-                        <fa:FASettingsExpander Header="切歌过渡与音频" Description="切歌过渡方式与播放恢复" IsExpanded="True">
+                        <fa:FASettingsExpander Header="切歌过渡" Description="切歌过渡方式、混音与失败策略" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8AB;" />
                             </fa:FASettingsExpander.IconSource>
@@ -202,11 +347,12 @@
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ComboBox
                                         x:Name="TransitionMode"
+                                        MinWidth="180"
                                         SelectionChanged="TransitionMode_SelectionChanged">
                                         <ComboBoxItem Content="直接切换" Tag="dir" />
+                                        <ComboBoxItem Content="淡入淡出 (Fade)" Tag="fde" />
+                                        <ComboBoxItem Content="交叉淡化 (CrossFade)" Tag="xfd" />
                                         <ComboBoxItem Content="无缝衔接 (Gapless)" Tag="gap" />
-                                        <ComboBoxItem Content="交叉淡入淡出 (CrossFade)" Tag="xfd" />
-                                        <ComboBoxItem Content="淡出再淡入 (Fade)" Tag="fde" />
                                         <ComboBoxItem Content="自动混音 (AutoMix)" Tag="mix" />
                                     </ComboBox>
                                 </fa:FASettingsExpanderItem.Footer>
@@ -216,7 +362,10 @@
                                     <NumericUpDown Minimum="2" Maximum="10" Increment="0.5" Value="{Binding Playback.CrossFadeTime, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="自动混音设置" Description="配置节拍/调性/人声分析模型与混音过渡参数">
+                            <fa:FASettingsExpanderItem
+                                Content="自动混音设置"
+                                Description="配置节拍/调性/人声分析模型与混音过渡参数"
+                                IsVisible="{Binding Playback.IsAutoMixTransition}">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <Button Click="OpenAutoMixSettings_Click" Content="打开设置" />
                                 </fa:FASettingsExpanderItem.Footer>
@@ -226,14 +375,109 @@
                                     <ToggleSwitch IsChecked="{Binding Playback.PlaybackFade, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="启动后自动播放">
+                            <fa:FASettingsExpanderItem Content="播放失败时">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <ToggleSwitch IsChecked="{Binding Playback.AutoPlayOnLaunch, Mode=TwoWay}" />
+                                    <ComboBox MinWidth="180" SelectedIndex="{Binding Playback.PlaybackFailureAction, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
+                                        <ComboBoxItem Content="自动跳到下一首" />
+                                        <ComboBoxItem Content="停下并提示" />
+                                    </ComboBox>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="记住播放进度" Description="重新打开应用时恢复上次队列与播放位置">
+                        </fa:FASettingsExpander>
+
+                        <fa:FASettingsExpander Header="动态封面" Description="在展开播放页中展示 Apple Music / 网易云动态封面">
+                            <fa:FASettingsExpander.IconSource>
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE714;" />
+                            </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpander.Footer>
+                                <ToggleSwitch
+                                    IsChecked="{Binding Playback.DynamicCoverEnabled, Mode=TwoWay}"
+                                    IsCheckedChanged="DynamicCoverToggle_IsCheckedChanged" />
+                            </fa:FASettingsExpander.Footer>
+                            <fa:FASettingsExpanderItem
+                                Content="动态封面来源"
+                                Description="{Binding DynamicCover.AppleMusicStatus.Message}"
+                                IsEnabled="{Binding Playback.DynamicCoverEnabled}">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <ToggleSwitch IsChecked="{Binding Playback.RememberPlaybackPosition, Mode=TwoWay}" />
+                                    <ComboBox MinWidth="180" SelectedIndex="{Binding Playback.DynamicCoverSource, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
+                                        <ComboBoxItem Content="自动" />
+                                        <ComboBoxItem Content="Apple Music" IsEnabled="{Binding DynamicCover.AppleMusicStatus.IsAvailable}" />
+                                        <ComboBoxItem Content="网易云音乐" />
+                                    </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem
+                                Content="动态封面循环过渡"
+                                Description="在渲染过渡时可能会造成轻微的性能占用"
+                                IsEnabled="{Binding Playback.DynamicCoverEnabled}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Playback.DynamicCoverLoopCrossfade, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                        </fa:FASettingsExpander>
+
+                        <fa:FASettingsExpander Header="输出设置" Description="音频输出设备、WASAPI 独占、Bit-Perfect 与音量平衡" IsExpanded="True">
+                            <fa:FASettingsExpander.IconSource>
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE7F6;" />
+                            </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem
+                                Content="音频输出设备"
+                                Description="选择用于音频播放的输出端点"
+                                IsVisible="{Binding SupportsAudioDeviceSelection}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <ComboBox
+                                            x:Name="AudioDeviceComboBox"
+                                            MinWidth="220"
+                                            MaxWidth="320"
+                                            SelectionChanged="AudioDeviceComboBox_SelectionChanged">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="local:Settings+AudioDeviceOption">
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Button Click="BtnRefreshAudioDevices_Click" Content="刷新" />
+                                        <Button Click="BtnChangeToDefaultAudioRenderDevice_Click" Content="恢复默认" />
+                                    </StackPanel>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem
+                                Content="WASAPI 独占模式"
+                                Description="播放时独占所选设备，其他应用可能无法发声。暂停时释放设备，独占失败时自动切回共享模式。"
+                                IsVisible="{Binding SupportsExclusiveAudio}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Playback.WasapiExclusive, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem
+                                Content="跟随音源采样率"
+                                Description="独占播放时按歌曲切换采样率。使用直接切歌，暂停跨曲混音。"
+                                IsVisible="{Binding SupportsExclusiveAudio}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch
+                                        IsChecked="{Binding Playback.SourceRateSelection, Mode=TwoWay}"
+                                        IsEnabled="{Binding Playback.CanChangeSourceRate}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem
+                                Content="Bit-perfect 原样输出"
+                                Description="请先调低耳放或音箱音量。开启后自动暂停，兼容音源按原采样率、原音量播放，绕过软件音量、音量平衡、变速和淡入淡出。"
+                                IsVisible="{Binding SupportsExclusiveAudio}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch
+                                        IsChecked="{Binding Playback.BitPerfect, Mode=TwoWay}"
+                                        IsEnabled="{Binding Playback.WasapiExclusive}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="当前音频输出" IsVisible="{Binding SupportsExclusiveAudio}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <TextBlock
+                                        x:Name="AudioOutputStatus"
+                                        MaxWidth="420"
+                                        Text="尚未初始化"
+                                        TextAlignment="Right"
+                                        TextWrapping="Wrap" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="启用音量平衡">
@@ -243,7 +487,42 @@
                             </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
 
-                        <fa:FASettingsExpander Header="一起听与跳过 VIP" Description="一起听自动恢复及试听歌曲处理">
+                        <fa:FASettingsExpander Header="启动与恢复" Description="开机自动播放与上次队列恢复" IsExpanded="True">
+                            <fa:FASettingsExpander.IconSource>
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE768;" />
+                            </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="启动后自动播放" Description="配合开机自启动使用，可以实现开机自动播放">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Playback.AutoPlayOnLaunch, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="记住播放进度" Description="重新打开应用时恢复上次队列与播放位置">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Playback.RememberPlaybackPosition, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                        </fa:FASettingsExpander>
+
+                        <fa:FASettingsExpander Header="弱网与节能" Description="在网络较慢或设备节能时自动提示降级策略">
+                            <fa:FASettingsExpander.IconSource>
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xEC48;" />
+                            </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="弱网时弹出提示" Description="检测到网络较慢时，提示降低音质、不加载封面并放宽超时与重试">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Playback.PromptWeakNetwork, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem
+                                Content="节能时弹出提示"
+                                Description="开启节能或使用电池供电时，提示暂停模型分析并关闭部分耗电效果"
+                                IsVisible="{Binding SupportsPowerMonitor}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Playback.PromptPowerSaving, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                        </fa:FASettingsExpander>
+
+                        <fa:FASettingsExpander Header="一起听与跳过 VIP" Description="一起听自动恢复、随机列表及试听歌曲处理">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE716;" />
                             </fa:FASettingsExpander.IconSource>
@@ -257,9 +536,14 @@
                                     <ToggleSwitch IsChecked="{Binding Playback.ListenTogetherDetectOngoing, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="一起听操作提示">
+                            <fa:FASettingsExpanderItem Content="一起听操作提示" Description="切歌、暂停、拖动进度或替换歌单等操作时提示">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Playback.ListenTogetherRemoteTips, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="显示随机列表" Description="随机播放时在播放列表中按随机顺序显示">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.DisplayShuffledList, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="播放时跳过 VIP 试听歌曲">
@@ -279,7 +563,13 @@
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE765;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpander.Footer>
-                                <Button Click="ShortcutResetAll_Click" Content="恢复默认" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Click="ShortcutResetAll_Click" Content="全部恢复默认" />
+                                    <ToggleSwitch
+                                        IsChecked="{Binding UI.KeyboardShortcutsEnabled, Mode=TwoWay}"
+                                        OffContent="关闭"
+                                        OnContent="开启" />
+                                </StackPanel>
                             </fa:FASettingsExpander.Footer>
                             <fa:FASettingsExpanderItem>
                                 <ItemsControl ItemsSource="{Binding Shortcuts}">
@@ -312,7 +602,7 @@
             <TabItem Header="显示设置">
                 <ScrollViewer>
                     <StackPanel Margin="12,12,12,150" Spacing="12">
-                        <fa:FASettingsExpander Header="外观与个性化" Description="主题、字体与自定义背景图" IsExpanded="True">
+                        <fa:FASettingsExpander Header="颜色与播放栏" Description="应用主题与底部播放栏样式" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE790;" />
                             </fa:FASettingsExpander.IconSource>
@@ -328,51 +618,19 @@
                                     </ComboBox>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="界面字体">
+                            <fa:FASettingsExpanderItem Content="圆形播放按钮">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <ComboBox
-                                        x:Name="UiFontBox"
-                                        MinWidth="200"
-                                        SelectionChanged="UiFontBox_SelectionChanged">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate x:DataType="local:Settings+FontInfo">
-                                                <TextBlock Text="{Binding Name}" />
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                    </ComboBox>
+                                    <ToggleSwitch IsChecked="{Binding UI.PlayButtonAccentColor, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="自定义背景图片">
+                            <fa:FASettingsExpanderItem Content="播放栏按钮透明">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Click="PickBackgroundImage_Click" Content="选择图片" />
-                                        <Button Click="RemoveBackgroundImage_Click" Content="清除" />
-                                    </StackPanel>
+                                    <ToggleSwitch IsChecked="{Binding UI.PlaybarButtonsTransparent, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="背景图不透明度">
+                            <fa:FASettingsExpanderItem Content="播放条背景防糊优化">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <Slider Width="180" Minimum="0" Maximum="100" Value="{Binding UI.BackgroundImageOpacity, Mode=TwoWay}" />
-                                </fa:FASettingsExpanderItem.Footer>
-                            </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="背景图模糊度">
-                                <fa:FASettingsExpanderItem.Footer>
-                                    <Slider Width="180" Minimum="0" Maximum="60" Value="{Binding UI.BackgroundImageBlur, Mode=TwoWay}" />
-                                </fa:FASettingsExpanderItem.Footer>
-                            </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="无图模式" Description="节省流量并减少图片内存占用">
-                                <fa:FASettingsExpanderItem.Footer>
-                                    <ToggleSwitch IsChecked="{Binding UI.NoImage, Mode=TwoWay}" />
-                                </fa:FASettingsExpanderItem.Footer>
-                            </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="首页未播放时隐藏播放栏">
-                                <fa:FASettingsExpanderItem.Footer>
-                                    <ToggleSwitch IsChecked="{Binding UI.HidePlaybarOnHome, Mode=TwoWay}" />
-                                </fa:FASettingsExpanderItem.Footer>
-                            </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="悬浮播放栏边距">
-                                <fa:FASettingsExpanderItem.Footer>
-                                    <ToggleSwitch IsChecked="{Binding UI.PlayBarMargin, Mode=TwoWay}" />
+                                    <ToggleSwitch IsChecked="{Binding UI.PlaybarBackgroundElay, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="播放栏渐变模糊" Description="悬浮播放栏外围的渐进模糊特效，关闭可降低显卡占用">
@@ -380,25 +638,62 @@
                                     <ToggleSwitch IsChecked="{Binding UI.PlaybarProgressiveBlur, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="播放条使用封面模糊背景" Description="开启后使用专辑封面模糊替代背景亚克力">
-                                <fa:FASettingsExpanderItem.Footer>
-                                    <ToggleSwitch IsChecked="{Binding UI.PlaybarBackgroundAcrylic, Mode=TwoWay}" />
-                                </fa:FASettingsExpanderItem.Footer>
-                            </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
 
-                        <fa:FASettingsExpander Header="展开播放页与背景" Description="ExpandedPlayer 布局、动态背景与封面效果">
+                        <fa:FASettingsExpander Header="歌词页面" Description="ExpandedPlayer 布局、动态背景、封面效果与频谱" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE7F4;" />
                             </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="控制栏样式">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ComboBox SelectedIndex="{Binding UI.ExpandedControlStyle, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
+                                        <ComboBoxItem Content="Apple" />
+                                        <ComboBoxItem Content="HyPlayer" />
+                                    </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="自动收缩下方控制栏" Description="仅 HyPlayer 样式生效">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.ExpandedAutoCollapsePlaybar, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="自动收缩控制栏时间 (秒)" IsVisible="{Binding UI.ExpandedAutoCollapsePlaybar}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Slider
+                                        Width="180"
+                                        IsSnapToTickEnabled="True"
+                                        Maximum="10"
+                                        Minimum="1"
+                                        TickFrequency="1"
+                                        Value="{Binding UI.AutoHidePlaybarTime, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="自动收起歌词界面" Description="无歌词或歌词行数过少时仅显示封面">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Lyric.AutoHideLyricPanel, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem
+                                Content="歌词行数检测"
+                                Description="歌词行数不超过该值时视为无歌词"
+                                IsVisible="{Binding Lyric.AutoHideLyricPanel}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <NumericUpDown Minimum="0" Maximum="20" Increment="1" Value="{Binding Lyric.AutoHideLyricPanelLines, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="无界模式" Description="封面贴左铺满高度，向右渐隐至动态背景">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.ExpandedBoundlessMode, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="背景显示模式">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ComboBox SelectedIndex="{Binding UI.ExpandedPlayerBackgroundType, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
-                                        <ComboBoxItem Content="封面模糊" />
-                                        <ComboBoxItem Content="封面主题色" />
-                                        <ComboBoxItem Content="动态渐变" />
-                                        <ComboBoxItem Content="Isolation 动态流体" />
-                                        <ComboBoxItem Content="类 Apple Music 动态背景" />
+                                        <ComboBoxItem Content="专辑封面模糊" />
+                                        <ComboBoxItem Content="跟随唱片主色调" />
+                                        <ComboBoxItem Content="流光溢彩" />
+                                        <ComboBoxItem Content="流光溢彩 (Isolation)" />
+                                        <ComboBoxItem Content="流光溢彩 (Like Apple)" />
                                     </ComboBox>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
@@ -412,14 +707,52 @@
                                     </ComboBox>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="动态封面" Description="支持 Apple Music / 网易云动态封面">
+                            <fa:FASettingsExpanderItem Content="Impressionist (背景取色) 使用 LAB 空间" Description="关闭则为 RGB 空间，背景取色为 PattleCNN 时不生效">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <ToggleSwitch IsChecked="{Binding Playback.DynamicCoverEnabled, Mode=TwoWay}" />
+                                    <ToggleSwitch IsChecked="{Binding Lyric.ImpressionistLABSpace, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="无界模式" Description="封面贴左铺满高度，向右渐隐至动态背景">
+                            <fa:FASettingsExpanderItem Content="歌词页面渲染帧率">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <ToggleSwitch IsChecked="{Binding UI.ExpandedBoundlessMode, Mode=TwoWay}" />
+                                    <NumericUpDown Minimum="24" Maximum="240" Increment="15" Value="{Binding Lyric.IsolationFPS, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="Isolation 渲染倍率" Description="仅在背景设置为 Isolation 时生效">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Slider
+                                        Width="180"
+                                        IsSnapToTickEnabled="True"
+                                        Maximum="1.5"
+                                        Minimum="0.1"
+                                        TickFrequency="0.1"
+                                        Value="{Binding IsolationScaleValue, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="停用歌词界面帧率限制">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Lyric.IsolationFullThrottle, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="启用 Isolation 光带" Description="仅在背景设置为 Isolation 时生效">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Lyric.IsolationLightWave, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="唱片边框厚度" Description="0 为无边框">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <NumericUpDown Minimum="0" Maximum="280" Increment="1" Value="{Binding UI.AlbumBorderLength, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="歌词页面封面阴影强度" Description="0 为无阴影">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Slider
+                                        x:Name="SliderAlbumShadowDepth"
+                                        Width="180"
+                                        IsSnapToTickEnabled="True"
+                                        Maximum="20"
+                                        Minimum="0"
+                                        TickFrequency="1"
+                                        Value="{Binding UI.ExpandedCoverShadowDepth, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="圆形唱片">
@@ -432,14 +765,179 @@
                                     <ToggleSwitch IsChecked="{Binding UI.AlbumRotate, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="动效适配 BPM">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.AnimationAdaptBPM, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="轻柔动效" IsVisible="{Binding UI.AnimationAdaptBPM}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.GentleBPMAnimation, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="显示频谱图">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Playback.ShowSpectrum, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="歌词页面渲染帧率">
+                            <fa:FASettingsExpanderItem Content="输出音频信息" Description="为可视化和其他组件提供 FFT 数据">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <NumericUpDown Minimum="60" Maximum="240" Increment="15" Value="{Binding Lyric.IsolationFPS, Mode=TwoWay}" />
+                                    <ToggleSwitch IsChecked="{Binding Playback.EnableFFT, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                        </fa:FASettingsExpander>
+
+                        <fa:FASettingsExpander Header="个性化" Description="窗口材质、界面字体、自定义背景图与导航显示" IsExpanded="True">
+                            <fa:FASettingsExpander.IconSource>
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE771;" />
+                            </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="使用亚克力窗口背景" Description="关闭此选项则在支持的桌面平台上使用 Mica">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.AcrylicBackgroundStatus, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="自定义 Acrylic 参数" IsVisible="{Binding UI.AcrylicBackgroundStatus}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.CustomAcrylic, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="TintOpacity 值" IsVisible="{Binding UI.AcrylicBackgroundStatus}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Slider
+                                        x:Name="TintOpacitySlider"
+                                        Width="180"
+                                        IsEnabled="{Binding UI.CustomAcrylic}"
+                                        Maximum="1"
+                                        Minimum="0"
+                                        TickFrequency="0.01"
+                                        ValueChanged="AcrylicSlider_ValueChanged"
+                                        Value="{Binding CustomTintOpacityValue, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="TintOpacityLuminosity 值" IsVisible="{Binding UI.AcrylicBackgroundStatus}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Slider
+                                        x:Name="TintOpacityLuminositySlider"
+                                        Width="180"
+                                        IsEnabled="{Binding UI.CustomAcrylic}"
+                                        Maximum="1"
+                                        Minimum="0"
+                                        TickFrequency="0.01"
+                                        ValueChanged="AcrylicSlider_ValueChanged"
+                                        Value="{Binding CustomTintLuminosityOpacityValue, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="预览 Acrylic" IsVisible="{Binding UI.AcrylicBackgroundStatus}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Border
+                                        Width="220"
+                                        Height="60"
+                                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                        BorderThickness="1"
+                                        ClipToBounds="True"
+                                        CornerRadius="8">
+                                        <Grid>
+                                            <Border>
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                                        <GradientStop Offset="0" Color="#FF3B82F6" />
+                                                        <GradientStop Offset="0.5" Color="#FF8B5CF6" />
+                                                        <GradientStop Offset="1" Color="#FFEC4899" />
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                            </Border>
+                                            <controls:WinUIAcrylicLayer
+                                                x:Name="PreviewAcrylic"
+                                                CornerRadius="8"
+                                                TintOpacity="0.6" />
+                                        </Grid>
+                                    </Border>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="界面字体" Description="部分控件需重启应用后生效">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ComboBox
+                                        x:Name="UiFontBox"
+                                        MinWidth="200"
+                                        SelectionChanged="UiFontBox_SelectionChanged">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="local:Settings+FontInfo">
+                                                <TextBlock Text="{Binding Name}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="自定义主页面背景图">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Click="PickBackgroundImage_Click" Content="选择图片" />
+                                        <Button
+                                            Click="RemoveBackgroundImage_Click"
+                                            Content="移除"
+                                            IsVisible="{Binding UI.HasCustomBackground}" />
+                                    </StackPanel>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="背景图不透明度 (%)" IsVisible="{Binding UI.HasCustomBackground}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Slider Width="180" Minimum="5" Maximum="100" Value="{Binding UI.BackgroundImageOpacity, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="背景图模糊度" IsVisible="{Binding UI.HasCustomBackground}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Slider Width="180" Minimum="0" Maximum="60" Value="{Binding UI.BackgroundImageBlur, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="背景图填充方式" IsVisible="{Binding UI.HasCustomBackground}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ComboBox MinWidth="120" SelectedIndex="{Binding UI.BackgroundImageStretch, Mode=TwoWay}">
+                                        <ComboBoxItem Content="填充" />
+                                        <ComboBoxItem Content="适应" />
+                                        <ComboBoxItem Content="拉伸" />
+                                        <ComboBoxItem Content="原始大小" />
+                                    </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="无图模式" Description="节省流量并减少图片内存占用">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.NoImage, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="PlayBar 脱离窗口边缘">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.PlayBarMargin, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="歌词界面专辑封面不裁剪为正方形">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.ExpandedPlayerFullCover, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="显示发现及评论入口">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.NotClearMode, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="在主界面未播放时隐藏 PlayBar">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.HidePlaybarOnHome, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="自动隐藏 PlayBar">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.AutoHidePlaybar, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="自动隐藏 PlayBar 时间 (秒)" IsVisible="{Binding UI.AutoHidePlaybar}">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <Slider
+                                        Width="180"
+                                        IsSnapToTickEnabled="True"
+                                        Maximum="10"
+                                        Minimum="1"
+                                        TickFrequency="1"
+                                        Value="{Binding UI.AutoHidePlaybarTime, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
@@ -470,6 +968,62 @@
                                 </ItemsControl>
                             </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
+
+                        <fa:FASettingsExpander Header="特效设置" Description="模糊、呼吸动画与封面手势">
+                            <fa:FASettingsExpander.IconSource>
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE794;" />
+                            </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="歌词页面使用亚克力背景" Description="否则为一般模糊">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.ExpandedUseAcrylic, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="播放条使用封面模糊背景" Description="开启后使用专辑封面模糊替代背景亚克力">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.PlaybarBackgroundAcrylic, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="展开/收缩「歌词页面」动画">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.ExpandAnimation, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="播放条背景呼吸动画">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.PlaybarBackgroundBreath, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="歌词页面专辑封面呼吸动画" Description="与阴影冲突">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.ExpandAlbumBreath, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="表头启用封面主题色">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.ListHeaderAcrylicBlur, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="歌单列表项背景模糊">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.ItemOfListBackgroundAcrylicBlur, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="启用触摸手势控制 (歌词页面-专辑封面)">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding UI.EnableTouchGestureAction, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="触摸手势模式">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ComboBox SelectedIndex="{Binding UI.GestureMode, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
+                                        <ComboBoxItem Content="基本手势" />
+                                        <ComboBoxItem Content="平移" />
+                                        <ComboBoxItem Content="搓碟" />
+                                        <ComboBoxItem Content="真·搓碟" />
+                                    </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                        </fa:FASettingsExpander>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -478,35 +1032,66 @@
             <TabItem Header="存储设置">
                 <ScrollViewer>
                     <StackPanel Margin="12,12,12,150" Spacing="12">
-                        <fa:FASettingsExpander Header="目录与缓存" Description="管理下载目录、本地扫描目录与缓存空间" IsExpanded="True">
+                        <fa:FASettingsExpander Header="路径与缓存" Description="管理下载目录、本地扫描目录与缓存空间" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8B7;" />
                             </fa:FASettingsExpander.IconSource>
                             <fa:FASettingsExpanderItem Content="下载路径" Description="{Binding Download.DownloadDirectory}">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Click="ButtonDownloadSelect_OnClick" Content="更改" />
-                                        <Button Click="ButtonDownloadReset_OnClick" Content="重置" />
+                                        <Button
+                                            Click="ButtonDownloadReset_OnClick"
+                                            Content="恢复默认"
+                                            IsVisible="{Binding Download.DownloadDirectoryIsCustom}" />
+                                        <Button Click="ButtonDownloadSelect_OnClick" Content="选择" />
                                     </StackPanel>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="本地音乐扫描目录" Description="{Binding LocalLibrary.SearchDirectory}">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Click="ButtonSearchingSelect_OnClick" Content="更改" />
-                                        <Button Click="ButtonSearchingReset_OnClick" Content="重置" />
+                                        <Button
+                                            Click="ButtonSearchingReset_OnClick"
+                                            Content="恢复默认"
+                                            IsVisible="{Binding LocalLibrary.SearchDirectoryIsCustom}" />
+                                        <Button Click="ButtonSearchingSelect_OnClick" Content="选择" />
                                     </StackPanel>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="缓存目录" Description="{Binding Playback.CacheDirectory}">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button Click="ButtonCacheSelect_OnClick" Content="更改" />
-                                        <Button Click="ButtonCacheReset_OnClick" Content="重置" />
+                                        <Button
+                                            Click="ButtonCacheReset_OnClick"
+                                            Content="恢复默认"
+                                            IsVisible="{Binding Playback.CacheDirectoryIsCustom}" />
+                                        <Button Click="ButtonCacheSelect_OnClick" Content="选择" />
                                     </StackPanel>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem x:Name="CacheLimitCard" Content="缓存管理" Description="计算中...">
+                            <fa:FASettingsExpanderItem x:Name="CacheLimitCard" Content="最大缓存大小" Description="计算中...">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <NumericUpDown
+                                            Width="120"
+                                            Increment="1"
+                                            IsVisible="{Binding Playback.CacheLimitIsCustom}"
+                                            Maximum="4096"
+                                            Minimum="0.5"
+                                            PlaceholderText="GB"
+                                            Value="{Binding Playback.CacheLimitGB, Mode=TwoWay}" />
+                                        <ComboBox MinWidth="120" SelectedIndex="{Binding Playback.CacheLimitIndex, Mode=TwoWay}">
+                                            <ComboBoxItem Content="1 GB" />
+                                            <ComboBoxItem Content="5 GB" />
+                                            <ComboBoxItem Content="10 GB" />
+                                            <ComboBoxItem Content="15 GB" />
+                                            <ComboBoxItem Content="20 GB" />
+                                            <ComboBoxItem Content="自定义大小" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="清理数据" Description="清理磁盘缓存或播放历史记录">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Button Click="BtnClearCache_Click" Content="清空缓存" />
@@ -516,13 +1101,62 @@
                             </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
 
-                        <fa:FASettingsExpander Header="下载选项" Description="下载命名、歌词与标签写入">
+                        <fa:FASettingsExpander Header="名称设置" Description="自定义下载文件命名模板与重名处理" IsExpanded="True">
+                            <fa:FASettingsExpander.IconSource>
+                                <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE8AC;" />
+                            </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="下载文件命名">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBox Width="240" Text="{Binding Download.DownloadFileName, Mode=TwoWay}" />
+                                        <Button ToolTip.Tip="查看可用占位符">
+                                            <Button.Flyout>
+                                                <Flyout>
+                                                    <StackPanel MaxWidth="260" Spacing="4">
+                                                        <TextBlock FontWeight="SemiBold" Text="可用占位符" />
+                                                        <TextBlock Text="{}{$SINGER} : 歌手" />
+                                                        <TextBlock Text="{}{$ALBUM} : 专辑" />
+                                                        <TextBlock Text="{}{$SONGNAME} : 歌曲名" />
+                                                        <TextBlock Text="{}{$INDEX} : 序号" />
+                                                        <TextBlock Text="{}{$CDNAME} : CD 名称" />
+                                                        <TextBlock Text="{}{$SONGID} : 歌曲 ID" />
+                                                    </StackPanel>
+                                                </Flyout>
+                                            </Button.Flyout>
+                                            <fa:FAFontIcon Glyph="&#xE946;" />
+                                        </Button>
+                                    </StackPanel>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="下载重名解决方法">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ComboBox SelectedIndex="{Binding Download.DownloadNameOccupySolution, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
+                                        <ComboBoxItem Content="跳过" />
+                                        <ComboBoxItem Content="覆盖" />
+                                        <ComboBoxItem Content="追加 ID" />
+                                        <ComboBoxItem Content="仅更新信息" />
+                                    </ComboBox>
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                        </fa:FASettingsExpander>
+
+                        <fa:FASettingsExpander Header="下载选项" Description="本地优先播放、歌词与标签写入" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE896;" />
                             </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="优先播放已下载的歌曲" Description="播放网易云歌曲时，如果已经下载过就直接播放本地文件">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Download.PreferDownloadedFile, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="同时下载歌词">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Lyric.DownloadLyric, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="同时下载翻译">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Lyric.DownloadTranslation, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="写入音乐元数据标签">
@@ -537,7 +1171,7 @@
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="最大同时下载任务数">
                                 <fa:FASettingsExpanderItem.Footer>
-                                    <NumericUpDown Minimum="1" Maximum="10" Increment="1" Value="{Binding Download.MaxDownloadCount, Mode=TwoWay}" />
+                                    <NumericUpDown Minimum="1" Maximum="100" Increment="1" Value="{Binding Download.MaxDownloadCount, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                         </fa:FASettingsExpander>
@@ -549,10 +1183,21 @@
             <TabItem Header="实验室">
                 <ScrollViewer>
                     <StackPanel Margin="12,12,12,150" Spacing="12">
-                        <fa:FASettingsExpander Header="网络与高级选项" Description="代理、请求协议、缓存与调试开关" IsExpanded="True">
+                        <fa:FAInfoBar
+                            IsClosable="False"
+                            IsOpen="True"
+                            Message="如无特别说明，请勿随意修改此选项卡内容"
+                            Severity="Warning" />
+
+                        <fa:FASettingsExpander Header="网络与高级选项" Description="代理、请求协议、缓存、SMTC 与调试开关" IsExpanded="True">
                             <fa:FASettingsExpander.IconSource>
                                 <fa:FAFontIconSource FontFamily="{StaticResource HyPlayerIconFontFamily}" Glyph="&#xE90F;" />
                             </fa:FASettingsExpander.IconSource>
+                            <fa:FASettingsExpanderItem Content="低精度 SMTC 时间同步" Description="使用全局时钟每 5 秒同步系统媒体控件的播放进度，降低同步频率；更改后立即生效">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Playback.LowPrecisionSmtcTimelineSync, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="X-Real-IP" Description="置空不设置">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -561,17 +1206,27 @@
                                     </StackPanel>
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="启用系统代理" Description="更改此选项后需要重启 HyPlayer">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Api.EnableProxy, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="请求时降级 HTTPS 为 HTTP">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Api.UseHttp, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="开启请求数据缓存">
+                            <fa:FASettingsExpanderItem Content="获取歌曲时降级 HTTPS 为 HTTP">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Api.UseHttpWhenGettingSongs, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="开启请求数据缓存" Description="将会在第二次请求时加速请求，离线时从本地缓存获取">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Api.EnableApiCache, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="开启播放音频缓存">
+                            <fa:FASettingsExpanderItem Content="开启播放音频缓存" Description="关闭后仅 FLAC 仍会随切随删">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Playback.EnableCache, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
@@ -581,14 +1236,29 @@
                                     <ToggleSwitch IsChecked="{Binding Api.SongUrlLazyGet, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="使用贪婪加载" Description="自动加载更多列表项，每 3 秒一次请求">
+                            <fa:FASettingsExpanderItem Content="使用贪婪加载" Description="自动加载更多列表项，每 3 秒一次请求，可能会导致风控">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Api.GreedilyLoadPlayContainerItems, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="贪婪加载完成时自动添加到播放列表">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Api.AutoAddGreedilyLoadedSongsToPlayList, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="开启高级音乐历史存储 (超过 100 首)">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding LocalLibrary.AdvancedMusicHistoryStorage, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="本地文件扫描渐进式加载">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding LocalLibrary.LocalProgressiveLoad, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="私人 FM 时使用私人 DJ">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Playback.UseAiDj, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="保持屏幕常亮">
@@ -598,9 +1268,14 @@
                                         IsCheckedChanged="DisplayMaintain_IsCheckedChanged" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
-                            <fa:FASettingsExpanderItem Content="尝试绕过 CheckToken 接口">
+                            <fa:FASettingsExpanderItem Content="尝试绕过 CheckToken 接口" Description="可能被检测">
                                 <fa:FASettingsExpanderItem.Footer>
                                     <ToggleSwitch IsChecked="{Binding Api.EnableCheckTokenApi, Mode=TwoWay}" />
+                                </fa:FASettingsExpanderItem.Footer>
+                            </fa:FASettingsExpanderItem>
+                            <fa:FASettingsExpanderItem Content="LyricRenderer 调试模式">
+                                <fa:FASettingsExpanderItem.Footer>
+                                    <ToggleSwitch IsChecked="{Binding Lyric.LyricRendererDebugMode, Mode=TwoWay}" />
                                 </fa:FASettingsExpanderItem.Footer>
                             </fa:FASettingsExpanderItem>
                             <fa:FASettingsExpanderItem Content="ExpandedPlayer 调试模式" Description="在展开播放器右上角显示 FPS 与帧耗时信息">
@@ -759,7 +1434,7 @@
                                             <ComboBox
                                                 x:Name="UpdateSource"
                                                 SelectedIndex="{Binding UI.UpdateSource, Mode=TwoWay, Converter={StaticResource EnumToIntConverter}}">
-                                                <ComboBoxItem Content="Microsoft Store" />
+                                                <ComboBoxItem Content="Microsoft Store" IsEnabled="{Binding SupportsStoreUpdate}" />
                                                 <ComboBoxItem Content="Release" />
                                                 <ComboBoxItem Content="Canary" IsEnabled="{Binding UI.CanaryChannelAvailability}" />
                                                 <ComboBoxItem Content="GitHub" />

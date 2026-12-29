@@ -4,6 +4,7 @@ using HyPlayer.Features.Playback.Services;
 using HyPlayer.Platform.AppData;
 using HyPlayer.Platform.Storage;
 using HyPlayer.Platform.Storage.Cache;
+using HyPlayer.Playback.Abstractions.Interfaces;
 
 namespace HyPlayer.Domain.Settings;
 
@@ -378,7 +379,9 @@ public partial class PlaybackSettings : SettingsBase
 
     private void UpdateFftProcessing()
     {
-        // PORT-TODO(M4): Wire FFT processing toggle when cross-platform spectrum visualization is restored.
+        var player = Ioc.Default.GetService<IPlayer>();
+        if (player is not null)
+            player.EnableFFTProcessing = EnableFFT || ShowSpectrum;
     }
 
     /// <summary>

@@ -3,7 +3,7 @@
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <Nullable>disable</Nullable>
-    <UseUwp>true</UseUwp>
+    <UseUwp Condition="'$(HyPlayerUseUwp)' == 'true'">true</UseUwp>
     <DefaultLanguage>zh-CN</DefaultLanguage>
     <IsAotCompatible>true</IsAotCompatible>
     <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <DefineConstants>$(DefineConstants);HYPLAYER_WINDOWS</DefineConstants>
+        <RootNamespace>HyPlayer.WinDesktop</RootNamespace>
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+        <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+        <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+        <WindowsSdkPackageVersion>10.0.26100.87</WindowsSdkPackageVersion>
+        <Nullable>annotations</Nullable>
+        <DefaultLanguage>zh-CN</DefaultLanguage>
+        <LangVersion>preview</LangVersion>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+        <NoWarn>IL2026;IL3050</NoWarn>
+        <Platforms>x64;ARM64</Platforms>
+        <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\HyPlayer\HyPlayer.csproj" />
+        <ProjectReference Include="..\HyPlayer.UWP.Chopin\HyPlayer.UWP.Chopin.csproj" />
+        <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+        <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
+        <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    </ItemGroup>
+
+    <!-- Reuse upstream Windows-only Chopin/WinRT source files kept in HyPlayer/ without duplicating them. -->
+    <ItemGroup>
+        <Compile Include="..\HyPlayer\Platform\Playback\MediaSources\DecodeAheadPump.cs" Link="Platform\Playback\MediaSources\DecodeAheadPump.cs" />
+        <Compile Include="..\HyPlayer\Platform\Playback\MediaSources\DeferredStreamCleanup.cs" Link="Platform\Playback\MediaSources\DeferredStreamCleanup.cs" />
+        <Compile Include="..\HyPlayer\Platform\Playback\MediaSources\FlacFrameLocator.cs" Link="Platform\Playback\MediaSources\FlacFrameLocator.cs" />
+        <Compile Include="..\HyPlayer\Platform\Playback\MediaSources\RechunkedAudioSource.cs" Link="Platform\Playback\MediaSources\RechunkedAudioSource.cs" />
+        <Compile Include="..\HyPlayer\Features\Settings\Services\DolbyDecodeTest.cs" Link="Platform\Playback\DolbyDecodeTest.cs" />
+        <Compile Include="..\HyPlayer\Features\Playback\Services\ToastLyricContent.cs" Link="Platform\System\ToastLyricContent.cs" />
+        <Compile Include="..\HyPlayer\Features\Playback\Services\ToastLyricService.cs" Link="Platform\System\ToastLyricService.cs" />
+        <Compile Include="..\HyPlayer\Features\Playback\AutoMix\AutoMixEngine.cs" Link="Platform\Playback\AutoMix\AutoMixEngine.cs" />
+        <Compile Include="..\HyPlayer\Features\Playback\AutoMix\MixVoice.cs" Link="Platform\Playback\AutoMix\MixVoice.cs" />
+        <Compile Include="..\HyPlayer\Features\Playback\AutoMix\TapAligner.cs" Link="Platform\Playback\AutoMix\TapAligner.cs" />
+    </ItemGroup>
+</Project>

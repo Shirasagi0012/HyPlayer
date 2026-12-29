@@ -2,7 +2,7 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Models;
 
 namespace HyPlayer.Platform.Playback.AudioServices;
 

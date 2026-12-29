@@ -41,15 +41,63 @@ using HyPlayer.PlayCore.Abstraction.Interfaces.Playback;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models.Notifications;
 using HyPlayer.PlayCore.PlayListControllers;
-using HyPlayer.Playback.Audio;
+using HyPlayer.Playback.Abstractions.Interfaces;
 using HyPlayer.Shell.Playback;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
 
 namespace HyPlayer.Composition;
 
+internal sealed class PlatformServiceRegistrar(IDepository depository)
+{
+    private readonly System.Collections.Generic.HashSet<System.Type> _registered = [];
+
+    public IDepository Depository => depository;
+
+    public void AddSingleton<TService, TImpl>()
+        where TService : class
+        where TImpl : class, TService
+    {
+        depository.AddSingleton<TService, TImpl>();
+        _registered.Add(typeof(TService));
+    }
+
+    public void AddSingleton<TImpl>()
+        where TImpl : class
+    {
+        depository.AddSingleton<TImpl>();
+        _registered.Add(typeof(TImpl));
+    }
+
+    public void AddSingleton<TService>(TService instance)
+        where TService : class
+    {
+        depository.AddSingleton<TService>(instance);
+        _registered.Add(typeof(TService));
+    }
+
+    public void Add(
+        System.Type serviceType,
+        System.Type implementationType,
+        DependencyLifetime lifetime,
+        System.Func<IDepository, object> implementationFactory)
+    {
+        depository.Add(serviceType, implementationType, lifetime, implementationFactory: implementationFactory);
+        _registered.Add(serviceType);
+    }
+
+    internal void RegisterFallback<TService, TImpl>()
+        where TService : class
+        where TImpl : class, TService
+    {
+        if (!_registered.Contains(typeof(TService)))
+            depository.AddSingleton<TService, TImpl>();
+    }
+}
+
 internal static partial class HyPlayerComposition
 {
-    internal static System.Action<IDepository>? RegisterSystemServices { get; set; }
+    internal static System.Action<IDepository>? RegisterAudioEngine { get; set; }
+    internal static System.Action<IDepository>? RegisterAutoMixTransition { get; set; }
+    internal static System.Action<PlatformServiceRegistrar>? RegisterSystemServices { get; set; }
 
     public static void ConfigureCoreServices(IDepository depository)
     {
@@ -141,12 +189,15 @@ internal static partial class HyPlayerComposition
             implementationFactory: dep => dep.Resolve<MediaSourceService>());
 
         depository.AddSingleton<FFTProcessor>();
-        depository.AddSingleton<MiniaudioPlayer>();
-        depository.Add(
-            typeof(IPlayer),
-            typeof(MiniaudioPlayer),
-            DependencyLifetime.Singleton,
-            implementationFactory: dep => dep.Resolve<MiniaudioPlayer>());
+        if (RegisterAudioEngine is { } registerAudio)
+        {
+            registerAudio(depository);
+        }
+        else
+        {
+            throw new System.InvalidOperationException(
+                "No platform audio engine was registered. Set HyPlayerComposition.RegisterAudioEngine in the host entry point.");
+        }
     }
 
     private static void ConfigurePlayCore(IDepository depository)
@@ -191,6 +242,11 @@ internal static partial class HyPlayerComposition
             DependencyLifetime.Singleton,
             implementationFactory: dep => dep.Resolve<Chopin>());
         depository.AddSingleton<NativeAudioService>();
+        depository.Add(
+            typeof(IPlaybackAudioController),
+            typeof(NativeAudioService),
+            DependencyLifetime.Singleton,
+            implementationFactory: dep => dep.Resolve<NativeAudioService>());
         depository.Add(
             typeof(AudioServiceBase),
             typeof(NativeAudioService),
@@ -264,7 +320,10 @@ internal static partial class HyPlayerComposition
         depository.AddSingleton<ITrackTransition, GaplessTransition>();
         depository.AddSingleton<ITrackTransition, CrossFadeTransition>();
         depository.AddSingleton<ITrackTransition, FadeTransition>();
-        depository.AddSingleton<ITrackTransition, AutoMixTransition>();
+        if (RegisterAutoMixTransition is { } registerAutoMix)
+            registerAutoMix(depository);
+        else
+            depository.AddSingleton<ITrackTransition, AutoMixTransition>();
         depository.AddSingleton<IDynamicCoverService, DynamicCoverService>();
         depository.AddSingleton<IListenTogetherPrompt, ListenTogetherPrompt>();
         depository.AddSingleton<IListenTogetherService, ListenTogetherService>();
@@ -314,7 +373,6 @@ internal static partial class HyPlayerComposition
         depository.AddSingleton<IUserLibraryStateService, UserLibraryStateService>();
         depository.AddSingleton<IHistoryService, HistoryService>();
         depository.AddSingleton<IDownloadService, DownloadService>();
-        depository.AddSingleton<IDisplayKeepAwakeService, DisplayKeepAwakeService>();
         depository.AddSingleton<IKawazuStateService, KawazuStateService>();
         depository.AddSingleton<IDiagnosticsStateService, DiagnosticsStateService>();
         depository.AddSingleton<IGlobalTimerService, GlobalTimerService>();
@@ -322,13 +380,20 @@ internal static partial class HyPlayerComposition
         depository.AddSingleton<IPlaylistCollectionChangeNotifier, PlaylistCollectionChangeNotifier>();
         depository.AddSingleton<IPodcastLibraryService, PodcastLibraryService>();
 
+        var registrar = new PlatformServiceRegistrar(depository);
         if (RegisterSystemServices is { } register)
         {
-            register(depository);
-            return;
+            register(registrar);
         }
 
-        depository.AddSingleton<ISystemMediaSessionService, UnsupportedSystemMediaSessionService>();
-        depository.AddSingleton<ISystemNotificationService, UnsupportedSystemNotificationService>();
+        registrar.RegisterFallback<ISystemMediaSessionService, UnsupportedSystemMediaSessionService>();
+        registrar.RegisterFallback<ISystemNotificationService, UnsupportedSystemNotificationService>();
+        registrar.RegisterFallback<IDisplayKeepAwakeService, DisplayKeepAwakeService>();
+        registrar.RegisterFallback<IAudioDeviceProvider, UnsupportedAudioDeviceProvider>();
+        registrar.RegisterFallback<IDolbyDecodeTester, UnsupportedDolbyDecodeTester>();
+        registrar.RegisterFallback<IPowerMonitorService, UnsupportedPowerMonitorService>();
+        registrar.RegisterFallback<IDesktopLyricService, UnsupportedDesktopLyricService>();
+        registrar.RegisterFallback<IStoreUpdateProvider, UnsupportedStoreUpdateProvider>();
+        registrar.RegisterFallback<IPlatformAudioDecoder, UnsupportedPlatformAudioDecoder>();
     }
 }

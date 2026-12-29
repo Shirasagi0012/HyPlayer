@@ -11,7 +11,8 @@ using HyPlayer.PlayCore.Abstraction.Interfaces.Playback;
 using HyPlayer.PlayCore.Abstraction.Interfaces.Provider;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 
 namespace HyPlayer.Platform.Playback.MediaSources;
 
@@ -20,16 +21,19 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
     private readonly PlaybackSettings _playbackSettings;
     private readonly Dictionary<string, IMediaSourceProvider> _providers;
     private readonly NeteaseSongUrlResolver _urlResolver;
+    private readonly IPlayer _player;
 
     public MediaSourceService(
         IEnumerable<IMediaSourceProvider> providers,
         NeteaseSongUrlResolver urlResolver,
-        PlaybackSettings playbackSettings)
+        PlaybackSettings playbackSettings,
+        IPlayer player)
     {
         _providers = providers?.ToDictionary(provider => provider.Id, StringComparer.Ordinal)
                      ?? throw new ArgumentNullException(nameof(providers));
         _urlResolver = urlResolver ?? throw new ArgumentNullException(nameof(urlResolver));
         _playbackSettings = playbackSettings ?? throw new ArgumentNullException(nameof(playbackSettings));
+        _player = player ?? throw new ArgumentNullException(nameof(player));
     }
 
     public async Task PrefetchAsync(SingleSongBase song, CancellationToken ct)
@@ -145,7 +149,7 @@ public sealed class MediaSourceService : IMediaSourceService, IPlaybackQualitySe
         CancellationToken ctk = default)
     {
         return provider is NeteaseProvider.NeteaseProvider
-            ? ResolveAsync(song, qualityTag, ctk)
+            ? ResolveAsync(song, qualityTag, ctk, allowDolby: _player.SupportsDolbyNativePlayback && _playbackSettings.PreferDolbyAtmos)
             : provider.GetMusicResourceAsync(song, qualityTag, ctk);
     }
 

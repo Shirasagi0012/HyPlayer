@@ -54,6 +54,13 @@
                             MaxLines="1"
                             Text="{Binding LineTwo}"
                             TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                            IsVisible="{Binding LineThree, Converter={StaticResource EmptyStringToVisibilityConverter}}"
+                            MaxLines="1"
+                            Text="{Binding LineThree}"
+                            TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Button
                         Grid.Column="2"
@@ -75,42 +82,62 @@
 
     <ScrollViewer>
         <Grid RowDefinitions="Auto,*">
-            <Border
-                Grid.Row="0"
-                Padding="24"
-                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                BorderThickness="0,0,0,1">
-                <DockPanel x:Name="GridPersonalInformation" LastChildFill="True">
-                    <uiControls:PersonPicture
-                        x:Name="UserAvatar"
-                        Width="112"
-                        Height="112"
-                        Margin="0,0,20,0"
-                        DockPanel.Dock="Left"
-                        DisplayName="{Binding ViewModel.User.Name}"
-                        ProfilePicture="{Binding ViewModel.User.AvatarUrl}" />
-                    <StackPanel
-                        x:Name="StackPanelUserInfo"
-                        VerticalAlignment="Center"
-                        Spacing="6">
-                        <SelectableTextBlock
-                            x:Name="TextBoxUserName"
-                            FontSize="28"
-                            FontWeight="Bold"
-                            Text="{Binding ViewModel.User.Name}" />
-                        <SelectableTextBlock
-                            x:Name="TextBoxSignature"
-                            FontSize="15"
-                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                            Text="{Binding ViewModel.User.Description}"
-                            TextWrapping="Wrap" />
-                        <uiControls:LoadStateView
-                            HorizontalAlignment="Left"
-                            State="{Binding ViewModel.ProfileLoad}" />
-                    </StackPanel>
-                </DockPanel>
-            </Border>
+            <Grid Grid.Row="0" ClipToBounds="True">
+                <frieren:ImageEx
+                    x:Name="RectangleImageBack"
+                    IsCacheEnabled="True"
+                    IsHitTestVisible="False"
+                    IsVisible="{Binding ShowHeaderBlur}"
+                    Source="{Binding ViewModel.User.AvatarUrl}"
+                    Stretch="UniformToFill">
+                    <frieren:ImageEx.Effect>
+                        <BlurEffect Radius="48" />
+                    </frieren:ImageEx.Effect>
+                </frieren:ImageEx>
+                <uiControls:WinUIAcrylicLayer
+                    x:Name="HeaderAcrylic"
+                    IsVisible="{Binding ShowHeaderBlur}"
+                    TintOpacity="0.65"
+                    UseBackdropBlur="False" />
+                <Border
+                    Padding="24"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="0,0,0,1"
+                    Opacity="{Binding HeaderOverlayOpacity}">
+                </Border>
+                <Border Padding="24">
+                    <DockPanel x:Name="GridPersonalInformation" LastChildFill="True">
+                        <uiControls:PersonPicture
+                            x:Name="UserAvatar"
+                            Width="112"
+                            Height="112"
+                            Margin="0,0,20,0"
+                            DockPanel.Dock="Left"
+                            DisplayName="{Binding ViewModel.User.Name}"
+                            ProfilePicture="{Binding ViewModel.User.AvatarUrl}" />
+                        <StackPanel
+                            x:Name="StackPanelUserInfo"
+                            VerticalAlignment="Center"
+                            Spacing="6">
+                            <SelectableTextBlock
+                                x:Name="TextBoxUserName"
+                                FontSize="28"
+                                FontWeight="Bold"
+                                Text="{Binding ViewModel.User.Name}" />
+                            <SelectableTextBlock
+                                x:Name="TextBoxSignature"
+                                FontSize="15"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Text="{Binding ViewModel.User.Description}"
+                                TextWrapping="Wrap" />
+                            <uiControls:LoadStateView
+                                HorizontalAlignment="Left"
+                                State="{Binding ViewModel.ProfileLoad}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Grid>
 
             <Grid
                 x:Name="MainGrid"

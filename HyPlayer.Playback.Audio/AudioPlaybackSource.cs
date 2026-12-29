@@ -2,8 +2,8 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 using HyPlayer.UWP.Chopin.Dsp;
 
 namespace HyPlayer.Playback.Audio;
@@ -38,16 +38,22 @@ public sealed class AudioPlaybackSource : IPlaybackSource
     // Position tracked in source-time seconds (updated by audio callback & Seek)
     private long _positionBits;
 
-    // Smooth per-source volume ramp state (mutated by caller, consumed on audio thread)
+    // Smooth per-source volume ramp & separate audio gain state (mutated by caller, consumed on audio thread)
     private double _outputVolume = 1d;
+    private long _audioGainBits = BitConverter.DoubleToInt64Bits(1d);
+    private readonly object _rampLock = new();
+    private TaskCompletionSource<bool>? _activeRampCompletion;
     private long _targetVolumeBits = BitConverter.DoubleToInt64Bits(1d);
     private int _targetRampFrames;
+    private int _targetRampCurve;
     private int _volumeVersion;
     private int _appliedVolumeVersion;
-    private double _currentGain = 1d;
-    private double _rampEndGain = 1d;
-    private double _rampStep;
-    private int _rampRemaining;
+    private double _currentVolume = 1d;
+    private double _rampStartVolume = 1d;
+    private double _rampEndVolume = 1d;
+    private int _rampTotalFrames;
+    private int _rampElapsedFrames;
+    private FadeCurve _rampCurve = FadeCurve.Linear;
 
     // Speed DSP instances (owned exclusively by decode thread)
     private SpeedResampler? _speedResampler;
@@ -87,6 +93,8 @@ public sealed class AudioPlaybackSource : IPlaybackSource
 
     internal double OutputVolume => Volatile.Read(ref _outputVolume);
 
+    internal double AudioGain => BitConverter.Int64BitsToDouble(Volatile.Read(ref _audioGainBits));
+
     internal double Speed => BitConverter.Int64BitsToDouble(Volatile.Read(ref _speedBits));
 
     private long _speedBits = BitConverter.DoubleToInt64Bits(1d);
@@ -97,24 +105,27 @@ public sealed class AudioPlaybackSource : IPlaybackSource
         private set => Volatile.Write(ref _positionBits, BitConverter.DoubleToInt64Bits(value));
     }
 
-    public Task CreatePlaybackSource() => OpenAsync(0);
+    public Task CreatePlaybackSource() => OpenAsync(0, CancellationToken.None);
 
-    internal Task OpenAsync(int requestedTargetSampleRate)
+    internal Task OpenAsync(int requestedTargetSampleRate, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
         if (IsOpen)
             return Task.CompletedTask;
 
-        return Task.Run(() => OpenAndPrime(requestedTargetSampleRate));
+        return Task.Run(() => OpenAndPrime(requestedTargetSampleRate, cancellationToken), cancellationToken);
     }
 
-    private unsafe void OpenAndPrime(int requestedTargetSampleRate)
+    private unsafe void OpenAndPrime(int requestedTargetSampleRate, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
         lock (_decoderLock)
         {
             if (_disposed)
                 throw new ObjectDisposedException(nameof(AudioPlaybackSource));
+            cancellationToken.ThrowIfCancellationRequested();
             if (_decoder != 0)
                 return;
 
@@ -164,6 +175,12 @@ public sealed class AudioPlaybackSource : IPlaybackSource
             {
                 var err = NativeAudioBindings.ReadUtf8Error(errBuf, 512);
                 throw new AudioPlaybackException($"Failed to open audio source: {err}");
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                NativeAudioBindings.DecoderClose(handle);
+                cancellationToken.ThrowIfCancellationRequested();
             }
 
             if (NativeAudioBindings.DecoderGetInfo(handle, out var info) == 0)
@@ -237,8 +254,15 @@ public sealed class AudioPlaybackSource : IPlaybackSource
         }
     }
 
+    internal void SetAudioGain(double audioGain)
+    {
+        var clamped = double.IsFinite(audioGain) && audioGain > 0d ? Math.Clamp(audioGain, 0d, 4d) : 1d;
+        Volatile.Write(ref _audioGainBits, BitConverter.DoubleToInt64Bits(clamped));
+    }
+
     internal void SetVolumeImmediate(double newVolume)
     {
+        CancelPendingRamp();
         var clamped = Math.Clamp(double.IsFinite(newVolume) ? newVolume : 1d, 0d, 1d);
         Volatile.Write(ref _outputVolume, clamped);
         Volatile.Write(ref _targetVolumeBits, BitConverter.DoubleToInt64Bits(clamped));
@@ -246,19 +270,59 @@ public sealed class AudioPlaybackSource : IPlaybackSource
         // if playing, apply a tiny 5ms anti-click ramp.
         var antiClickFrames = _isPlaying ? Math.Max(1, _outputSampleRate / 200) : 0;
         Volatile.Write(ref _targetRampFrames, antiClickFrames);
+        Volatile.Write(ref _targetRampCurve, (int)FadeCurve.Linear);
         Interlocked.Increment(ref _volumeVersion);
     }
 
-    internal void SlideVolume(double newVolume, TimeSpan duration)
+    internal Task<bool> RampVolumeAsync(double newVolume, TimeSpan duration, FadeCurve curve)
     {
         var clamped = Math.Clamp(double.IsFinite(newVolume) ? newVolume : 1d, 0d, 1d);
-        Volatile.Write(ref _outputVolume, clamped);
-        Volatile.Write(ref _targetVolumeBits, BitConverter.DoubleToInt64Bits(clamped));
         var frames = duration > TimeSpan.Zero
             ? (int)Math.Clamp(Math.Round(duration.TotalSeconds * _outputSampleRate), 0, _outputSampleRate * 60)
             : 0;
+
+        if (frames <= 1 || !_isPlaying)
+        {
+            SetVolumeImmediate(clamped);
+            return Task.FromResult(true);
+        }
+
+        TaskCompletionSource<bool> tcs;
+        lock (_rampLock)
+        {
+            _activeRampCompletion?.TrySetResult(false);
+            tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _activeRampCompletion = tcs;
+        }
+
+        Volatile.Write(ref _outputVolume, clamped);
+        Volatile.Write(ref _targetVolumeBits, BitConverter.DoubleToInt64Bits(clamped));
         Volatile.Write(ref _targetRampFrames, frames);
+        Volatile.Write(ref _targetRampCurve, (int)curve);
         Interlocked.Increment(ref _volumeVersion);
+        return tcs.Task;
+    }
+
+    private void CancelPendingRamp()
+    {
+        TaskCompletionSource<bool>? previous;
+        lock (_rampLock)
+        {
+            previous = _activeRampCompletion;
+            _activeRampCompletion = null;
+        }
+        previous?.TrySetResult(false);
+    }
+
+    private void CompleteActiveRamp()
+    {
+        TaskCompletionSource<bool>? current;
+        lock (_rampLock)
+        {
+            current = _activeRampCompletion;
+            _activeRampCompletion = null;
+        }
+        current?.TrySetResult(true);
     }
 
     internal void SetSpeed(double speed, bool preservePitch)
@@ -357,29 +421,51 @@ public sealed class AudioPlaybackSource : IPlaybackSource
         {
             SyncVolumeRamp();
 
-            var gain = _currentGain;
-            var step = _rampStep;
-            var rem = _rampRemaining;
-            var endGain = _rampEndGain;
+            var audioGain = AudioGain;
+            var current = _currentVolume;
+            var total = _rampTotalFrames;
+            var elapsed = _rampElapsedFrames;
+            var start = _rampStartVolume;
+            var end = _rampEndVolume;
+            var curve = _rampCurve;
+            var rampFinished = false;
 
             for (var i = 0; i < readFrames; i++)
             {
-                if (rem > 0)
+                if (total > 0)
                 {
-                    gain += step;
-                    rem--;
-                    if (rem == 0)
-                        gain = endGain;
+                    elapsed++;
+                    if (elapsed >= total)
+                    {
+                        current = end;
+                        total = 0;
+                        elapsed = 0;
+                        rampFinished = true;
+                    }
+                    else
+                    {
+                        var t = elapsed / (double)total;
+                        var shaped = curve == FadeCurve.EqualPower
+                            ? (end >= start ? Math.Sin(t * Math.PI / 2d) : 1d - Math.Cos(t * Math.PI / 2d))
+                            : t;
+                        current = start + (end - start) * shaped;
+                    }
                 }
 
-                var g = (float)gain;
+                var g = (float)(current * audioGain);
                 var idx = i * Channels;
                 destination[idx] += scratch[idx] * g;
                 destination[idx + 1] += scratch[idx + 1] * g;
             }
 
-            _currentGain = gain;
-            _rampRemaining = rem;
+            _currentVolume = current;
+            _rampTotalFrames = total;
+            _rampElapsedFrames = elapsed;
+
+            if (rampFinished)
+            {
+                ThreadPool.QueueUserWorkItem(static state => ((AudioPlaybackSource)state!).CompleteActiveRamp(), this);
+            }
 
             var activeSpeed = Speed;
             var outRate = Volatile.Read(ref _outputSampleRate);
@@ -398,6 +484,7 @@ public sealed class AudioPlaybackSource : IPlaybackSource
             {
                 _isPlaying = false;
                 reachedEnd = true;
+                ThreadPool.QueueUserWorkItem(static state => ((AudioPlaybackSource)state!).CancelPendingRamp(), this);
             }
         }
 
@@ -413,18 +500,23 @@ public sealed class AudioPlaybackSource : IPlaybackSource
         _appliedVolumeVersion = ver;
         var target = BitConverter.Int64BitsToDouble(Volatile.Read(ref _targetVolumeBits));
         var frames = Volatile.Read(ref _targetRampFrames);
+        var curve = (FadeCurve)Volatile.Read(ref _targetRampCurve);
         if (frames <= 1)
         {
-            _currentGain = target;
-            _rampEndGain = target;
-            _rampStep = 0d;
-            _rampRemaining = 0;
+            _currentVolume = target;
+            _rampStartVolume = target;
+            _rampEndVolume = target;
+            _rampTotalFrames = 0;
+            _rampElapsedFrames = 0;
+            _rampCurve = FadeCurve.Linear;
         }
         else
         {
-            _rampEndGain = target;
-            _rampStep = (target - _currentGain) / frames;
-            _rampRemaining = frames;
+            _rampStartVolume = _currentVolume;
+            _rampEndVolume = target;
+            _rampTotalFrames = frames;
+            _rampElapsedFrames = 0;
+            _rampCurve = curve;
         }
     }
 
@@ -469,7 +561,6 @@ public sealed class AudioPlaybackSource : IPlaybackSource
                     continue;
                 }
 
-                // Flush any leftover frames from previous iteration before decoding more.
                 if (leftoverFrames > 0 && leftover is not null)
                 {
                     if (Volatile.Read(ref _seeking) != 0)
@@ -526,7 +617,6 @@ public sealed class AudioPlaybackSource : IPlaybackSource
         }
         catch
         {
-            // Mark EOF on fatal decode failure so playback doesn't stall indefinitely.
             _decodedEndOfStream = true;
         }
         finally
@@ -566,7 +656,6 @@ public sealed class AudioPlaybackSource : IPlaybackSource
 
         if (!_appliedPreservePitch)
         {
-            // Pitch-changing playback speed via Chopin's band-limited sinc SpeedResampler.
             _speedResampler ??= new SpeedResampler(DecodeChunkFrames);
             var maxOut = _speedResampler.MaxOutputFrames(DecodeChunkFrames);
             if (_dspOutBuf is null || _dspOutBuf.Length < maxOut * Channels)
@@ -589,7 +678,6 @@ public sealed class AudioPlaybackSource : IPlaybackSource
             }
         }
 
-        // Pitch-preserving playback speed via Chopin's Signalsmith TimeStretcher.
         _timeStretcher ??= new TimeStretcher(Channels, _outputSampleRate);
         const int targetOutFrames = DecodeChunkFrames;
         var exactIn = targetOutFrames * _appliedSpeed + _stretchInputCarry;
@@ -642,7 +730,6 @@ public sealed class AudioPlaybackSource : IPlaybackSource
         if (!_appliedPreservePitch && Math.Abs(_appliedSpeed - 1d) >= 0.001d)
         {
             _speedResampler ??= new SpeedResampler(DecodeChunkFrames);
-            // SpeedResampler uses step = 1 / param, so 1 / playbackSpeed gives playbackSpeed rate.
             _speedResampler.SetSpeed(1d / _appliedSpeed);
             _speedResampler.Reset();
         }
@@ -657,6 +744,7 @@ public sealed class AudioPlaybackSource : IPlaybackSource
     {
         _isPlaying = false;
         _stopRequested = true;
+        CancelPendingRamp();
         _decodeWake.Set();
 
         var thread = Interlocked.Exchange(ref _decodeThread, null);

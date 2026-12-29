@@ -7,6 +7,8 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.DependencyInjection;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.Features.Playback.Analysis;
 
@@ -26,6 +28,12 @@ public static class AudioDecoder
 
     public static async Task<uint> GetNativeSampleRateAsync(Stream source, CancellationToken ct = default)
     {
+        if (Ioc.Default.GetService<IPlatformAudioDecoder>() is { IsSupported: true } platformDecoder)
+        {
+            var nativeRate = await platformDecoder.GetNativeSampleRateAsync(source, ct).ConfigureAwait(false);
+            if (nativeRate > 0) return nativeRate;
+        }
+
         if (source is FileStream fs && !string.IsNullOrEmpty(fs.Name) && File.Exists(fs.Name))
         {
             var rate = await ProbeSampleRateFromFileAsync(fs.Name, ct).ConfigureAwait(false);
@@ -44,6 +52,22 @@ public static class AudioDecoder
         CancellationToken ct)
     {
         if (channels == 0) channels = 1;
+        if (Ioc.Default.GetService<IPlatformAudioDecoder>() is { IsSupported: true } platformDecoder)
+        {
+            var decoded = await platformDecoder.DecodeAsync(source, sampleRate, channels, start, length, ct)
+                .ConfigureAwait(false);
+            if (decoded is { } result)
+            {
+                return new PcmBuffer
+                {
+                    Samples = result.Samples,
+                    Channels = result.Channels,
+                    SampleRate = result.SampleRate,
+                    Start = start
+                };
+            }
+        }
+
         if (sampleRate == 0)
             sampleRate = await GetNativeSampleRateAsync(source, ct).ConfigureAwait(false);
 

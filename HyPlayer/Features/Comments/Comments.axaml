@@ -112,5 +112,21 @@
                 </StackPanel>
             </StackPanel>
         </Grid>
+
+        <Button
+            x:Name="BackToTop"
+            Grid.Row="2"
+            Width="44"
+            Height="44"
+            Margin="0,0,12,148"
+            Padding="0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Click="BackToTop_Click"
+            CornerRadius="22"
+            IsVisible="False"
+            ToolTip.Tip="回到顶部">
+            <fa:FAFontIcon FontSize="16" Glyph="&#xE74A;" />
+        </Button>
     </Grid>
 </UserControl>

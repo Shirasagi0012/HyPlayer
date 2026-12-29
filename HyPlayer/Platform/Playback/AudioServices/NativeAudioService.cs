@@ -3,21 +3,24 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using HyPlayer.Domain.Settings;
+using HyPlayer.Platform.Playback.MediaSources;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Models;
 using HyPlayer.PlayCore.Abstraction;
 using HyPlayer.PlayCore.Abstraction.Interfaces.AudioServices;
 using HyPlayer.PlayCore.Abstraction.Models.AudioServiceComponents;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
 using static HyPlayer.PlayCore.Abstraction.Interfaces.AudioServices.IPlaybackSpeedChangeable;
 
 namespace HyPlayer.Platform.Playback.AudioServices;
 
 /// <summary>
-/// Cross-platform PlayCore AudioService backed by HyPlayer.Playback.Audio (IPlayer).
+/// Unified PlayCore AudioService backed by any <see cref="IPlayer" /> implementation
+/// (e.g. Chopin AudioGraphPlayer on Windows, MiniaudioPlayer on Linux/Android).
 /// </summary>
 public sealed class NativeAudioService :
     AudioServiceBase,
+    IPlaybackAudioController,
     IPlayAudioTicketService,
     IPauseAudioTicketService,
     IStopAudioTicketService,
@@ -49,7 +52,7 @@ public sealed class NativeAudioService :
 
     public double PlaybackSpeed { get; set; } = 1d;
 
-    public override string Name => "HyPlayer Cross-Platform AudioService";
+    public override string Name => "HyPlayer AudioService";
 
     public Task<List<AudioTicketBase>> GetAudioTicketListAsync(CancellationToken ctk = default)
     {
@@ -70,8 +73,8 @@ public sealed class NativeAudioService :
         ctk.ThrowIfCancellationRequested();
         if (ticket is NativeAudioTicket nativeTicket)
         {
+            _player.SetPlaybackSourceOutputVolume(volume, nativeTicket.PlaybackSource);
             nativeTicket.Volume = volume;
-            ApplyEffectiveVolume(nativeTicket);
         }
 
         return Task.CompletedTask;
@@ -118,14 +121,8 @@ public sealed class NativeAudioService :
     {
         var gain = ResolveAudioGain(ticket.MusicResource);
         if (gain == ticket.AudioGain) return;
+        _player.SetPlaybackSourceAudioGain(gain, ticket.PlaybackSource);
         ticket.AudioGain = gain;
-        ApplyEffectiveVolume(ticket);
-    }
-
-    private void ApplyEffectiveVolume(NativeAudioTicket ticket)
-    {
-        var effective = Math.Clamp(ticket.Volume * ticket.AudioGain, 0d, 1d);
-        _player.SetPlaybackSourceOutputVolume(effective, ticket.PlaybackSource);
     }
 
     private void RememberPrimaryGain(NativeAudioTicket ticket)
@@ -142,6 +139,9 @@ public sealed class NativeAudioService :
         ctk.ThrowIfCancellationRequested();
         if (ticket is NativeAudioTicket nativeTicket)
         {
+            // Stop the master graph/output before touching its primary input (required for WASAPI exclusive mode).
+            if (ReferenceEquals(_player.PrimaryPlaybackSource, nativeTicket.PlaybackSource))
+                _player.PauseAll();
             _player.PausePlaybackSource(nativeTicket.PlaybackSource);
             nativeTicket.Status = AudioTicketStatus.Paused;
         }
@@ -154,18 +154,8 @@ public sealed class NativeAudioService :
         ctk.ThrowIfCancellationRequested();
         if (ticket is NativeAudioTicket nativeTicket)
         {
-            var fadeTicks = Interlocked.Exchange(ref _pendingFadeInTicks, 0);
-            if (fadeTicks > 0)
-            {
-                var targetEffective = Math.Clamp(nativeTicket.Volume * nativeTicket.AudioGain, 0d, 1d);
-                _player.SetPlaybackSourceOutputVolume(0d, nativeTicket.PlaybackSource);
-                _player.PlayPlaybackSource(nativeTicket.PlaybackSource);
-                _player.SlidePlaybackSourceVolume(targetEffective, TimeSpan.FromTicks(fadeTicks), nativeTicket.PlaybackSource);
-            }
-            else
-            {
-                _player.PlayPlaybackSource(nativeTicket.PlaybackSource);
-            }
+            _player.PlayPlaybackSource(nativeTicket.PlaybackSource);
+            _player.PlayAll(TimeSpan.FromTicks(Interlocked.Exchange(ref _pendingFadeInTicks, 0)));
             nativeTicket.Status = AudioTicketStatus.Playing;
             RememberPrimaryGain(nativeTicket);
         }
@@ -219,6 +209,10 @@ public sealed class NativeAudioService :
         MusicResourceBase musicResource,
         CancellationToken ctk = default)
     {
+        // Native playback (e.g. Dolby Atmos) must wait until the outgoing graph releases the endpoint.
+        if (musicResource is NeteaseMediaResource { Level: "dolby" } or LocalFileMediaResource { IsDolbyAtmos: true })
+            throw new DirectPlaybackRequiredException();
+
         var ticket = await CreateAudioTicketAsync(musicResource, false, ctk: ctk).ConfigureAwait(false);
         if (!ctk.IsCancellationRequested)
             Volatile.Write(ref _lastPreparedTicket, ticket);
@@ -235,36 +229,27 @@ public sealed class NativeAudioService :
         Interlocked.Exchange(ref _pendingFadeInTicks, Math.Max(0, duration.Ticks));
     }
 
-    public async Task<bool> RampVolumeAsync(IPlaybackSource source, double volume, TimeSpan duration)
+    public Task<bool> RampVolumeAsync(IPlaybackSource source, double volume, TimeSpan duration)
     {
         try
         {
-            double audioGain = 1d;
+            var ramp = _player.RampPlaybackSourceVolumeAsync(source, volume, duration);
             lock (_ticketSyncRoot)
             {
                 foreach (var ticket in _tickets)
-                {
                     if (ReferenceEquals(ticket.PlaybackSource, source))
-                    {
                         ticket.Volume = volume;
-                        audioGain = ticket.AudioGain;
-                    }
-                }
             }
 
-            var effective = Math.Clamp(volume * audioGain, 0d, 1d);
-            _player.SlidePlaybackSourceVolume(effective, duration, source);
-            if (duration > TimeSpan.Zero)
-                await Task.Delay(duration).ConfigureAwait(false);
-            return true;
+            return ramp;
         }
         catch (ArgumentException)
         {
-            return false;
+            return Task.FromResult(false);
         }
         catch (ObjectDisposedException)
         {
-            return false;
+            return Task.FromResult(false);
         }
     }
 
@@ -300,6 +285,13 @@ public sealed class NativeAudioService :
         ctk.ThrowIfCancellationRequested();
         if (ticket is NativeAudioTicket nativeTicket)
         {
+            if (_player is IExclusiveAudioPlayer { ExclusiveRequested: true }
+                && _player.ConnectedPlaybackSourceCount == 1
+                && ReferenceEquals(_player.PrimaryPlaybackSource, nativeTicket.PlaybackSource))
+            {
+                _player.PauseAll();
+            }
+
             _player.PausePlaybackSource(nativeTicket.PlaybackSource);
             nativeTicket.Status = AudioTicketStatus.Stopped;
         }
@@ -325,7 +317,7 @@ public sealed class NativeAudioService :
         {
             return await ConnectTicketAsync(musicResource, setAsPrimarySource, initialVolume, ctk);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException &&
+        catch (Exception ex) when (ex is not OperationCanceledException and not DirectPlaybackRequiredException &&
                                    musicResource is IPlaybackSourceResource { ResolveFallbackAsync: { } fallback })
         {
             ctk.ThrowIfCancellationRequested();
@@ -361,23 +353,31 @@ public sealed class NativeAudioService :
                 mediaSource = PlaybackMediaSource.FromUri(musicResource.Uri!);
             }
 
+            if ((musicResource is NeteaseMediaResource { Level: "dolby" } or LocalFileMediaResource { IsDolbyAtmos: true })
+                && _player.SupportsDolbyNativePlayback)
+            {
+                mediaSource.UseNativeMediaPlayer = true;
+            }
+
             ctk.ThrowIfCancellationRequested();
+            if (!setAsPrimarySource && mediaSource.UseNativeMediaPlayer)
+                throw new DirectPlaybackRequiredException();
+
             source = _player.CreatePlaybackSource(mediaSource);
 
             double audioGain;
             lock (_ticketSyncRoot)
                 audioGain = ResolveAudioGain(musicResource);
 
-            var effectiveVolume = Math.Clamp(targetVolume * audioGain, 0d, 1d);
             await _player.ConnectPlaybackSourceAsync(source, new PlaybackOptions
             {
                 AutoPlay = false,
                 SetAsPrimarySource = setAsPrimarySource,
-                Volume = effectiveVolume
-            }).ConfigureAwait(false);
-
-            if (Math.Abs(PlaybackSpeed - 1d) > 0.001d)
-                _player.SetPlaybackSourceSpeed(PlaybackSpeed, source, !_setting.SpeedChangesPitch);
+                Volume = targetVolume,
+                AudioGain = audioGain,
+                Speed = PlaybackSpeed,
+                PreservePitch = !_setting.SpeedChangesPitch
+            }, ctk).ConfigureAwait(false);
 
             var ticket = new NativeAudioTicket
             {
@@ -476,8 +476,12 @@ public sealed class NativeAudioService :
             await _player.InitializePlayer(new AudioPlayerSettings
             {
                 DefaultDeviceId = _setting.AudioRenderDevice,
+                ExclusiveMode = _setting.WasapiExclusive,
+                FollowSourceRate = _setting.FollowSourceRate,
+                BitPerfect = _setting.BitPerfect,
                 OutputVolume = _setting.Volume / 100d,
-                AutoFallback = true
+                AutoFallback = true,
+                EnableFFTProcessing = _setting.EnableFFT || _setting.ShowSpectrum
             }).ConfigureAwait(false);
         }
         finally

@@ -1,6 +1,9 @@
+using Depository.Abstraction.Enums;
 using Depository.Extensions;
 using HyPlayer.Application;
 using HyPlayer.Composition;
+using HyPlayer.Playback.Abstractions.Interfaces;
+using HyPlayer.Playback.Audio;
 using HyPlayer.Platform.SystemServices;
 using HyPlayer.Platform.SystemServices.Linux;
 using HyPlayer.Platform.SystemServices.Linux.DesktopWidget;
@@ -20,6 +23,15 @@ internal static class Program
         CultureInfo.CurrentUICulture = new CultureInfo("zh-CN");
 
         AppData.Initialize(FileSystemAppDataService.CreateDefault("HyPlayer"));
+        HyPlayerComposition.RegisterAudioEngine = depository =>
+        {
+            depository.AddSingleton<MiniaudioPlayer>();
+            depository.Add(
+                typeof(IPlayer),
+                typeof(MiniaudioPlayer),
+                DependencyLifetime.Singleton,
+                implementationFactory: dep => dep.Resolve<MiniaudioPlayer>());
+        };
         HyPlayerComposition.RegisterSystemServices = depository =>
         {
             depository.AddSingleton<ISystemMediaSessionService, LinuxMprisMediaSessionService>();

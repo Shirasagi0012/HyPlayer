@@ -1,9 +1,8 @@
-﻿namespace HyPlayer.UWP.Chopin.Abstractions.Models
+﻿namespace HyPlayer.Playback.Abstractions.Models;
+
+public enum PlaybackStatus
 {
-    public enum PlaybackStatus
-    {
-        Playing,
-        Paused,
-        Closed
-    }
+    Playing,
+    Paused,
+    Closed
 }

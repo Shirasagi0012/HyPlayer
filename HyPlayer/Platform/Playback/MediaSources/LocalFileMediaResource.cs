@@ -7,7 +7,7 @@ using HyPlayer.Platform.Playback.AudioServices;
 using HyPlayer.PlayCore.Abstraction.Models;
 using HyPlayer.PlayCore.Abstraction.Models.Resources;
 using HyPlayer.PlayCore.Abstraction.Models.SingleItems;
-using HyPlayer.UWP.Chopin.Abstractions.Models;
+using HyPlayer.Playback.Abstractions.Models;
 
 namespace HyPlayer.Platform.Playback.MediaSources;
 

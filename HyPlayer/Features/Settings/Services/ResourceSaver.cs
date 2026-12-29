@@ -19,6 +19,7 @@ using HyPlayer.Application.Threading;
 using HyPlayer.Domain.Settings;
 using HyPlayer.Platform.Network;
 using HyPlayer.Platform.Runtime.Background;
+using HyPlayer.Platform.SystemServices;
 
 namespace HyPlayer.Features.Settings.Services;
 
@@ -158,6 +159,11 @@ public static class ResourceSaver
         ProbeWork.Resume();
         StartupWork.Resume();
         Ioc.Default.GetRequiredService<IAppLifecycleStateService>().EnteredForeground += ForegroundChanged;
+        if (Ioc.Default.GetService<IPowerMonitorService>() is { IsSupported: true } powerMonitor)
+        {
+            powerMonitor.PowerStateChanged += OnPowerChanged;
+            powerMonitor.Start();
+        }
 
         _networkActive = HasBackup(SaverKind.Network);
         _powerActive = HasBackup(SaverKind.Power);
@@ -190,6 +196,11 @@ public static class ResourceSaver
         // Run cancellation outside LifecycleSync: HTTP owns token callbacks.
         await Task.Yield();
         Ioc.Default.GetRequiredService<IAppLifecycleStateService>().EnteredForeground -= ForegroundChanged;
+        if (Ioc.Default.GetService<IPowerMonitorService>() is { IsSupported: true } powerMonitor)
+        {
+            powerMonitor.PowerStateChanged -= OnPowerChanged;
+            powerMonitor.Stop();
+        }
         try
         {
             lifetime?.Cancel();
@@ -353,8 +364,7 @@ public static class ResourceSaver
 
     private static bool IsPowerSaving()
     {
-        // PORT-TODO(M4): Add cross-platform battery / energy-saver detection if needed.
-        return false;
+        return Ioc.Default.GetService<IPowerMonitorService>() is { IsSupported: true, IsPowerSaving: true };
     }
 
     private static Task PromptPowerAsync()
@@ -369,7 +379,10 @@ public static class ResourceSaver
         return Task.CompletedTask;
     }
 
-    private static string PowerReason() => "设备正在使用节能模式";
+    private static string PowerReason() =>
+        Ioc.Default.GetService<IPowerMonitorService>() is { IsSupported: true } monitor
+            ? monitor.PowerSavingReason
+            : "设备正在使用节能模式";
 
     private static async Task ShowPowerDialogAsync()
     {

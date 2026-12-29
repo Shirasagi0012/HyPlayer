@@ -16,6 +16,7 @@
 
     <ItemGroup>
         <ProjectReference Include="../HyPlayer/HyPlayer.csproj" />
+        <ProjectReference Include="../HyPlayer.Playback.Audio/HyPlayer.Playback.Audio.csproj" />
         <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
         <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
         <PackageReference Include="Avalonia.Wayland" Version="12.2.2" />

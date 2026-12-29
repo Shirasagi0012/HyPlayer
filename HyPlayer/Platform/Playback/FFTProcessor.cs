@@ -3,7 +3,7 @@ using System;
 using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
-using HyPlayer.UWP.Chopin.Abstractions.Interfaces;
+using HyPlayer.Playback.Abstractions.Interfaces;
 
 namespace HyPlayer.Platform.Playback;
 
@@ -30,6 +30,7 @@ public sealed class FFTProcessor
     private long _lastPlayerFeedTimestamp;
     private int _sampleRate = 48000;
     private long _version;
+    private volatile IAudioSpectrumSource? _externalSource;
 
     public int ProcessBlocks(ReadOnlySpan<float> samples, int blockSamples, int sampleRate)
     {
@@ -49,6 +50,13 @@ public sealed class FFTProcessor
 
     public bool TryUpdateFromPlayer(IPlayer player, int minIntervalMs = 8)
     {
+        if (player is IAudioSpectrumSource external)
+        {
+            _externalSource = external;
+            return player.EnableFFTProcessing;
+        }
+
+        _externalSource = null;
         if (!player.EnableFFTProcessing)
             return false;
 
@@ -137,6 +145,9 @@ public sealed class FFTProcessor
 
     public bool TryCopyFftMagnitudes(float[] destination, out int sampleRate, out long version)
     {
+        if (_externalSource is { } external)
+            return external.TryCopyFftMagnitudes(destination, out sampleRate, out version);
+
         ArgumentNullException.ThrowIfNull(destination);
         if (destination.Length < SpectrumBinCount)
             throw new ArgumentException($"FFT output needs at least {SpectrumBinCount} elements.", nameof(destination));
@@ -153,6 +164,9 @@ public sealed class FFTProcessor
 
     public bool TryCopyDisplayData(float[] destination)
     {
+        if (_externalSource is { } external)
+            return external.TryCopyDisplayData(destination);
+
         ArgumentNullException.ThrowIfNull(destination);
         if (destination.Length < DisplayBandCount)
             throw new ArgumentException($"Spectrum output needs at least {DisplayBandCount} elements.", nameof(destination));

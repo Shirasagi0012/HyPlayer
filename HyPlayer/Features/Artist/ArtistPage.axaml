@@ -12,64 +12,82 @@
     x:DataType="local:ArtistPage"
     mc:Ignorable="d">
     <Grid RowDefinitions="Auto,*">
-        <Border
-            Grid.Row="0"
-            Padding="32,24"
-            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-            BorderThickness="0,0,0,1">
-            <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
-                <DockPanel x:Name="GridPersonalInformation" Grid.Row="0" LastChildFill="True">
-                    <Border
-                        x:Name="RectangleImage"
-                        Width="120"
-                        Height="120"
-                        ClipToBounds="True"
-                        CornerRadius="10"
-                        DockPanel.Dock="Left">
-                        <frieren:ImageEx
-                            IsCacheEnabled="True"
-                            Source="{Binding ViewModel.CoverUri}"
-                            Stretch="UniformToFill" />
-                    </Border>
-                    <StackPanel
-                        x:Name="StackPanelUserInfo"
-                        Margin="16,0,0,0"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Center"
-                        Spacing="10">
-                        <TextBlock
-                            x:Name="TextBoxArtistName"
-                            FontSize="28"
-                            FontWeight="Bold"
-                            Text="{Binding ViewModel.Artist.Name}"
-                            TextWrapping="Wrap" />
-                        <Button
-                            Classes="accent"
-                            Command="{Binding ViewModel.PlayAllSongsCommand}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <fa:FAFontIcon FontSize="14" Glyph="&#xE768;" />
-                                <TextBlock Text="播放全部" />
-                                <fa:FAProgressRing
-                                    Width="14"
-                                    Height="14"
-                                    IsActive="{Binding ViewModel.IsPlayingAll}"
-                                    IsVisible="{Binding ViewModel.IsPlayingAll}" />
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-                </DockPanel>
-                <uiControls:ExpandableTextBox
-                    x:Name="TextBlockDesc"
-                    Grid.Row="1"
-                    FontSize="14"
-                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                    MaxLines="2"
-                    Selectable="True"
-                    Text="{Binding ViewModel.Artist.Description}"
-                    TextWrapping="Wrap" />
-            </Grid>
-        </Border>
+        <Grid Grid.Row="0" ClipToBounds="True">
+            <frieren:ImageEx
+                x:Name="RectangleImageBack"
+                IsCacheEnabled="True"
+                IsHitTestVisible="False"
+                IsVisible="{Binding ShowHeaderBlur}"
+                Source="{Binding ViewModel.CoverUri}"
+                Stretch="UniformToFill">
+                <frieren:ImageEx.Effect>
+                    <BlurEffect Radius="48" />
+                </frieren:ImageEx.Effect>
+            </frieren:ImageEx>
+            <uiControls:WinUIAcrylicLayer
+                x:Name="HeaderAcrylic"
+                IsVisible="{Binding ShowHeaderBlur}"
+                TintOpacity="0.65"
+                UseBackdropBlur="False" />
+            <Border
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="0,0,0,1"
+                Opacity="{Binding HeaderOverlayOpacity}" />
+            <Border Padding="32,24">
+                <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+                    <DockPanel x:Name="GridPersonalInformation" Grid.Row="0" LastChildFill="True">
+                        <Border
+                            x:Name="RectangleImage"
+                            Width="120"
+                            Height="120"
+                            ClipToBounds="True"
+                            CornerRadius="10"
+                            DockPanel.Dock="Left">
+                            <frieren:ImageEx
+                                IsCacheEnabled="True"
+                                Source="{Binding ViewModel.CoverUri}"
+                                Stretch="UniformToFill" />
+                        </Border>
+                        <StackPanel
+                            x:Name="StackPanelUserInfo"
+                            Margin="16,0,0,0"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Center"
+                            Spacing="10">
+                            <TextBlock
+                                x:Name="TextBoxArtistName"
+                                FontSize="28"
+                                FontWeight="Bold"
+                                Text="{Binding ViewModel.Artist.Name}"
+                                TextWrapping="Wrap" />
+                            <Button
+                                Classes="accent"
+                                Command="{Binding ViewModel.PlayAllSongsCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <fa:FAFontIcon FontSize="14" Glyph="&#xE768;" />
+                                    <TextBlock Text="播放全部" />
+                                    <fa:FAProgressRing
+                                        Width="14"
+                                        Height="14"
+                                        IsActive="{Binding ViewModel.IsPlayingAll}"
+                                        IsVisible="{Binding ViewModel.IsPlayingAll}" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </DockPanel>
+                    <uiControls:ExpandableTextBox
+                        x:Name="TextBlockDesc"
+                        Grid.Row="1"
+                        FontSize="14"
+                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                        MaxLines="2"
+                        Selectable="True"
+                        Text="{Binding ViewModel.Artist.Description}"
+                        TextWrapping="Wrap" />
+                </Grid>
+            </Border>
+        </Grid>
 
         <TabControl
             x:Name="MainPivot"

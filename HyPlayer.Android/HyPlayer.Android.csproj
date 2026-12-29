@@ -14,8 +14,6 @@
     <PublishTrimmed>false</PublishTrimmed>
     <AndroidLinkMode>None</AndroidLinkMode>
     <Nullable>enable</Nullable>
-    <BashExecutable Condition="'$(BashExecutable)' == '' and $([MSBuild]::IsOSPlatform('Windows')) and Exists('C:\Program Files\Git\bin\bash.exe')">C:\Program Files\Git\bin\bash.exe</BashExecutable>
-    <BashExecutable Condition="'$(BashExecutable)' == ''">bash</BashExecutable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../HyPlayer/HyPlayer.csproj" />
@@ -27,6 +25,6 @@
           Condition="'$(DesignTimeBuild)' != 'true'"
           Inputs="build-audio.sh;../HyPlayer.Native/audio/hyplayer_audio.c;../HyPlayer.Native/audio/hyplayer_audio.h;../HyPlayer.Native/audio/third_party/miniaudio.h"
           Outputs="obj/audio/$(AudioAbi)/libhyplayer_audio.so">
-    <Exec Command="&quot;$(BashExecutable)&quot; build-audio.sh $(AudioAbi)" />
+    <Exec Command="bash build-audio.sh $(AudioAbi)" />
   </Target>
 </Project>

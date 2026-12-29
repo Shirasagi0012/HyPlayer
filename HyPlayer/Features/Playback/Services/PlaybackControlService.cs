@@ -165,6 +165,8 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         _player.OnPositionChanged += OnPositionChanged;
         _player.OnPrimaryPlaybackSourceChanged += OnPrimaryPlaybackSourceChanged;
         _player.OnPlaybackSourceFailed += OnPlaybackSourceFailed;
+        if (_player is IExclusiveAudioPlayer exclusivePlayer)
+            exclusivePlayer.DeviceLost += OnAudioDeviceLost;
 
         _state.PropertyChanged += OnPlaybackStatePropertyChanged;
     }
@@ -824,6 +826,34 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         {
             _transitionGate.Release();
         }
+    }
+
+    private void OnAudioDeviceLost(string error)
+    {
+        ScheduleAudioDeviceRefresh();
+    }
+
+    private void ScheduleAudioDeviceRefresh()
+    {
+        OwnedCancellation? previous;
+        lock (_disposeGate)
+        {
+            if (_disposed) return;
+            previous = _deviceRefreshCts;
+            var cts = new OwnedCancellation();
+            _deviceRefreshCts = cts;
+            var task = RunOwnedJobAsync(cts, RefreshAudioDeviceAsync, false);
+            _ownedJobs.RemoveAll(static job => job.IsCompleted);
+            _ownedJobs.Add(task);
+            _taskRunner.Forget(task, "refresh audio render device");
+        }
+        CancelPrevious(previous);
+    }
+
+    private async Task RefreshAudioDeviceAsync(CancellationToken ct)
+    {
+        await Task.Delay(300, ct).ConfigureAwait(false);
+        await ApplyAudioDeviceAsync().ConfigureAwait(false);
     }
 
     private void OnMediaSessionPositionChangeRequested(TimeSpan position)
@@ -1874,6 +1904,8 @@ public sealed partial class PlaybackControlService : IPlaybackControlService,
         _player.OnPositionChanged -= OnPositionChanged;
         _player.OnPrimaryPlaybackSourceChanged -= OnPrimaryPlaybackSourceChanged;
         _player.OnPlaybackSourceFailed -= OnPlaybackSourceFailed;
+        if (_player is IExclusiveAudioPlayer exclusivePlayer)
+            exclusivePlayer.DeviceLost -= OnAudioDeviceLost;
 
         _state.PropertyChanged -= OnPlaybackStatePropertyChanged;
         if (_mediaSessionSubscribed)

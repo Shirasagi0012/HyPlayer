@@ -123,6 +123,15 @@ public sealed class CanvasFontFace
     }
 
     public SKTypeface Typeface { get; }
+
+    // A single coverage channel cannot represent intrinsic colour glyphs.
+    private bool? _hasColorGlyphs;
+    internal bool HasColorGlyphs => _hasColorGlyphs ??=
+        Typeface.GetTableSize(0x434F4C52) > 0 || // COLR
+        Typeface.GetTableSize(0x43424454) > 0 || // CBDT
+        Typeface.GetTableSize(0x73626978) > 0 || // sbix
+        Typeface.GetTableSize(0x53564720) > 0;   // SVG
+
     public float Ascent { get; }
     public float Descent { get; }
     public float LineGap { get; }
@@ -320,6 +329,7 @@ public sealed class CanvasTextLayout : IDisposable
     private readonly string _text;
     private readonly float _fontSize;
     private readonly List<VisualLineInfo> _lines = [];
+    internal bool HasColorGlyphs { get; }
     private readonly (int LineIndex, float Left, float Right)[] _charMetrics;
 
     public CanvasTextLayout(
@@ -403,6 +413,8 @@ public sealed class CanvasTextLayout : IDisposable
 
             var baselineY = currentTop + ascent;
             var runs = BuildRunsForLine(lineIdx, cells, lineLeft, baselineY);
+            foreach (var run in runs)
+                HasColorGlyphs |= run.FontFace.HasColorGlyphs;
             _lines.Add(new VisualLineInfo(lStart, lEnd, lineLeft, currentTop, lineWidth, lineHeight, baselineY, runs));
 
             var cursorX = lineLeft;

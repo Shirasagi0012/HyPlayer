@@ -10,6 +10,7 @@ using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.LyricRenderer.Text;
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 
 namespace HyPlayer.LyricRenderer.LyricLineRenderers;
 
@@ -23,6 +24,7 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
     internal bool CanVirtualize => _layouter is Win2DLyricTextLayouter;
     internal bool HasLayout => _layout is not null;
     private CanvasCommandList? _idleLineCache;
+    private CanvasCommandList? _idleCoverage;
     private Recording? _recording;
 
     private readonly record struct ContentKey(
@@ -106,26 +108,10 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
         var hdr = context?.HdrState ?? HdrLyricFrameState.Inactive;
         if (hdr.IsActive && !flatten)
         {
-            if (!layout.CacheRenderTarget && !layout.HasStaticContent)
-            {
-                var idlePremul = SkiaHdrSupport.ComputeIdlePremul(layout.IdleColor, hdr, opacity);
-                if (idlePremul.W > 0.0001f || idlePremul.X > 0.0001f || idlePremul.Y > 0.0001f || idlePremul.Z > 0.0001f)
-                {
-                    if (layout.TransliterationLayout is not null && (context?.EnableTransliteration ?? true))
-                        session.DrawTextLayoutHdr(layout.TransliterationLayout, layout.DrawOffsetX, layout.DrawingOffsetY, idlePremul);
-                    session.DrawTextLayoutHdr(layout.TextLayout, layout.DrawOffsetX, layout.TextRenderActualTop, idlePremul);
-                    if (layout.TranslationLayout is not null && (context?.EnableTranslation ?? true))
-                        session.DrawTextLayoutHdr(layout.TranslationLayout, layout.DrawOffsetX, layout.TranslationRenderActualTop, idlePremul);
-                }
-                return;
-            }
-
             if (layout.HasStaticContent) session.DrawImage(layout.StaticPersistCache, 0, 0, layout.SizePixelRect, opacity, hdr);
-            if (layout.TransliterationLayout is not null && (context?.EnableTransliteration ?? true))
-                layout.DrawLayerImage(session, LyricTextLayer.Transliteration, 0, opacity, hdr);
-            layout.DrawLayerImage(session, LyricTextLayer.Lyric, layout.TextRenderActualTop, opacity, hdr);
-            if (layout.TranslationLayout is not null && (context?.EnableTranslation ?? true))
-                layout.DrawLayerImage(session, LyricTextLayer.Translation, layout.TranslationRenderActualTop, opacity, hdr);
+            var idlePremul = SkiaHdrSupport.ComputeIdlePremul(layout.IdleColor, hdr, opacity);
+            if (idlePremul != Vector4.Zero)
+                DrawIdleGlyphs(session, layout, idlePremul, context);
             return;
         }
 
@@ -277,6 +263,40 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
         return false;
     }
 
+    private static void DrawIdleGlyphs(CanvasDrawingSession session, LyricTextLayoutSnapshot layout,
+        Vector4 premul, RenderContext? context = null)
+    {
+        if (layout.TransliterationLayout is { } phonetic && (context?.EnableTransliteration ?? true))
+            session.DrawTextLayoutHdr(phonetic, layout.DrawOffsetX, layout.DrawingOffsetY, premul);
+        session.DrawTextLayoutHdr(layout.TextLayout, layout.DrawOffsetX, layout.TextRenderActualTop, premul);
+        if (layout.TranslationLayout is { } translation && (context?.EnableTranslation ?? true))
+            session.DrawTextLayoutHdr(translation, layout.DrawOffsetX, layout.TranslationRenderActualTop, premul);
+    }
+
+    private protected override bool TryGetIdleCoverage(CanvasDrawingSession session,
+        out ICanvasImage coverage, out Color color)
+    {
+        var layout = _layout;
+        if (layout is null || layout.HasStaticContent || layout.TextLayout.HasColorGlyphs ||
+            layout.TranslationLayout?.HasColorGlyphs == true || layout.TransliterationLayout?.HasColorGlyphs == true)
+        {
+            coverage = null!;
+            color = default;
+            return false;
+        }
+
+        if (_idleCoverage is null || _idleCoverage.Dpi != session.Dpi ||
+            !ReferenceEquals(_idleCoverage.Device, session.Device))
+        {
+            var mask = CreateIdleLineCache(session, layout, coverage: true);
+            _idleCoverage?.Dispose();
+            _idleCoverage = mask;
+        }
+        coverage = _idleCoverage;
+        color = layout.IdleColor;
+        return true;
+    }
+
     protected override void OnRenderingChanged(bool rendering)
     {
         if (!rendering) ReleaseVisuals(keepIdle: _layout?.CacheRenderTarget == false);
@@ -286,6 +306,8 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
     {
         ReleaseRecording();
         ReleaseDrawingResources();
+        _idleCoverage?.Dispose();
+        _idleCoverage = null;
         _focusTransition = default;
         _focusedTextRenderer?.Dispose();
         _focusedTextRenderer = null;
@@ -384,13 +406,16 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
 
     private static CanvasCommandList CreateIdleLineCache(
         CanvasDrawingSession session,
-        LyricTextLayoutSnapshot layout)
+        LyricTextLayoutSnapshot layout, bool coverage = false)
     {
         var cache = new CanvasCommandList(session);
         try
         {
             using var idleSession = cache.CreateDrawingSession();
-            DrawIdle(idleSession, layout, flatten: true);
+            // Use the live HDR shader with unit alpha. A solid white paint
+            // produces different antialiasing at the cache boundary.
+            if (coverage) DrawIdleGlyphs(idleSession, layout, Vector4.One);
+            else DrawIdle(idleSession, layout, flatten: true);
             return cache;
         }
         catch

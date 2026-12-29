@@ -175,6 +175,8 @@ public abstract class RenderingLyricLine : IDisposable
         var anchor = new Vector2(alignment switch { TextAlignment.Center => RenderingWidth / 2, TextAlignment.Right => RenderingWidth, _ => 0 }, RenderingHeight / 2);
         var originalTransform = session.Transform;
         var transform = Matrix3x2.CreateScale(scale, anchor) * Matrix3x2.CreateTranslation(offset.X, offset.Y) * originalTransform;
+        var previousOpacity = context.ActiveLineOpacity;
+        var previousSuppressEmphasis = context.SuppressEmphasisGlow;
         CanvasCommandList? recorded = null;
         try
         {
@@ -183,12 +185,11 @@ public abstract class RenderingLyricLine : IDisposable
                 session.FillRoundedRectangle(0, 0, RenderingWidth, RenderingHeight, 6, 6, Color.FromArgb(10, 255, 255, 255));
 
             var hasStatic = TryGetStaticSourceImage(session, context, out var cached);
-            var canCacheIdleBlur = hasStatic && !IsActive && !perLine && blur >= MinimumIdleBlur &&
-                glow <= 0.001f && Math.Abs(angle) <= 0.001f && session.GrContext is not null &&
-                !context.HdrState.IsActive && !context.IsScrolling;
-            if (!canCacheIdleBlur && _idleSurface is not null) ReleaseIdleBlur();
-
-            var canUseBlurCache = perLine && hasStatic && !(glow > 0.001f && settings.GlowRadius > 0);
+            var hdrText = IsTextLine && context.HdrState.IsActive;
+            // Keep HDR on the continuous radius track through focus changes. The
+            // SDR spring cache crossfades already-coloured images.
+            var canUseBlurCache = perLine && hasStatic && !hdrText &&
+                !(glow > 0.001f && settings.GlowRadius > 0);
             var cachedBlur = false;
             if (canUseBlurCache)
             {
@@ -218,52 +219,40 @@ public abstract class RenderingLyricLine : IDisposable
                 blur = _blurMotion.Update(blurTarget, tick, 400, context.IsSeek);
             }
 
+            var canCacheIdleBlur = hasStatic && !IsActive && (!perLine || hdrText) && blur >= MinimumIdleBlur &&
+                glow <= 0.001f && Math.Abs(angle) <= 0.001f && session.GrContext is not null &&
+                (!context.HdrState.IsActive || hdrText) && !context.IsScrolling;
+            if (!canCacheIdleBlur && _idleSurface is not null) ReleaseIdleBlur();
+
             LastFrameOpacity = opacity;
             LastFrameScale = scale;
             LastFrameBlur = blur;
             LastFrameGlow = glow;
-            var needsImage = blur > 0.001f || glow > 0.001f && settings.GlowRadius > 0 || Math.Abs(angle) > 0.001f;
+            var drawGlow = glow > 0.001f && settings.GlowRadius > 0;
+            var needsFilter = blur > 0.001f || Math.Abs(angle) > 0.001f;
             bool result;
             if (cachedBlur || !hasStatic && !HasContent(context))
             {
                 result = true;
             }
-            else if (canCacheIdleBlur && TryDrawIdleBlur(session, cached, blur, opacity))
+            else if (canCacheIdleBlur && TryDrawIdleBlur(session, cached, blur, opacity, context.HdrState))
             {
                 result = true;
             }
-            else if (needsImage)
+            else
             {
-                // Avoid recording emphasis glows inside the line-level CommandList when line glow
-                // is active, otherwise _glow replays them nested inside its own blur pass.
-                var deferredEmphasisGlow = !hasStatic && IsTextLine && glow > 0.001f && settings.GlowRadius > 0;
-                var prevSuppressEmphasis = context.SuppressEmphasisGlow;
-                ICanvasImage content;
-                if (deferredEmphasisGlow) context.SuppressEmphasisGlow = true;
-                try
+                // Bloom thresholds need the full-strength source. Apply line opacity
+                // to the glow once, and keep emphasis glows out of its blur pass.
+                ICanvasImage? image = hasStatic ? cached : null;
+                result = true;
+                if (drawGlow)
                 {
-                    if (hasStatic) { content = cached; result = true; }
-                    else if (TryGetRecordedImage(session, context, out var prerecorded))
-                    {
-                        content = prerecorded;
-                        result = true;
-                    }
-                    else
-                    {
-                        recorded = CanvasCommandList.GetReusable(session, ref _command);
-                        LastFrameCommandListCount = 1;
-                        result = RecordContent(session, recorded, context);
-                        content = recorded;
-                    }
-                }
-                finally
-                {
-                    context.SuppressEmphasisGlow = prevSuppressEmphasis;
-                }
-                if (glow > 0.001f && settings.GlowRadius > 0)
-                {
+                    var deferEmphasis = !hasStatic && IsTextLine;
+                    if (deferEmphasis) context.SuppressEmphasisGlow = true;
+                    if (image is null)
+                        result = GetLineImage(session, context, ref recorded, out image);
                     _glow ??= new ShadowEffect();
-                    _glow.Source = content;
+                    _glow.Source = image;
                     _glow.BlurAmount = settings.GlowRadius;
                     _glow.ShadowColor = TypographySelector(static t => t?.FocusingColor, context)!.Value;
                     _glow.HdrState = context.HdrState;
@@ -272,109 +261,55 @@ public abstract class RenderingLyricLine : IDisposable
                         : settings.GlowRadius * 3f;
                     session.DrawImage(_glow, -glowOutset, -glowOutset,
                         new Rect(-glowOutset, -glowOutset, RenderingWidth + 2 * glowOutset, RenderingHeight + 2 * glowOutset), opacity * glow);
-                }
-                if (deferredEmphasisGlow)
-                {
-                    var prevOpacity = context.ActiveLineOpacity;
-                    try
+                    _glow.Source = null;
+                    if (deferEmphasis)
                     {
                         context.ActiveLineOpacity = opacity;
+                        context.SuppressEmphasisGlow = previousSuppressEmphasis;
                         RenderEmphasisGlows(session, context);
-                    }
-                    finally
-                    {
-                        context.ActiveLineOpacity = prevOpacity;
+                        context.SuppressEmphasisGlow = true;
+                        context.ActiveLineOpacity = previousOpacity;
                     }
                 }
-                ICanvasImage image = content;
-                if (blur > 0.001f)
+
+                // HDR lift depends nonlinearly on opacity. Resolve it on the
+                // glyphs before blur or perspective, just as for direct text.
+                if (hdrText)
                 {
-                    _blur ??= new GaussianBlurEffect { BorderMode = EffectBorderMode.Soft };
-                    _blur.Source = image;
-                    _blur.BlurAmount = blur;
-                    image = _blur;
+                    context.ActiveLineOpacity = opacity;
+                    if (hasStatic || opacity < 0.9999f) image = null;
                 }
-                if (Math.Abs(angle) > 0.001f)
+
+                if (image is null && !needsFilter)
                 {
-                    _perspective ??= new Transform3DEffect();
-                    _perspective.Source = image;
-                    _perspective.TransformMatrix = CreatePerspectiveMatrix(anchor, angle);
-                    image = _perspective;
-                }
-                // SourceRectangle must include filter outsets; a tight text rectangle clips glow/blur.
-                var outset = Math.Max(blur, settings.GlowRadius) * 3;
-                var drawRect = new Rect(-outset, -outset, RenderingWidth + 2 * outset, RenderingHeight + 2 * outset);
-                if (hasStatic && context.HdrState.IsActive)
-                {
-                    session.DrawImage(image, -outset, -outset, drawRect, opacity, context.HdrState);
-                }
-                else if (!hasStatic && IsTextLine && context.HdrState.IsActive &&
-                         blur <= 0.001f && Math.Abs(angle) <= 0.001f && opacity < 0.9999f)
-                {
-                    // Render text directly with ActiveLineOpacity instead of wrapping recorded SKPicture
-                    // in a clamping SaveLayer during opacity transitions (e.g. active fade-in / tail fade-out).
-                    var prevOpacity = context.ActiveLineOpacity;
-                    var prevDirectSuppressEmphasis = context.SuppressEmphasisGlow;
-                    try
-                    {
-                        context.ActiveLineOpacity = opacity;
-                        if (deferredEmphasisGlow) context.SuppressEmphasisGlow = true;
-                        result = RenderCore(session, context);
-                    }
-                    finally
-                    {
-                        context.ActiveLineOpacity = prevOpacity;
-                        context.SuppressEmphasisGlow = prevDirectSuppressEmphasis;
-                    }
-                }
-                else
-                {
-                    session.DrawImage(image, -outset, -outset, drawRect, opacity);
-                }
-            }
-            else if (hasStatic)
-            {
-                if (context.HdrState.IsActive && IsTextLine)
-                {
-                    // Draw unblurred idle text directly via DrawTextLayoutHdr to avoid SaveLayer overhead on CanvasCommandList.
-                    var prevOpacity = context.ActiveLineOpacity;
-                    try
-                    {
-                        context.ActiveLineOpacity = opacity;
-                        result = RenderCore(session, context);
-                    }
-                    finally
-                    {
-                        context.ActiveLineOpacity = prevOpacity;
-                    }
-                }
-                else if (context.HdrState.IsActive)
-                {
-                    session.DrawImage(cached, 0, 0, new Rect(0, 0, RenderingWidth, RenderingHeight), opacity, context.HdrState);
-                    result = true;
-                }
-                else
-                {
-                    session.DrawImage(cached, 0, 0, new Rect(0, 0, RenderingWidth, RenderingHeight), opacity);
-                    result = true;
-                }
-            }
-            else
-            {
-                // Avoid wrapping HDR text lines in an 8-bit clamping SaveLayer when only opacity varies;
-                // pass ActiveLineOpacity directly into RenderCore so HDR shaders scale cleanly.
-                var directOpacityInHdr = IsTextLine && context.HdrState.IsActive;
-                var prevOpacity = context.ActiveLineOpacity;
-                var layer = !directOpacityInHdr && opacity < 0.9999f ? session.CreateLayer(opacity) : null;
-                try
-                {
-                    if (directOpacityInHdr) context.ActiveLineOpacity = opacity;
+                    using var layer = !hdrText && opacity < 0.9999f ? session.CreateLayer(opacity) : null;
                     result = RenderCore(session, context);
                 }
-                finally
+                else
                 {
-                    context.ActiveLineOpacity = prevOpacity;
-                    layer?.Dispose();
+                    if (image is null)
+                        result = GetLineImage(session, context, ref recorded, out image);
+                    if (blur > 0.001f)
+                    {
+                        _blur ??= new GaussianBlurEffect { BorderMode = EffectBorderMode.Soft };
+                        _blur.Source = image;
+                        _blur.BlurAmount = blur;
+                        image = _blur;
+                    }
+                    if (Math.Abs(angle) > 0.001f)
+                    {
+                        _perspective ??= new Transform3DEffect();
+                        _perspective.Source = image;
+                        _perspective.TransformMatrix = CreatePerspectiveMatrix(anchor, angle);
+                        image = _perspective;
+                    }
+                    // SourceRectangle must include filter outsets; a tight text rectangle clips glow/blur.
+                    var outset = needsFilter || drawGlow ? Math.Max(blur, settings.GlowRadius) * 3 : 0;
+                    var drawRect = new Rect(-outset, -outset, RenderingWidth + 2 * outset, RenderingHeight + 2 * outset);
+                    if (hasStatic && !hdrText && context.HdrState.IsActive)
+                        session.DrawImage(image, -outset, -outset, drawRect, opacity, context.HdrState);
+                    else
+                        session.DrawImage(image, -outset, -outset, drawRect, hdrText ? 1 : opacity);
                 }
             }
             if (settings.HoverBackground && ReactionState == ReactionState.Enter && !Hidden)
@@ -398,12 +333,24 @@ public abstract class RenderingLyricLine : IDisposable
         }
         finally
         {
+            context.ActiveLineOpacity = previousOpacity;
+            context.SuppressEmphasisGlow = previousSuppressEmphasis;
             session.Transform = originalTransform;
             if (_glow is not null) _glow.Source = null;
             if (_blur is not null) _blur.Source = null;
             if (_perspective is not null) _perspective.Source = null;
             recorded?.ClearPicture();
         }
+    }
+
+    private bool GetLineImage(CanvasDrawingSession session, RenderContext context,
+        ref CanvasCommandList? recorded, out ICanvasImage image)
+    {
+        if (TryGetRecordedImage(session, context, out image)) return true;
+        recorded = CanvasCommandList.GetReusable(session, ref _command);
+        LastFrameCommandListCount++;
+        image = recorded;
+        return RecordContent(session, recorded, context);
     }
 
     private void ReleaseIdleBlur()
@@ -414,13 +361,16 @@ public abstract class RenderingLyricLine : IDisposable
         _idleContext = null;
     }
 
-    private bool TryDrawIdleBlur(CanvasDrawingSession session, ICanvasImage content, float amount, float opacity)
+    private bool TryDrawIdleBlur(CanvasDrawingSession session, ICanvasImage content, float amount, float opacity,
+        in HdrLyricFrameState hdr)
     {
-        // Rasterize only the defocused, static text. Keep the active line, tail,
-        // glow and HDR composition on their original paths.
-        // Half the pixel density keeps the same blur radius in DIPs. Round up
-        // the filter margin so a changing radius rarely needs a larger surface.
-        var dpi = session.Dpi * 0.5f;
+        Color idleColor = default;
+        if (hdr.IsActive && !TryGetIdleCoverage(session, out content, out idleColor)) return false;
+
+        // Full-density Alpha8 keeps HDR glyph coverage close to the live
+        // rasterization at the same byte cost as half-density BGRA in SDR.
+        // Round up the margin to reuse the surface while the radius changes.
+        var dpi = hdr.IsActive ? session.Dpi : session.Dpi * 0.5f;
         var pad = MathF.Ceiling(BlurOutset(amount) / 8) * 8;
         var width = RenderingWidth + pad * 2;
         var height = RenderingHeight + pad * 2;
@@ -432,7 +382,8 @@ public abstract class RenderingLyricLine : IDisposable
             _idleSurface.Size.Width < width || _idleSurface.Size.Height < height ||
             !ReferenceEquals(_idleSource, content) || !ReferenceEquals(_idleSurface.Device, session.Device))
         {
-            var replacement = new CanvasRenderTarget(session, width, height, dpi);
+            var replacement = new CanvasRenderTarget(session.Device, width, height, dpi,
+                hdr.IsActive ? SkiaSharp.SKColorType.Alpha8 : SkiaSharp.SKColorType.Bgra8888);
             if (replacement.Surface is null)
             {
                 replacement.Dispose();
@@ -458,8 +409,16 @@ public abstract class RenderingLyricLine : IDisposable
             _idleAmount = amount;
             BlurCacheBuildCount++;
         }
+        if (hdr.IsActive)
+        {
+            var premul = SkiaHdrSupport.ComputeIdlePremul(idleColor, hdr, opacity);
+            if (!_idleSurface.DrawCoverage(session.SkCanvas, rect, premul)) return false;
+        }
+        else
+        {
+            session.DrawImage(_idleSurface, -pad, -pad, new Rect(0, 0, rect.Width, rect.Height), opacity);
+        }
         LastFrameUsedBlurCache = true;
-        session.DrawImage(_idleSurface, -pad, -pad, new Rect(0, 0, rect.Width, rect.Height), opacity);
         return true;
     }
 
@@ -691,6 +650,14 @@ public abstract class RenderingLyricLine : IDisposable
     protected virtual void RenderEmphasisGlows(CanvasDrawingSession session, RenderContext context) { }
 
     protected virtual bool HasContent(RenderContext context) => true;
+
+    private protected virtual bool TryGetIdleCoverage(CanvasDrawingSession session,
+        out ICanvasImage coverage, out Color color)
+    {
+        coverage = null!;
+        color = default;
+        return false;
+    }
 
     protected virtual bool TryGetStaticSourceImage(
         CanvasDrawingSession session,

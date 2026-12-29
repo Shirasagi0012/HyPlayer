@@ -47,6 +47,9 @@ internal static class Program
     {
         var builder = AppBuilder.Configure<App>()
             .WithDeveloperTools()
+            // A 3000px cover with mipmaps alone exceeds Avalonia's 28 MiB cache.
+            // Let Skia budget the cache so animated frames can reuse the cover and layers.
+            .With(new SkiaOptions { MaxGpuResourceSizeBytes = null })
             .UsePlatformDetect();
 
         // Prefer Wayland when a usable compositor is available and fall back to X11 otherwise.

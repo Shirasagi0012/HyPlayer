@@ -13,6 +13,33 @@
     ExtendClientAreaTitleBarHeightHint="48"
     ExtendClientAreaToDecorationsHint="True"
     WindowDecorations="BorderOnly">
+    <Window.Template>
+        <ControlTemplate TargetType="Window">
+            <Panel>
+                <!-- Inset the opaque surface and VisualLayerManager by WindowDecorationMargin so
+                     client-side drawn borders and shadows (e.g. Wayland/X11 CSD) remain visible
+                     and unclipped outside the client area. -->
+                <Border
+                    Margin="{TemplateBinding WindowDecorationMargin}"
+                    ClipToBounds="True">
+                    <Panel>
+                        <Border Name="PART_TransparencyFallback" IsHitTestVisible="False" />
+                        <Border Background="{TemplateBinding Background}" IsHitTestVisible="False" />
+                        <Panel Background="Transparent" />
+                        <VisualLayerManager Name="PART_VisualLayerManager">
+                            <ContentPresenter
+                                Name="PART_ContentPresenter"
+                                Margin="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </VisualLayerManager>
+                    </Panel>
+                </Border>
+            </Panel>
+        </ControlTemplate>
+    </Window.Template>
     <Grid>
         <ContentControl x:Name="MainContentHost" />
         <StackPanel

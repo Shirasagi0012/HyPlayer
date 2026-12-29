@@ -97,31 +97,20 @@ internal sealed partial class LyricGlyphPlanCollector(
                 bidiLevel,
                 measuringMode);
 
-            var clusterText = textString[charStart..charEnd];
             _clusters.Add(new LyricGlyphCluster
             {
                 Layer = layer,
                 BaseState = new LyricGlyphDrawState
                 {
-                    Layer = layer,
                     FontFace = fontFace,
                     FontSize = fontSize,
                     Glyphs = clusterGlyphs,
                     Origin = new Vector2(point.X + advanceOrigins[glyphStart], point.Y),
                     IsSideways = isSideways,
                     BidiLevel = bidiLevel,
-                    MeasuringMode = measuringMode,
-                    LocaleName = localeName,
-                    TextString = clusterText,
-                    ClusterMap = CreateClusterMap(clusterMap, charStart, charEnd, glyphStart),
-                    CharacterIndex = (uint)(characterIndex + charStart),
-                    GlyphOrientation = glyphOrientation,
-                    Opacity = 1,
-                    BlurRadius = 0,
-                    Scale = 1,
-                    ScaleX = 1,
-                    ScaleY = 1
+                    MeasuringMode = measuringMode
                 },
+                IsWhiteSpace = textString.AsSpan(charStart, charEnd - charStart).IsWhiteSpace(),
                 SourceStart = sourceStart == int.MaxValue ? -1 : sourceStart,
                 SourceEnd = sourceEnd,
                 TokenStartIndex = tokenStartIndex == int.MaxValue ? -1 : tokenStartIndex,
@@ -130,8 +119,7 @@ internal sealed partial class LyricGlyphPlanCollector(
                 VisualLeft = visualBounds.Left,
                 VisualTop = visualBounds.Top,
                 VisualRight = visualBounds.Right,
-                VisualBottom = visualBounds.Bottom,
-                IsWhitespace = string.IsNullOrWhiteSpace(clusterText)
+                VisualBottom = visualBounds.Bottom
             });
         }
     }
@@ -235,11 +223,6 @@ internal sealed partial class LyricGlyphPlanCollector(
         uint bidiLevel,
         CanvasTextMeasuringMode measuringMode)
     {
-        var fallbackLeft = origin.X;
-        var fallbackRight = fallbackLeft;
-        for (var i = 0; i < glyphs.Length; i++) fallbackRight += Math.Max(0, glyphs[i].Advance);
-
-        var (fallbackTop, fallbackBottom) = GetRunVerticalBounds(origin.Y, fontFace, fontSize);
         var bounds = fontFace.GetGlyphRunBounds(
             renderSession,
             origin,
@@ -259,7 +242,12 @@ internal sealed partial class LyricGlyphPlanCollector(
             !float.IsFinite(bottom) ||
             right <= left ||
             bottom <= top)
-            return (fallbackLeft, fallbackTop, Math.Max(fallbackRight, fallbackLeft + 1), fallbackBottom);
+        {
+            var fallbackRight = origin.X;
+            for (var i = 0; i < glyphs.Length; i++) fallbackRight += Math.Max(0, glyphs[i].Advance);
+            var (fallbackTop, fallbackBottom) = GetRunVerticalBounds(origin.Y, fontFace, fontSize);
+            return (origin.X, fallbackTop, Math.Max(fallbackRight, origin.X + 1), fallbackBottom);
+        }
 
         const float boundsPadding = 1;
         return (left - boundsPadding, top - boundsPadding, right + boundsPadding, bottom + boundsPadding);
@@ -268,16 +256,10 @@ internal sealed partial class LyricGlyphPlanCollector(
     private static (float Top, float Bottom) GetRunVerticalBounds(float baselineY, CanvasFontFace fontFace,
         float fontSize)
     {
-        var scale = GetFontDesignUnitScale(fontFace, fontSize);
-        var ascent = fontFace.Ascent * scale;
-        var descent = fontFace.Descent * scale;
-        return (baselineY - ascent, baselineY + descent);
-    }
-
-    private static float GetFontDesignUnitScale(CanvasFontFace fontFace, float fontSize)
-    {
-        var emHeight = Math.Max(1f, fontFace.Ascent + fontFace.Descent);
-        return fontSize / emHeight;
+        var ascent = fontFace.Ascent;
+        var descent = fontFace.Descent;
+        var scale = fontSize / Math.Max(1f, ascent + descent);
+        return (baselineY - ascent * scale, baselineY + descent * scale);
     }
 
     private static float[] CreateAdvanceOrigins(IReadOnlyList<CanvasGlyph> glyphs)
@@ -306,13 +288,5 @@ internal sealed partial class LyricGlyphPlanCollector(
         }
 
         return next;
-    }
-
-    private static int[] CreateClusterMap(IReadOnlyList<int> clusterMap, int charStart, int charEnd, int glyphStart)
-    {
-        var result = new int[charEnd - charStart];
-        for (var i = 0; i < result.Length; i++) result[i] = Math.Max(0, clusterMap[charStart + i] - glyphStart);
-
-        return result;
     }
 }

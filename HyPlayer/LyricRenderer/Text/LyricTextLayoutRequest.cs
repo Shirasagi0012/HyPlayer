@@ -18,6 +18,7 @@ public sealed class LyricTextLayoutRequest
     public required long LineEndTime { get; init; }
     public string? Translation { get; init; }
     public string? Transliteration { get; init; }
+    public bool DeferAnimation { get; init; }
     public bool HiddenOnBlur { get; init; }
     public float TextPadding { get; init; }
     public float LiftAmount { get; init; }

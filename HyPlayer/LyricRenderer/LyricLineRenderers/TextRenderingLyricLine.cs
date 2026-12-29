@@ -10,27 +10,38 @@ using HyPlayer.LyricRenderer.Skia;
 using HyPlayer.LyricRenderer.Text;
 using System;
 using System.Collections.Generic;
-using System.Numerics;
 
 namespace HyPlayer.LyricRenderer.LyricLineRenderers;
 
 public partial class TextRenderingLyricLine : RenderingLyricLine
 {
     private readonly ILyricTextLayouter _layouter;
-    private readonly FocusedLyricTextRenderer _focusedTextRenderer = new();
+    private FocusedLyricTextRenderer? _focusedTextRenderer;
+    private FocusedLyricTextRenderer FocusedRenderer => _focusedTextRenderer ??= new();
+    private float _stableWidth = float.PositiveInfinity;
+
+    internal bool CanVirtualize => _layouter is Win2DLyricTextLayouter;
+    internal bool HasLayout => _layout is not null;
     private CanvasCommandList? _idleLineCache;
+    private Recording? _recording;
 
-    private float _canvasWidth;
-    private float _canvasHeight;
+    private readonly record struct ContentKey(
+        double Time,
+        int Phase,
+        bool Active,
+        float Focus,
+        Color Color,
+        bool Translation,
+        bool Transliteration,
+        bool Scan,
+        bool SuppressEmphasisGlow,
+        float ActiveLineOpacity,
+        HdrLyricFrameState HdrState,
+        FocusedTextSettings Settings);
+    private sealed record Recording(ContentKey Key, CanvasCommandList Image);
+
     private LyricTextLayoutSnapshot? _layout;
-
-    private TextAlignment _cachedAlignment;
-    private float _cachedLyricFontSize;
-    private float _cachedTransliterationFontSize;
-    private float _cachedTranslationFontSize;
-    private string? _cachedFontFamily;
-    private Color _cachedIdleColor;
-    private Color _cachedFocusingColor;
+    private int _planFailures;
     private bool _wasActive;
     private bool _tail;
     private float _tailFocus;
@@ -54,21 +65,17 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
 
     public string? Text { get; set; }
     public override bool IsTextLine => true;
-    internal int LastFrameGlyphRunCount => _focusedTextRenderer.LastFrameGlyphRunCount;
+    internal int LastFrameGlyphRunCount => _focusedTextRenderer?.LastFrameGlyphRunCount ?? 0;
     public List<LyricTextToken> Tokens { get; set; } = [];
     public string? Transliteration { get; set; }
     public string? Translation { get; set; }
     public EaseFunctionBase EaseFunction { get; set; } = new CustomCircleEase { EasingMode = EasingMode.EaseOut };
 
-
     protected override bool RenderCore(CanvasDrawingSession session, RenderContext context)
     {
         if (_layout is null) return true;
-        var focusColor = TypographySelector(static t => t?.FocusingColor, context) ?? _layout.FocusingColor;
-        if (IsActive)
-            _focusedTextRenderer.Render(session, _layout, context, focusColor);
-        else if (_tail)
-            _focusedTextRenderer.RenderTail(session, _layout, context, _tailFocus, focusColor);
+        if ((IsActive || _tail) && !_layout.NeedsAnimationPlan)
+            DrawAnimated(session, _layout, context);
         else
             DrawIdle(session, _layout, context);
         return true;
@@ -76,50 +83,183 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
 
     protected override void RenderEmphasisGlows(CanvasDrawingSession session, RenderContext context)
     {
-        if (_layout is null) return;
+        if (_layout is null || _layout.NeedsAnimationPlan) return;
         var focusColor = TypographySelector(static t => t?.FocusingColor, context) ?? _layout.FocusingColor;
         if (IsActive)
-            _focusedTextRenderer.RenderEmphasisGlows(session, _layout, context, focusColor: focusColor);
+            FocusedRenderer.RenderEmphasisGlows(session, _layout, context, focusColor: focusColor);
         else if (_tail)
-            _focusedTextRenderer.RenderEmphasisGlows(session, _layout, context, _tailFocus, focusColor);
+            FocusedRenderer.RenderEmphasisGlows(session, _layout, context, _tailFocus, focusColor);
     }
 
-    private static void DrawIdle(CanvasDrawingSession session, LyricTextLayoutSnapshot layout, RenderContext context)
+    private void DrawAnimated(CanvasDrawingSession session, LyricTextLayoutSnapshot layout, RenderContext context)
     {
-        var opacity = context.ActiveLineOpacity;
-        var hdr = context.HdrState;
-        if (hdr.IsActive)
+        var focusColor = TypographySelector(static t => t?.FocusingColor, context) ?? layout.FocusingColor;
+        if (IsActive)
+            FocusedRenderer.Render(session, layout, context, focusColor);
+        else
+            FocusedRenderer.RenderTail(session, layout, context, _tailFocus, focusColor);
+    }
+
+    private static void DrawIdle(CanvasDrawingSession session, LyricTextLayoutSnapshot layout, RenderContext? context = null, bool flatten = false)
+    {
+        var opacity = context?.ActiveLineOpacity ?? 1f;
+        var hdr = context?.HdrState ?? HdrLyricFrameState.Inactive;
+        if (hdr.IsActive && !flatten)
         {
-            if (layout.LayoutDrawOffsetX is { } offsetX && !layout.HasStaticContent)
+            if (!layout.CacheRenderTarget && !layout.HasStaticContent)
             {
                 var idlePremul = SkiaHdrSupport.ComputeIdlePremul(layout.IdleColor, hdr, opacity);
                 if (idlePremul.W > 0.0001f || idlePremul.X > 0.0001f || idlePremul.Y > 0.0001f || idlePremul.Z > 0.0001f)
                 {
-                    if (layout.TransliterationLayout is not null && context.EnableTransliteration)
-                        session.DrawTextLayoutHdr(layout.TransliterationLayout, offsetX, layout.DrawingOffsetY, idlePremul);
-                    if (layout.TextLayout is not null)
-                        session.DrawTextLayoutHdr(layout.TextLayout, offsetX, layout.TextRenderActualTop, idlePremul);
-                    if (layout.TranslationLayout is not null && context.EnableTranslation)
-                        session.DrawTextLayoutHdr(layout.TranslationLayout, offsetX, layout.TranslationRenderActualTop, idlePremul);
+                    if (layout.TransliterationLayout is not null && (context?.EnableTransliteration ?? true))
+                        session.DrawTextLayoutHdr(layout.TransliterationLayout, layout.DrawOffsetX, layout.DrawingOffsetY, idlePremul);
+                    session.DrawTextLayoutHdr(layout.TextLayout, layout.DrawOffsetX, layout.TextRenderActualTop, idlePremul);
+                    if (layout.TranslationLayout is not null && (context?.EnableTranslation ?? true))
+                        session.DrawTextLayoutHdr(layout.TranslationLayout, layout.DrawOffsetX, layout.TranslationRenderActualTop, idlePremul);
                 }
                 return;
             }
 
             if (layout.HasStaticContent) session.DrawImage(layout.StaticPersistCache, 0, 0, layout.SizePixelRect, opacity, hdr);
-            if (layout.DefaultTransliterationPersistCache is not null)
-                session.DrawImage(layout.DefaultTransliterationPersistCache, 0, 0, layout.SizePixelRect, opacity, hdr);
-            session.DrawImage(layout.DefaultTextPersistCache, 0, layout.TextRenderActualTop, layout.SizePixelRect, opacity, hdr);
-            if (layout.DefaultTranslationPersistCache is not null)
-                session.DrawImage(layout.DefaultTranslationPersistCache, 0, layout.TranslationRenderActualTop, layout.SizePixelRect, opacity, hdr);
+            if (layout.TransliterationLayout is not null && (context?.EnableTransliteration ?? true))
+                layout.DrawLayerImage(session, LyricTextLayer.Transliteration, 0, opacity, hdr);
+            layout.DrawLayerImage(session, LyricTextLayer.Lyric, layout.TextRenderActualTop, opacity, hdr);
+            if (layout.TranslationLayout is not null && (context?.EnableTranslation ?? true))
+                layout.DrawLayerImage(session, LyricTextLayer.Translation, layout.TranslationRenderActualTop, opacity, hdr);
             return;
         }
 
         if (layout.HasStaticContent) session.DrawImage(layout.StaticPersistCache, 0, 0, layout.SizePixelRect, opacity);
-        if (layout.DefaultTransliterationPersistCache is not null)
-            session.DrawImage(layout.DefaultTransliterationPersistCache, 0, 0, layout.SizePixelRect, opacity);
-        session.DrawImage(layout.DefaultTextPersistCache, 0, layout.TextRenderActualTop, layout.SizePixelRect, opacity);
-        if (layout.DefaultTranslationPersistCache is not null)
-            session.DrawImage(layout.DefaultTranslationPersistCache, 0, layout.TranslationRenderActualTop, layout.SizePixelRect, opacity);
+        if (context?.EnableTransliteration ?? true)
+            DrawLayer(LyricTextLayer.Transliteration, layout.TransliterationLayout, 0, layout.DrawingOffsetY);
+        DrawLayer(LyricTextLayer.Lyric, layout.TextLayout, layout.TextRenderActualTop, 0);
+        if (context?.EnableTranslation ?? true)
+            DrawLayer(LyricTextLayer.Translation, layout.TranslationLayout, layout.TranslationRenderActualTop, 0);
+
+        void DrawLayer(LyricTextLayer layer, CanvasTextLayout? text, float top, float textTop)
+        {
+            if (text is null) return;
+            var size = layout.SizePixelRect;
+            // Preserve the existing fractional positioning and bitmap sampling. Integral
+            // command-list layers can be drawn straight into the combined idle list.
+            if (!flatten || !layout.CanFlatten(top))
+            {
+                layout.DrawLayerImage(session, layer, top, opacity);
+                return;
+            }
+
+            using var clip = session.CreateLayer(1, new Rect(size.X, size.Y + top, size.Width, size.Height));
+            session.DrawTextLayout(text, layout.DrawOffsetX, top + textTop, layout.IdleColor);
+        }
+    }
+
+    protected override void PrepareVisual(CanvasDrawingSession session, RenderContext context)
+    {
+        if (_layout is null) return;
+        if (context.IsPlaying && _recording?.Key.Phase == -1) ReleaseRecording();
+        var focus = _focusTransition.Update(IsActive ? 1 : 0, context.CurrentLyricTime,
+            IsActive ? 0 : FocusFadeDurationMs, context.IsSeek);
+        if (IsActive)
+        {
+            PrepareAnimation(session, _layout);
+            return;
+        }
+
+        _tailFocus = focus > 0.001f ? focus : 0;
+        var tail = _tailFocus > 0 || FocusedLyricTextRenderer.HasActiveEmphasis(_layout, context);
+        if (tail && _layout.NeedsAnimationPlan)
+        {
+            PrepareAnimation(session, _layout);
+            // Binding can exclude a provisional group made entirely of whitespace.
+            tail = _tailFocus > 0 || FocusedLyricTextRenderer.HasActiveEmphasis(_layout, context);
+        }
+
+        if (!tail)
+        {
+            ReleaseRecording();
+            if (_tail) _focusedTextRenderer?.Dispose();
+        }
+        _tail = tail;
+    }
+
+    private void PrepareAnimation(CanvasDrawingSession session, LyricTextLayoutSnapshot layout)
+    {
+        if (!layout.NeedsAnimationPlan || _planFailures >= 2) return;
+        try
+        {
+            layout.EnsureAnimationPlan(session);
+        }
+        catch (Exception error)
+        {
+            // The idle image is already complete. Keep it visible and retry once
+            // instead of aborting the entire frame on a deferred shaping failure.
+            _planFailures++;
+            System.Diagnostics.Debug.WriteLine($"Lyric animation {RuntimeIndex} failed (0x{error.HResult:X8}).");
+        }
+    }
+
+    private bool TryGetPlaybackPhase(RenderContext context, out int phase)
+    {
+        phase = 0;
+        if (!IsActive || _layout is null) return false;
+        var settings = context.Settings.Focused;
+        return !_layout.HasRealWords && !settings.InferWords &&
+               (!settings.LiftEnabled || settings.UntimedLift == UntimedLiftMode.DoNotLift);
+    }
+
+    // Only reuse content on the path which would already record a command list.
+    // Scrolling, scale, blur and opacity remain live in the outer line renderer.
+    protected override bool TryGetRecordedImage(CanvasDrawingSession session, RenderContext context,
+        out ICanvasImage image)
+    {
+        image = null!;
+        if (_layout is null || _layout.NeedsAnimationPlan || (!IsActive && !_tail)) return false;
+        var phase = -1;
+        if (context.IsPlaying && !TryGetPlaybackPhase(context, out phase))
+        {
+            ReleaseRecording();
+            return false;
+        }
+
+        var time = context.IsPlaying ? 0 : context.PreciseLyricTime;
+        var focusColor = TypographySelector(static t => t?.FocusingColor, context) ?? _layout.FocusingColor;
+        var key = new ContentKey(
+            time,
+            phase,
+            IsActive,
+            IsActive ? 1 : _tailFocus,
+            focusColor,
+            context.EnableTranslation,
+            context.EnableTransliteration,
+            context.Effects.TransliterationScanning,
+            context.SuppressEmphasisGlow,
+            context.ActiveLineOpacity,
+            context.HdrState,
+            context.Settings.Focused);
+        if (_recording is null || _recording.Key != key)
+        {
+            ReleaseRecording();
+            var recording = new CanvasCommandList(session);
+            try
+            {
+                RecordContent(session, recording, context);
+            }
+            catch
+            {
+                recording.Dispose();
+                throw;
+            }
+            _recording = new Recording(key, recording);
+        }
+
+        image = _recording.Image;
+        return true;
+    }
+
+    private void ReleaseRecording()
+    {
+        _recording?.Image.Dispose();
+        _recording = null;
     }
 
     protected override bool TryGetStaticSourceImage(
@@ -127,23 +267,10 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
         RenderContext context,
         out ICanvasImage image)
     {
-        if (_layout is not null)
+        if (_layout is not null && (_layout.NeedsAnimationPlan || (!IsActive && !_tail)))
         {
-            var focus = _focusTransition.Update(IsActive ? 1 : 0, context.CurrentLyricTime,
-                IsActive ? 0 : FocusFadeDurationMs, context.IsSeek);
-            if (!IsActive)
-            {
-                _tailFocus = focus > 0.001f ? focus : 0;
-                var tail = _tailFocus > 0 || FocusedLyricTextRenderer.HasActiveEmphasis(_layout, context);
-                if (_tail && !tail) _focusedTextRenderer.Dispose();
-                _tail = tail;
-                if (!tail)
-                {
-                    _idleLineCache ??= CreateIdleLineCache(session, _layout);
-                    image = _idleLineCache;
-                    return true;
-                }
-            }
+            image = _idleLineCache ??= CreateIdleLineCache(session, _layout);
+            return true;
         }
 
         image = null!;
@@ -152,25 +279,32 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
 
     protected override void OnRenderingChanged(bool rendering)
     {
-        if (rendering) return;
+        if (!rendering) ReleaseVisuals(keepIdle: _layout?.CacheRenderTarget == false);
+    }
+
+    private void ReleaseVisuals(bool keepIdle = false)
+    {
+        ReleaseRecording();
         ReleaseDrawingResources();
         _focusTransition = default;
-        _focusedTextRenderer.Dispose();
-        _idleLineCache?.Dispose();
-        _idleLineCache = null;
+        _focusedTextRenderer?.Dispose();
+        _focusedTextRenderer = null;
+        if (!keepIdle)
+        {
+            _idleLineCache?.Dispose();
+            _idleLineCache = null;
+        }
+        _layout?.ReleaseTransientImages();
     }
 
     protected override void OnKeyFrameCore(CanvasDrawingSession session, RenderContext context)
     {
         if (_wasActive && !IsActive)
         {
-            if (Hidden) _focusedTextRenderer.Dispose();
+            if (Hidden) _focusedTextRenderer?.Dispose();
             else _tail = true;
         }
         _wasActive = IsActive;
-        if (_canvasWidth == 0.0f) return;
-        if (_layout is null)
-            OnTypographyChanged(session, context);
     }
 
     public override void OnRenderSizeChanged(CanvasDrawingSession session, RenderContext context)
@@ -180,38 +314,23 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
             Hidden = true;
         }
 
-        if (KeepsLayoutAt(context.ItemWidth - TextPadding))
-        {
-            _canvasWidth = context.ItemWidth;
-            _canvasHeight = context.ViewHeight;
-            return;
-        }
-
-        OnTypographyChanged(session, context);
+        if (!KeepsLayoutAt(context.ItemWidth - TextPadding)) OnTypographyChanged(session, context);
     }
 
-    internal bool KeepsLayoutAt(float requestedWidth) =>
-        _layout is not null && _layout.KeepsLayoutAt(requestedWidth);
+    internal bool KeepsLayoutAt(float requestedWidth) => requestedWidth >= _stableWidth;
 
-    public override void OnTypographyChanged(CanvasDrawingSession session, RenderContext context)
+    // Geometry remains valid for rolling, scroll limits and hit testing after eviction.
+    internal void MeasureOffscreen(CanvasDrawingSession session, RenderContext context, bool sizeOnly)
     {
-        _canvasWidth = context.ItemWidth;
-        _canvasHeight = context.ViewHeight;
-        ReleaseDrawingResources();
-        _focusTransition = default;
-        _focusedTextRenderer.Dispose();
-        _idleLineCache?.Dispose();
-        _idleLineCache = null;
-        _cachedAlignment = TypographySelector(t => t?.Alignment, context)!.Value;
-        _cachedLyricFontSize = TypographySelector(t => t?.LyricFontSize, context)!.Value;
-        _cachedTransliterationFontSize = TypographySelector(t => t?.TransliterationFontSize, context)!.Value;
-        _cachedTranslationFontSize = TypographySelector(t => t?.TranslationFontSize, context)!.Value;
-        _cachedFontFamily = TypographySelector(t => t?.Font, context);
-        _cachedIdleColor = TypographySelector(t => t?.IdleColor, context)!.Value;
-        _cachedFocusingColor = TypographySelector(t => t?.FocusingColor, context)!.Value;
+        if (sizeOnly && KeepsLayoutAt(context.ItemWidth - TextPadding)) return;
+        var size = Win2DLyricTextLayouter.Measure(CreateRequest(session, context));
+        RenderingHeight = size.Height;
+        RenderingWidth = size.Width;
+        _stableWidth = size.StableWidth;
+    }
 
-        _layout?.Dispose();
-        _layout = _layouter.CreateLayout(new LyricTextLayoutRequest
+    private LyricTextLayoutRequest CreateRequest(CanvasDrawingSession session, RenderContext context) =>
+        new()
         {
             Session = session,
             Context = context,
@@ -222,19 +341,43 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
             LineEndTime = EndTime,
             Translation = Translation,
             Transliteration = Transliteration,
+            DeferAnimation = !IsActive && CanVirtualize && LyricLayoutQueue.UsesVirtualization(context),
             HiddenOnBlur = HiddenOnBlur,
             TextPadding = TextPadding,
             LiftAmount = LiftAmount,
-            IdleColor = _cachedIdleColor,
-            FocusingColor = _cachedFocusingColor,
-            CanvasHeight = _canvasHeight,
-            Alignment = _cachedAlignment,
-            LyricFontSize = _cachedLyricFontSize,
-            TranslationFontSize = _cachedTranslationFontSize,
-            TransliterationFontSize = _cachedTransliterationFontSize,
-            FontFamily = _cachedFontFamily
-        });
+            IdleColor = TypographySelector(static t => t?.IdleColor, context)!.Value,
+            FocusingColor = TypographySelector(static t => t?.FocusingColor, context)!.Value,
+            CanvasHeight = context.ViewHeight,
+            Alignment = TypographySelector(static t => t?.Alignment, context)!.Value,
+            LyricFontSize = TypographySelector(static t => t?.LyricFontSize, context)!.Value,
+            TranslationFontSize = TypographySelector(static t => t?.TranslationFontSize, context)!.Value,
+            TransliterationFontSize = TypographySelector(static t => t?.TransliterationFontSize, context)!.Value,
+            FontFamily = TypographySelector(static t => t?.Font, context)
+        };
 
+    public override void OnTypographyChanged(CanvasDrawingSession session, RenderContext context)
+    {
+        var replacement = _layouter.CreateLayout(CreateRequest(session, context));
+
+        // In command mode this list replaces separate integral layers. Record once
+        // under the layout budget instead of re-recording text on every re-entry.
+        CanvasCommandList? idle = null;
+        try
+        {
+            if (!replacement.CacheRenderTarget) idle = CreateIdleLineCache(session, replacement);
+        }
+        catch
+        {
+            replacement.Dispose();
+            throw;
+        }
+
+        ReleaseVisuals();
+        _layout?.Dispose();
+        _layout = replacement;
+        _planFailures = 0;
+        _stableWidth = replacement.StableMinimumWidth;
+        _idleLineCache = idle;
         RenderingHeight = _layout.RenderingHeight;
         RenderingWidth = _layout.RenderingWidth;
     }
@@ -244,55 +387,25 @@ public partial class TextRenderingLyricLine : RenderingLyricLine
         LyricTextLayoutSnapshot layout)
     {
         var cache = new CanvasCommandList(session);
-        var idleSession = cache.CreateDrawingSession();
         try
         {
-            if (layout.HasStaticContent)
-                idleSession.DrawImage(layout.StaticPersistCache, 0, 0, layout.SizePixelRect, 1);
-            DrawIdleLayer(idleSession, layout, layout.DefaultTransliterationPersistCache,
-                layout.TransliterationLayout, 0, layout.DrawingOffsetY);
-            DrawIdleLayer(idleSession, layout, layout.DefaultTextPersistCache, layout.TextLayout,
-                layout.TextRenderActualTop, 0);
-            DrawIdleLayer(idleSession, layout, layout.DefaultTranslationPersistCache, layout.TranslationLayout,
-                layout.TranslationRenderActualTop, 0);
+            using var idleSession = cache.CreateDrawingSession();
+            DrawIdle(idleSession, layout, flatten: true);
+            return cache;
         }
-        finally
+        catch
         {
-            idleSession?.Dispose();
-        }
-
-        return cache;
-    }
-
-    private static void DrawIdleLayer(CanvasDrawingSession session, LyricTextLayoutSnapshot layout,
-        ICanvasImage? image, CanvasTextLayout? text, float top, float textTop)
-    {
-        if (image is null) return;
-        if (text is null || layout.LayoutDrawOffsetX is not { } offsetX || MathF.Floor(top) != top)
-        {
-            session.DrawImage(image, 0, top, layout.SizePixelRect, 1);
-            return;
-        }
-
-        var size = layout.SizePixelRect;
-        var clip = session.CreateLayer(1, new Rect(size.X, size.Y + top, size.Width, size.Height));
-        try
-        {
-            session.DrawTextLayout(text, offsetX, top + textTop, layout.IdleColor);
-        }
-        finally
-        {
-            clip?.Dispose();
+            cache.Dispose();
+            throw;
         }
     }
 
-    public override void Dispose()
+    internal void EvictLayout()
     {
-        _focusedTextRenderer.Dispose();
-        _idleLineCache?.Dispose();
-        _idleLineCache = null;
+        ReleaseVisuals();
         _layout?.Dispose();
         _layout = null;
-        base.Dispose();
     }
+
+    public override void Dispose() => EvictLayout();
 }

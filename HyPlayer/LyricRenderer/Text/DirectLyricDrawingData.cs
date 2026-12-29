@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using HyPlayer.LyricRenderer.Skia;
 
 namespace HyPlayer.LyricRenderer.Text;
 
@@ -22,17 +23,44 @@ public sealed partial class LyricTextLayoutSnapshot
     internal long EndTimeMs { get; private set; }
     internal LyricResonancePlan? Resonance { get; private set; }
 
-    internal void PrepareDirectDrawing(long start, long end)
+    // Retain only source strings, never a frame's drawing session or request.
+    private string? _wrapped;
+    private string? _phonetic;
+    private bool _hasTokenPhonetics;
+    internal bool NeedsAnimationPlan => _wrapped is not null;
+
+    internal void InitializeTiming(long start, long end, string wrapped, string? phonetic, bool hasTokenPhonetics)
     {
         StartTimeMs = start;
         EndTimeMs = end;
-        LyricVisualLines = PrepareLines(LyricGlyphClusters, start, end, out var lyricPace);
+        Resonance = HasRealWords ? LyricResonancePlan.CreateTiming(Tokens) : null;
+        _wrapped = wrapped;
+        _phonetic = phonetic;
+        _hasTokenPhonetics = hasTokenPhonetics;
+    }
+
+    internal void EnsureAnimationPlan(CanvasDrawingSession session)
+    {
+        if (_wrapped is null) return;
+        var (main, phonetic) = Win2DLyricTextLayouter.PrepareAnimatedLayers(session, this,
+            _wrapped, _phonetic, _hasTokenPhonetics);
+        var lines = PrepareLines(main, StartTimeMs, EndTimeMs, out var lyricPace);
+        var phoneticLines = PrepareLines(phonetic, StartTimeMs, EndTimeMs, out var transPace);
+        LinkRuns(main);
+        LinkRuns(phonetic);
+        if (Resonance is not null && !Resonance.BindClusters(main))
+            Resonance = null;
+        // Inferred token times are corrected from glyph coverage during preparation.
+        if (_tokenStartTimes is not null)
+            for (var i = 0; i < Tokens.Count; i++) _tokenStartTimes[i] = Tokens[i].StartTime;
+        _sortedTimes = null;
+        _mainClusters = main;
+        _phoneticClusters = phonetic;
+        LyricVisualLines = lines;
         LyricPaceLayer = lyricPace;
-        TransliterationVisualLines = PrepareLines(TransliterationGlyphClusters, start, end, out var transPace);
+        TransliterationVisualLines = phoneticLines;
         TransliterationPaceLayer = transPace;
-        Resonance = HasRealWords ? LyricResonancePlan.Create(Tokens, LyricGlyphClusters) : null;
-        LinkRuns(LyricGlyphClusters);
-        LinkRuns(TransliterationGlyphClusters);
+        _wrapped = _phonetic = null;
     }
 
     private static void LinkRuns(IReadOnlyList<LyricGlyphCluster> clusters)
@@ -52,41 +80,54 @@ public sealed partial class LyricTextLayoutSnapshot
         }
     }
 
+    private struct TokenBounds
+    {
+        public float Left, Right, TotalWidth, Consumed;
+        public bool Present, Rtl;
+        public int SpanIndex;
+
+        public readonly float Width => Math.Max(Right - Left, 0.001f);
+    }
+
+    // Token IDs are dense. Reuse one scratch table across visual lines rather than
+    // allocating three dictionaries plus a sorted tree for each line, while building
+    // the pause-separated singing pace segments in the same pass.
     private DirectLyricVisualLine[] PrepareLines(
         IReadOnlyList<LyricGlyphCluster> clusters,
         long start,
         long end,
         out DirectLyricPaceLayer paceLayer)
     {
-        var visualLines = new List<(int First, int Last, float Left, float Right, SortedDictionary<int, (float Left, float Right, bool Rtl)> Bounds)>();
-        var tokenWidths = new Dictionary<int, float>();
-        var fallbackFontSize = clusters.Count > 0 ? MathF.Max(1f, clusters[0].BaseState.FontSize) : 24f;
-        for (var first = 0; first < clusters.Count;)
+        if (clusters.Count == 0)
         {
-            var last = first + 1;
-            while (last < clusters.Count && clusters[last].VisualLineIndex == clusters[first].VisualLineIndex) last++;
-            var left = float.MaxValue;
-            var right = float.MinValue;
-            var bounds = new SortedDictionary<int, (float Left, float Right, bool Rtl)>();
-            for (var index = first; index < last; index++)
-            {
-                var cluster = clusters[index];
-                left = Math.Min(left, cluster.VisualLeft);
-                right = Math.Max(right, cluster.VisualRight);
-                var token = cluster.TokenStartIndex;
-                if ((uint)token >= (uint)Tokens.Count) continue;
-                if (bounds.TryGetValue(token, out var previous))
-                    bounds[token] = (Math.Min(previous.Left, cluster.VisualLeft), Math.Max(previous.Right, cluster.VisualRight), previous.Rtl);
-                else bounds[token] = (cluster.VisualLeft, cluster.VisualRight, (cluster.BaseState.BidiLevel & 1) != 0);
-            }
-            foreach (var pair in bounds)
-                tokenWidths[pair.Key] = tokenWidths.GetValueOrDefault(pair.Key) + Math.Max(pair.Value.Right - pair.Value.Left, 0.001f);
-            visualLines.Add((first, last, left, right, bounds));
-            first = last;
+            paceLayer = new DirectLyricPaceLayer([], []);
+            return [];
         }
 
-        var result = new DirectLyricVisualLine[visualLines.Count];
-        var tokenOffsets = new Dictionary<int, float>();
+        var count = Tokens.Count;
+        Span<TokenBounds> bounds = count <= 128 ? stackalloc TokenBounds[count] : new TokenBounds[count];
+        Span<int> used = count <= 128 ? stackalloc int[count] : new int[count];
+        bounds.Clear();
+        var result = new DirectLyricVisualLine[clusters[0].LayerVisualLineCount];
+        var fallbackFontSize = MathF.Max(1f, clusters[0].BaseState.FontSize);
+
+        // A token split by wrapping shares its duration in proportion to each part's width.
+        if (result.Length > 1)
+        {
+            for (var first = 0; first < clusters.Count;)
+            {
+                var last = clusters[first].VisualLineEndClusterIndexExclusive;
+                var n = GatherBounds(clusters, first, last, bounds, used, out _, out _);
+                foreach (var token in used[..n])
+                {
+                    ref var b = ref bounds[token];
+                    b.TotalWidth += b.Width;
+                    b.Present = false;
+                }
+                first = last;
+            }
+        }
+
         var allSpans = new List<FocusedLineRevealSpan>();
         var segments = new List<SingingPaceSegment>();
         var prevEndMs = long.MinValue;
@@ -122,47 +163,56 @@ public sealed partial class LyricTextLayoutSnapshot
             return span;
         }
 
-        for (var lineIndex = 0; lineIndex < visualLines.Count; lineIndex++)
+        for (var first = 0; first < clusters.Count;)
         {
-            var (first, last, left, right, bounds) = visualLines[lineIndex];
-            var lineFontSize = first < clusters.Count ? MathF.Max(1f, clusters[first].BaseState.FontSize) : fallbackFontSize;
+            var last = clusters[first].VisualLineEndClusterIndexExclusive;
+            var n = GatherBounds(clusters, first, last, bounds, used, out var left, out var right);
+            var keys = used[..n];
+            keys.Sort();
+            var lineFontSize = MathF.Max(1f, clusters[first].BaseState.FontSize);
+            if (!float.IsFinite(lineFontSize) || lineFontSize <= 0f) lineFontSize = fallbackFontSize;
             var rtl = (clusters[first].BaseState.BidiLevel & 1) != 0;
-            if (bounds.Count > 1)
+            if (n > 1)
             {
-                // Preserve the established visual-line direction selection when the
-                // first shaped run has a different direction from the timed words.
-                var firstCenter = 0f;
-                var lastCenter = 0f;
-                var firstBound = true;
-                foreach (var pair in bounds)
+                var a = bounds[keys[0]];
+                var b = bounds[keys[^1]];
+                rtl = (b.Left + b.Right) / 2 < (a.Left + a.Right) / 2;
+            }
+
+            var spans = new FocusedLineRevealSpan[Math.Max(n, 1)];
+            if (n == 0)
+            {
+                spans[0] = RegisterSpan(start, end, rtl ? right : left, rtl ? left : right, lineFontSize);
+            }
+            else
+            {
+                for (var i = 0; i < n; i++)
                 {
-                    lastCenter = (pair.Value.Left + pair.Value.Right) / 2;
-                    if (firstBound) { firstCenter = lastCenter; firstBound = false; }
+                    var token = Tokens[keys[i]];
+                    ref var b = ref bounds[keys[i]];
+                    var total = result.Length == 1 ? b.Width : b.TotalWidth;
+                    var before = b.Consumed;
+                    b.Consumed += b.Width;
+                    var duration = Math.Max(token.EndTime - token.StartTime, 0);
+                    var spanStart = token.StartTime + (long)Math.Round(duration * Math.Clamp(before / total, 0, 1));
+                    var spanEnd = token.StartTime + (long)Math.Round(duration * Math.Clamp(b.Consumed / total, 0, 1));
+                    b.SpanIndex = i;
+                    b.Present = false;
+                    spans[i] = RegisterSpan(spanStart, spanEnd, b.Rtl ? b.Right : b.Left, b.Rtl ? b.Left : b.Right, lineFontSize);
                 }
-                rtl = lastCenter < firstCenter;
             }
-            var spans = new List<FocusedLineRevealSpan>(Math.Max(1, bounds.Count));
-            var tokenToSpan = new Dictionary<int, int>();
-            foreach (var pair in bounds)
-            {
-                var token = Tokens[pair.Key];
-                var b = pair.Value;
-                var total = tokenWidths[pair.Key];
-                var before = tokenOffsets.GetValueOrDefault(pair.Key);
-                var after = before + Math.Max(b.Right - b.Left, 0.001f);
-                tokenOffsets[pair.Key] = after;
-                var duration = Math.Max(token.EndTime - token.StartTime, 0);
-                var spanStart = token.StartTime + (long)Math.Round(duration * Math.Clamp(before / total, 0, 1));
-                var spanEnd = token.StartTime + (long)Math.Round(duration * Math.Clamp(after / total, 0, 1));
-                tokenToSpan.Add(pair.Key, spans.Count);
-                spans.Add(RegisterSpan(spanStart, spanEnd, b.Rtl ? b.Right : b.Left, b.Rtl ? b.Left : b.Right, lineFontSize));
-            }
-            if (spans.Count == 0)
-                spans.Add(RegisterSpan(start, end, rtl ? right : left, rtl ? left : right, lineFontSize));
+
+            var timeline = FocusedLineRevealTimeline.Create(spans, left, right, rtl);
+            // Always populate SpanIndexes: acoustic Shape-A reveal and unified glow masks
+            // inspect each cluster's span (segment id, attack/release timing) even on monotone lines.
             var indexes = new int[last - first];
-            for (var index = first; index < last; index++)
-                indexes[index - first] = tokenToSpan.GetValueOrDefault(clusters[index].TokenStartIndex, 0);
-            result[lineIndex] = new(first, last, FocusedLineRevealTimeline.Create(spans, left, right, rtl), indexes);
+            for (var i = 0; i < indexes.Length; i++)
+            {
+                var token = clusters[first + i].TokenStartIndex;
+                if ((uint)token < (uint)count) indexes[i] = bounds[token].SpanIndex;
+            }
+            result[clusters[first].VisualLineIndex] = new(first, last, timeline, indexes);
+            first = last;
         }
 
         if (hasCurrentSeg)
@@ -170,5 +220,36 @@ public sealed partial class LyricTextLayoutSnapshot
 
         paceLayer = new DirectLyricPaceLayer([.. allSpans], [.. segments]);
         return result;
+    }
+
+    private static int GatherBounds(IReadOnlyList<LyricGlyphCluster> clusters, int first, int last,
+        Span<TokenBounds> bounds, Span<int> used, out float left, out float right)
+    {
+        left = float.MaxValue;
+        right = float.MinValue;
+        var n = 0;
+        for (var i = first; i < last; i++)
+        {
+            var cluster = clusters[i];
+            left = Math.Min(left, cluster.VisualLeft);
+            right = Math.Max(right, cluster.VisualRight);
+            var index = cluster.TokenStartIndex;
+            if ((uint)index >= (uint)bounds.Length) continue;
+            ref var b = ref bounds[index];
+            if (!b.Present)
+            {
+                used[n++] = index;
+                b.Left = cluster.VisualLeft;
+                b.Right = cluster.VisualRight;
+                b.Rtl = (cluster.BaseState.BidiLevel & 1) != 0;
+                b.Present = true;
+            }
+            else
+            {
+                b.Left = Math.Min(b.Left, cluster.VisualLeft);
+                b.Right = Math.Max(b.Right, cluster.VisualRight);
+            }
+        }
+        return n;
     }
 }

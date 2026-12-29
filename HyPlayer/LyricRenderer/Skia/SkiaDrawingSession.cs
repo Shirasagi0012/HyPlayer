@@ -168,13 +168,13 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
         Vector2 origin,
         CanvasFontFace fontFace,
         float fontSize,
-        CanvasGlyph[] glyphs,
+        ReadOnlySpan<CanvasGlyph> glyphs,
         bool isSideways,
         uint bidiLevel,
         ICanvasBrush brush,
         CanvasTextMeasuringMode measuringMode)
     {
-        if (glyphs.Length == 0) return;
+        if (glyphs.IsEmpty) return;
         var paint = GetScratchPaint(SKPaintStyle.Fill);
         brush.ApplyToPaint(paint);
         CanvasTextLayout.DrawRun(_canvas, fontFace, fontSize, glyphs, origin, paint);
@@ -184,10 +184,10 @@ public sealed class CanvasDrawingSession : ICanvasResourceCreator, IDisposable
         Vector2 origin,
         CanvasFontFace fontFace,
         float fontSize,
-        CanvasGlyph[] glyphs,
+        ReadOnlySpan<CanvasGlyph> glyphs,
         SKShader shader)
     {
-        if (glyphs.Length == 0) return;
+        if (glyphs.IsEmpty) return;
         var paint = GetScratchPaint(SKPaintStyle.Fill);
         paint.BlendMode = SKBlendMode.SrcOver;
         paint.Shader = shader;

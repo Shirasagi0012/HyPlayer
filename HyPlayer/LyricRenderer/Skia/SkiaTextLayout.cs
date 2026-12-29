@@ -521,18 +521,18 @@ public sealed class CanvasTextLayout : IDisposable
         }
     }
 
-    internal static void DrawRun(SKCanvas canvas, CanvasFontFace fontFace, float fontSize, CanvasGlyph[] glyphs,
+    internal static void DrawRun(SKCanvas canvas, CanvasFontFace fontFace, float fontSize, ReadOnlySpan<CanvasGlyph> glyphs,
         Vector2 origin, SKPaint paint)
     {
-        if (glyphs.Length == 0) return;
+        if (glyphs.IsEmpty) return;
         using var blob = BuildTextBlob(fontFace, fontSize, glyphs, origin);
         if (blob is not null)
             canvas.DrawText(blob, 0, 0, paint);
     }
 
-    private static SKTextBlob? BuildTextBlob(CanvasFontFace fontFace, float fontSize, CanvasGlyph[] glyphs, Vector2 origin)
+    private static SKTextBlob? BuildTextBlob(CanvasFontFace fontFace, float fontSize, ReadOnlySpan<CanvasGlyph> glyphs, Vector2 origin)
     {
-        if (glyphs.Length == 0) return null;
+        if (glyphs.IsEmpty) return null;
         var font = fontFace.GetCachedSkFont(fontSize);
         var builder = _sharedBlobBuilder ??= new SKTextBlobBuilder();
         var buffer = builder.AllocatePositionedRun(font, glyphs.Length);

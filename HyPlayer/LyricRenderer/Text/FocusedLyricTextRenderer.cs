@@ -5,6 +5,7 @@ using HyPlayer.LyricRenderer.Abstraction;
 using HyPlayer.LyricRenderer.Skia;
 using SkiaSharp;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Numerics;
 
@@ -16,11 +17,12 @@ public sealed class FocusedLyricTextRenderer : IDisposable
     private const double PaceSmoothHalfWindowMs = 140.0;
     private const float SegmentOpenDurationMs = 110f;
     private const float ZeroSpillLocalOpenMs = 90f;
+    private const int StackGlyphLimit = 128;
 
     private CanvasSolidColorBrush? _solid;
     private LyricTextLayoutSnapshot? _brushLayout;
     private Color _solidColor;
-    private Dictionary<long, CanvasGlyph[]>? _mergedGlyphs;
+    private int _runGlyphCount;
     private ShadowEffect? _activeHighlightGlow;
     private ShadowEffect? _sustainResonanceGlow;
     private LyricGlyphCluster? _runFirst;
@@ -137,14 +139,14 @@ public sealed class FocusedLyricTextRenderer : IDisposable
 
     private void DrawTranslation(CanvasDrawingSession session, LyricTextLayoutSnapshot layout)
     {
-        if (_frameHdr.IsActive && layout.TranslationLayout is not null && layout.LayoutDrawOffsetX is { } offsetX)
+        if (_frameHdr.IsActive && layout.TranslationLayout is not null && !layout.CacheRenderTarget)
         {
             if (_frameIdlePremul.W > 0.0001f || _frameIdlePremul.X > 0.0001f || _frameIdlePremul.Y > 0.0001f || _frameIdlePremul.Z > 0.0001f)
-                session.DrawTextLayoutHdr(layout.TranslationLayout, offsetX, layout.TranslationRenderActualTop, _frameIdlePremul);
+                session.DrawTextLayoutHdr(layout.TranslationLayout, layout.DrawOffsetX, layout.TranslationRenderActualTop, _frameIdlePremul);
             return;
         }
-        if (layout.DefaultTranslationPersistCache is not null)
-            DrawPersistCache(session, layout.DefaultTranslationPersistCache, 0, layout.TranslationRenderActualTop, layout.SizePixelRect);
+        if (layout.TranslationLayout is not null)
+            DrawPersistCache(session, layout.GetLayerImage(session, LyricTextLayer.Translation), 0, layout.TranslationRenderActualTop, layout.SizePixelRect);
     }
 
     private void BeginFrame(LyricTextLayoutSnapshot layout, RenderContext context, Color focusColor)
@@ -757,8 +759,8 @@ public sealed class FocusedLyricTextRenderer : IDisposable
         if (focus > 0 && context.EnableTransliteration && layout.TransliterationGlyphClusters.Count > 0)
             DrawTailLayer(session, layout, layout.TransliterationGlyphClusters, time, settings, true,
                 context.Effects.TransliterationScanning, focus);
-        else if (layout.DefaultTransliterationPersistCache is not null)
-            DrawPersistCache(session, layout.DefaultTransliterationPersistCache, 0, 0, layout.SizePixelRect);
+        else if (layout.TransliterationLayout is not null)
+            DrawPersistCache(session, layout.GetLayerImage(session, LyricTextLayer.Transliteration), 0, 0, layout.SizePixelRect);
         DrawTailLayer(session, layout, layout.LyricGlyphClusters, time, settings, false,
             context.Effects.TransliterationScanning, focus);
         DrawTranslation(session, layout);
@@ -945,12 +947,14 @@ public sealed class FocusedLyricTextRenderer : IDisposable
             (useHdr ? Vector4.DistanceSquared(hdrPremul, _runHdrPremul) <= 1e-8f : color == _runColor))
         {
             _runLast = cluster;
+            _runGlyphCount += cluster.BaseState.Glyphs.Length;
             _runLength++;
             return;
         }
 
         FlushSolid(session);
         _runFirst = _runLast = cluster;
+        _runGlyphCount = cluster.BaseState.Glyphs.Length;
         _runLength = 1;
         _runColor = color;
         _runHdrPremul = hdrPremul;
@@ -962,50 +966,66 @@ public sealed class FocusedLyricTextRenderer : IDisposable
     {
         if (_runFirst is not { } first) return;
         var length = _runLength;
+        var glyphCount = _runGlyphCount;
         _runFirst = _runLast = null;
         _runLength = 0;
+        _runGlyphCount = 0;
+        if (glyphCount <= 0) return;
         LastFrameGlyphRunCount++;
         var state = first.BaseState;
-        var glyphs = length == 1 ? state.Glyphs : MergedGlyphs(first, length);
+        if (length == 1)
+        {
+            DrawFlushedRun(session, state, state.Glyphs);
+            return;
+        }
+
+        CanvasGlyph[]? rented = null;
+        try
+        {
+            Span<CanvasGlyph> buffer = glyphCount <= StackGlyphLimit
+                ? stackalloc CanvasGlyph[glyphCount]
+                : (rented = ArrayPool<CanvasGlyph>.Shared.Rent(glyphCount));
+            var count = CopyMergedGlyphs(first, length, buffer);
+            DrawFlushedRun(session, state, buffer[..count]);
+        }
+        finally
+        {
+            if (rented is not null)
+                ArrayPool<CanvasGlyph>.Shared.Return(rented);
+        }
+    }
+
+    private void DrawFlushedRun(CanvasDrawingSession session, LyricGlyphDrawState state, ReadOnlySpan<CanvasGlyph> glyphs)
+    {
+        var origin = state.Origin + _runOffset;
         if (_runUseHdr && GetOrCreateHdrSolidShader(_runHdrPremul) is { } hdrShader)
         {
-            session.DrawGlyphRunWithShader(state.Origin + _runOffset, state.FontFace, state.FontSize, glyphs, hdrShader);
+            session.DrawGlyphRunWithShader(origin, state.FontFace, state.FontSize, glyphs, hdrShader);
             return;
         }
 
         SetSolidColor(_runColor);
-        if (length == 1)
-        {
-            DrawGlyphRun(session, state, state.Origin + _runOffset, _solid!);
-            return;
-        }
-
-        session.DrawGlyphRun(state.Origin + _runOffset, state.FontFace, state.FontSize, glyphs,
+        session.DrawGlyphRun(origin, state.FontFace, state.FontSize, glyphs,
             state.IsSideways, state.BidiLevel, _solid!, state.MeasuringMode);
     }
 
-    private CanvasGlyph[] MergedGlyphs(LyricGlyphCluster first, int length)
+    private int CopyMergedGlyphs(LyricGlyphCluster first, int length, Span<CanvasGlyph> destination)
     {
-        var key = ((long)first.Layer << 48) | ((long)first.LayerClusterIndex << 24) | (uint)length;
-        _mergedGlyphs ??= [];
-        if (_mergedGlyphs.TryGetValue(key, out var merged)) return merged;
         var clusters = first.Layer == LyricTextLayer.Transliteration
             ? _brushLayout!.TransliterationGlyphClusters
             : _brushLayout!.LyricGlyphClusters;
-        var count = 0;
-        for (var index = 0; index < length; index++)
-            count += clusters[first.LayerClusterIndex + index].BaseState.Glyphs.Length;
-        merged = new CanvasGlyph[count];
         var position = 0;
         for (var index = 0; index < length; index++)
         {
             var glyphs = clusters[first.LayerClusterIndex + index].BaseState.Glyphs;
-            Array.Copy(glyphs, 0, merged, position, glyphs.Length);
+            if (glyphs.Length == 1)
+                destination[position] = glyphs[0];
+            else
+                glyphs.AsSpan().CopyTo(destination[position..]);
             position += glyphs.Length;
         }
 
-        _mergedGlyphs.Add(key, merged);
-        return merged;
+        return position;
     }
 
     private void SetSolidColor(Color color)
@@ -1186,9 +1206,9 @@ public sealed class FocusedLyricTextRenderer : IDisposable
         _activeHighlightGlow?.Dispose(); _activeHighlightGlow = null;
         _sustainResonanceGlow?.Dispose(); _sustainResonanceGlow = null;
         _brushLayout = null;
-        _mergedGlyphs = null;
         _runFirst = _runLast = null;
         _runLength = 0;
+        _runGlyphCount = 0;
     }
 
     internal static FocusedRevealClip? GetLineVectorContributionClip(

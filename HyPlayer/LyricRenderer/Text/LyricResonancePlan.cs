@@ -26,6 +26,8 @@ internal readonly record struct LyricResonanceSample(
 /// Stage 2A (light energy: core brightness + wide bloom) rises smoothly past LongNoteLightThresholdMs
 /// with C1 continuity and zero cliff; Stage 2B (deformation: scale, word-center spread, and subtle
 /// pre-onset buoyant float) engages later past LongNoteMotionThresholdMs so light leads and motion follows.
+/// Supports two-phase preparation: <see cref="CreateTiming"/> builds lightweight word timing for
+/// deferred lines, and <see cref="BindClusters"/> binds non-whitespace glyph clusters before drawing.
 /// </summary>
 internal sealed class LyricResonancePlan
 {
@@ -35,25 +37,33 @@ internal sealed class LyricResonancePlan
     private const float LastWordWeight = 1.32f;
 
     private readonly LyricResonanceGroup[] _groups;
-    private readonly int[] _clusterGroups;
-    private readonly int[] _clusterIndexes;
+    private int[]? _tokenGroups;
+    private int[] _clusterGroups = [];
+    private int[] _clusterIndexes = [];
 
-    private LyricResonancePlan(LyricResonanceGroup[] groups, int[] clusterGroups, int[] clusterIndexes)
+    private LyricResonancePlan(LyricResonanceGroup[] groups, int[] tokenGroups)
     {
         _groups = groups;
-        _clusterGroups = clusterGroups;
-        _clusterIndexes = clusterIndexes;
+        _tokenGroups = tokenGroups;
     }
 
     public static LyricResonancePlan? Create(
         IReadOnlyList<LyricTextToken> tokens,
         IReadOnlyList<LyricGlyphCluster> clusters)
     {
-        if (tokens.Count == 0 || clusters.Count == 0) return null;
+        if (clusters.Count == 0) return null;
+        var plan = CreateTiming(tokens);
+        if (plan is null) return null;
+        return plan.BindClusters(clusters) ? plan : null;
+    }
+
+    internal static LyricResonancePlan? CreateTiming(IReadOnlyList<LyricTextToken> tokens)
+    {
+        if (tokens.Count == 0) return null;
 
         var tokenGroups = new int[tokens.Count];
         Array.Fill(tokenGroups, -1);
-        var pending = new List<(long Start, long End, bool IsLastWord, bool CanDeform)>();
+        var pending = new List<LyricResonanceGroup>();
 
         var lastWordIndex = tokens.Count - 1;
         while (lastWordIndex > 0 && string.IsNullOrWhiteSpace(tokens[lastWordIndex].Text)) lastWordIndex--;
@@ -95,12 +105,17 @@ internal sealed class LyricResonancePlan
             var isLastWord = lastWordIndex >= first && lastWordIndex <= last;
 
             for (var i = first; i <= last; i++) tokenGroups[i] = pending.Count;
-            pending.Add((start, end, isLastWord, canDeform));
+            // Provisional count lets IsActiveAt include pre-onset lead and stagger before clusters are shaped.
+            pending.Add(new LyricResonanceGroup(start, end, isLastWord, canDeform, Math.Max(1, trimmedLen)));
         }
 
-        if (pending.Count == 0) return null;
+        return pending.Count > 0 ? new LyricResonancePlan([.. pending], tokenGroups) : null;
+    }
 
-        var counts = new int[pending.Count];
+    internal bool BindClusters(IReadOnlyList<LyricGlyphCluster> clusters)
+    {
+        if (_tokenGroups is not { } tokenGroups) return HasBoundClusters();
+        var counts = new int[_groups.Length];
         var clusterGroups = new int[clusters.Count];
         var clusterIndexes = new int[clusters.Count];
         for (var i = 0; i < clusters.Count; i++)
@@ -108,21 +123,29 @@ internal sealed class LyricResonancePlan
             clusterGroups[i] = -1;
             var token = clusters[i].TokenStartIndex;
             if ((uint)token >= (uint)tokenGroups.Length || tokenGroups[token] < 0) continue;
-            if (clusters[i].IsWhitespace) continue;
+            if (clusters[i].IsWhiteSpace) continue;
             clusterGroups[i] = tokenGroups[token];
             clusterIndexes[i] = counts[tokenGroups[token]]++;
         }
 
-        var groups = new LyricResonanceGroup[pending.Count];
         var any = false;
-        for (var i = 0; i < groups.Length; i++)
+        for (var i = 0; i < _groups.Length; i++)
         {
-            var (start, end, isLastWord, canDeform) = pending[i];
             any |= counts[i] > 0;
-            groups[i] = new LyricResonanceGroup(start, end, isLastWord, canDeform, counts[i]);
+            _groups[i] = _groups[i] with { Count = counts[i] };
         }
 
-        return any ? new LyricResonancePlan(groups, clusterGroups, clusterIndexes) : null;
+        _clusterGroups = clusterGroups;
+        _clusterIndexes = clusterIndexes;
+        _tokenGroups = null;
+        return any;
+    }
+
+    private bool HasBoundClusters()
+    {
+        for (var i = 0; i < _groups.Length; i++)
+            if (_groups[i].Count > 0) return true;
+        return false;
     }
 
     public bool IsActiveAt(double effectiveTime, FocusedTextSettings settings)

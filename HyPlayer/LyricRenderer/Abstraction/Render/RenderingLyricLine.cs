@@ -130,6 +130,7 @@ public abstract class RenderingLyricLine : IDisposable
     /// <summary>Draws a line directly; only spatial image effects record its content.</summary>
     public bool Render(CanvasDrawingSession session, LineRenderOffset offset, RenderContext context)
     {
+        PrepareVisual(session, context);
         LastFrameCommandListCount = 0;
         LastFrameUsedBlurCache = false;
         var settings = context.Settings.Line;
@@ -216,35 +217,31 @@ public abstract class RenderingLyricLine : IDisposable
             }
             else if (needsImage)
             {
-                var deferredEmphasisGlow = false;
+                // Avoid recording emphasis glows inside the line-level CommandList when line glow
+                // is active, otherwise _glow replays them nested inside its own blur pass.
+                var deferredEmphasisGlow = !hasStatic && IsTextLine && glow > 0.001f && settings.GlowRadius > 0;
+                var prevSuppressEmphasis = context.SuppressEmphasisGlow;
                 ICanvasImage content;
-                if (hasStatic) { content = cached; result = true; }
-                else if (TryGetRecordedImage(session, context, out var prerecorded))
+                if (deferredEmphasisGlow) context.SuppressEmphasisGlow = true;
+                try
                 {
-                    content = prerecorded;
-                    result = true;
+                    if (hasStatic) { content = cached; result = true; }
+                    else if (TryGetRecordedImage(session, context, out var prerecorded))
+                    {
+                        content = prerecorded;
+                        result = true;
+                    }
+                    else
+                    {
+                        recorded = new CanvasCommandList(session);
+                        LastFrameCommandListCount = 1;
+                        result = RecordContent(session, recorded, context);
+                        content = recorded;
+                    }
                 }
-                else
+                finally
                 {
-                    // Avoid recording per-glyph emphasis ShadowEffects inside the line-level CommandList
-                    // when line glow is active, otherwise _glow replays them nested inside its own blur pass.
-                    deferredEmphasisGlow = IsTextLine && glow > 0.001f && settings.GlowRadius > 0;
-                    var prevSuppressEmphasis = context.SuppressEmphasisGlow;
-                    recorded = new CanvasCommandList(session);
-                    LastFrameCommandListCount = 1;
-                    var lineSession = recorded.CreateDrawingSession();
-                    try
-                    {
-                        if (deferredEmphasisGlow) context.SuppressEmphasisGlow = true;
-                        result = RenderCore(lineSession, context);
-                    }
-                    finally
-                    {
-                        context.SuppressEmphasisGlow = prevSuppressEmphasis;
-                        lineSession?.Dispose();
-                    }
-
-                    content = recorded;
+                    context.SuppressEmphasisGlow = prevSuppressEmphasis;
                 }
                 if (glow > 0.001f && settings.GlowRadius > 0)
                 {
@@ -300,7 +297,7 @@ public abstract class RenderingLyricLine : IDisposable
                     // Render text directly with ActiveLineOpacity instead of wrapping recorded SKPicture
                     // in a clamping SaveLayer during opacity transitions (e.g. active fade-in / tail fade-out).
                     var prevOpacity = context.ActiveLineOpacity;
-                    var prevSuppressEmphasis = context.SuppressEmphasisGlow;
+                    var prevDirectSuppressEmphasis = context.SuppressEmphasisGlow;
                     try
                     {
                         context.ActiveLineOpacity = opacity;
@@ -310,7 +307,7 @@ public abstract class RenderingLyricLine : IDisposable
                     finally
                     {
                         context.ActiveLineOpacity = prevOpacity;
-                        context.SuppressEmphasisGlow = prevSuppressEmphasis;
+                        context.SuppressEmphasisGlow = prevDirectSuppressEmphasis;
                     }
                 }
                 else
@@ -603,6 +600,16 @@ public abstract class RenderingLyricLine : IDisposable
     {
         ReactionState = state;
     }
+    // Sample once per visible line, before selecting the cached or dynamic drawing path.
+    protected virtual void PrepareVisual(CanvasDrawingSession session, RenderContext context) { }
+
+    private protected virtual bool RecordContent(CanvasDrawingSession parent, CanvasCommandList recording,
+        RenderContext context)
+    {
+        using var drawing = recording.CreateDrawingSession();
+        return RenderCore(drawing, context);
+    }
+
     protected abstract bool RenderCore(CanvasDrawingSession session, RenderContext context);
 
     protected virtual void RenderEmphasisGlows(CanvasDrawingSession session, RenderContext context) { }
@@ -634,11 +641,16 @@ public abstract class RenderingLyricLine : IDisposable
 
     public void OnKeyFrame(CanvasDrawingSession session, RenderContext context)
     {
-        IsActive = context.CurrentKeyframe >= StartTime && context.CurrentKeyframe < EndTime;
-        IsStarted = context.CurrentKeyframe >= StartTime;
-        IsFinished = context.CurrentKeyframe >= EndTime;
-        Hidden = HiddenOnBlur && !IsActive;
+        UpdateTime(context.CurrentKeyframe);
         OnKeyFrameCore(session, context);
+    }
+
+    internal void UpdateTime(long time)
+    {
+        IsStarted = time >= StartTime;
+        IsFinished = time >= EndTime;
+        IsActive = IsStarted && !IsFinished;
+        Hidden = HiddenOnBlur && !IsActive;
     }
     protected virtual void OnKeyFrameCore(CanvasDrawingSession session, RenderContext context)
     {
